@@ -1,0 +1,32 @@
+"""Runtime settings. Override with VERISHIFT_* environment variables."""
+from pathlib import Path
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="VERISHIFT_")
+
+    db_path: Path = BACKEND_DIR / "data" / "verishift.db"
+    docker_bin: str = "docker"
+    cobol_image: str = "verishift-cobol:latest"
+    python_image: str = "verishift-python:latest"
+    timeout_seconds: float = 10.0
+    memory_limit: str = "256m"
+    cpu_limit: str = "1"
+    pids_limit: int = 64
+    max_output_bytes: int = 1_000_000
+    # v1: limits
+    compile_timeout_seconds: float = 60.0
+    max_concurrent_containers: int = 2
+    container_queue_timeout_seconds: float = 30.0
+    max_request_seconds: float = 600.0   # worst-case duration a single /api/execute may take
+    # v1.1 hardening: output-file limits (per case)
+    max_output_files: int = 16                     # declared output_files per test case
+    max_output_files_total_bytes: int = 4_000_000  # aggregate across a case's output files
+    kill_timeout_seconds: float = 10.0
+    cors_origins: list[str] = ["http://localhost:5173"]
+
+
+settings = Settings()

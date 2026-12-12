@@ -1,0 +1,291 @@
+# VeriShift API Integration Reference
+
+The shapes in this document come from the implemented code: `backend/app/schemas.py`, `backend/app/reports.py`
+and `backend/app/routers/*.py`. The machine-readable source of truth is [`openapi.json`](openapi.json), exported from the app.
+It is also served live at `http://localhost:8000/docs`.
+If this document and the code disagree, the code wins. Regenerate `openapi.json` with:
+
+```sh
+cd backend && .venv/Scripts/python -c "import json; from app.main import app; open('../docs/openapi.json','w').write(json.dumps(app.openapi(), indent=2))"
+```
+
+Base URL: `http://localhost:8000`. The Vite dev server proxies `/api` from `http://localhost:5173`.
+All bodies are JSON. Errors use FastAPI's `{"detail": ...}`. `detail` is a string for 404, 409 and handler-raised 422s,
+and a list of validation errors for schema 422s.
+
+---
+
+## 1. Health
+
+### `GET /api/health` → 200
+```json
+{"status": "ok", "docker": {"available": false, "detail": "'docker' not found on PATH"}}
+```
+`docker.available` is the result of `docker info`. It does **not** check that the sandbox images exist.
+
+---
+
+## 2. Execution
+
+### `POST /api/execute`
+Request (`ExecuteRequest`):
+```jsonc
+{
+  "language": "cobol",              // "cobol" | "python"
+  "source": "...",                  // ≤ 500 000 chars
+  "test_cases": [                   // 1..500 items (TestCase)
+    {
+      "id": "TC1",                  // required
+      "stdin": "1200.00\n0.1000\n", // default ""
+      "files": {"ACCOUNTS.DAT": "..."},   // input files: plain names only, default {}
+      "output_files": ["REPORT.DAT"],     // files to read back, ≤ 16 per case, default []
+      "origin": "initial",          // optional: "initial" | "heldout" | "generated" | "manual"
+      "rule_ids": ["R1"],           // optional, default []
+      "description": "..."          // optional
+    }
+  ],
+  "timeout_seconds": 10,            // optional, 0 < t ≤ 60; default 10 (per case)
+  "mode": "isolated"                // optional: "isolated" (default) | "batch"
+}
+```
+Response 200 (`ExecuteResponse`):
+```jsonc
+{
+  "language": "cobol",
+  "mode": "isolated",               // echoes the mode used
+  "compile": null,                  // batch only: {"status": "ok|compile_error|timeout|infra_error|not_applicable", "stderr": "", "duration_ms": 0}
+  "results": [                      // same order as test_cases (ExecResult)
+    {
+      "test_case_id": "TC1",
+      "status": "ok",               // "ok" | "runtime_error" | "compile_error" | "timeout" | "infra_error"
+      "exit_code": 0,               // null if the process never ran or was killed
+      "stdout": "...",              // ≤ 1 000 000 bytes (UTF-8, invalid bytes replaced)
+      "stderr": "...",
+      "output_files": {"REPORT.DAT": "..."},  // only files that exist; per-file and per-case aggregate limits
+      "duration_ms": 41,
+      "truncated": false,           // true if stdout, stderr or ANY output file hit a limit
+      "execution_mode": "docker"    // "docker" = real runner attempted; "mock" = fake runner (tests)
+    }
+  ]
+}
+```
+**How to read the status:**
+- `infra_error` means **nothing ran**. Causes: Docker missing, image missing, sandbox busy, an unsafe file name, or too many output files.
+  `execution_mode` still says `"docker"` because that is the runner that was *attempted*. The UI shows "not executed".
+- `compile_error` comes from COBOL only. In isolated mode it is exit code 97 from the wrapper; in batch mode it comes from `compile.status`.
+- A program that exits non-zero gives `runtime_error`, with `exit_code` set.
+- `timeout`: in isolated mode the docker CLI timed out and the container was stopped. In batch mode GNU `timeout` exited with 124,
+  or the whole batch exceeded its wall-clock limit.
+
+Errors:
+- `422` when the worst-case duration is above 600 s.
+  `detail = "request could take up to 660s, above the 600s limit; lower timeout_seconds or split the test cases"`.
+  - Worst case for isolated mode = `n × timeout`.
+  - Worst case for batch mode = `60 + n × timeout + 10`.
+- `422` for schema violations (unknown language, empty `test_cases`, `timeout_seconds` > 60).
+
+---
+
+## 3. Runs
+
+`Run` (the response of every run endpoint that returns a run):
+```jsonc
+{
+  "id": 1,
+  "name": "interest calc",
+  "status": "pending",              // "pending" | "running" | "completed" | "failed"
+  "created_at": "2026-12-12T09:12:01.123456Z",
+  "cobol_source": "...",
+  "python_source": "..." ,          // or null
+  "business_rules": [ {...} ],      // or null; free-form dicts (convention: {"id","description","cobol_lines":[start,end]})
+  "test_cases": [ TestCase ],       // or null
+  "unsupported_constructs": [ {...} ],  // or null; convention {"construct","line","note"}
+  "verification": {...},            // or null; typed if it carries "schema_version": "1"
+  "mutation": {...},                // or null; typed if it carries "schema_version": "1"
+  "evidence": {...},                // or null; typed if it carries "schema_version": "1"
+  "progress": {                     // or null
+    "stage": "mutation_testing",    // ≤ 64 chars, a free label set by the pipeline
+    "completed": 3, "total": 10,    // optional, ≥ 0
+    "message": "M3",                // ≤ 500 chars
+    "updated_at": "2026-12-12T09:13:04Z"  // always set by the server
+  }
+}
+```
+
+### `POST /api/runs` → 201 `Run`
+```json
+{"name": "x", "cobol_source": "...", "python_source": null, "business_rules": null,
+ "test_cases": null, "unsupported_constructs": null}
+```
+Only `name` and `cobol_source` are required. New runs start as `pending`.
+
+### `GET /api/runs` → 200 `Run[]` (newest first; unchanged legacy shape, includes the source code)
+### `GET /api/runs/{id}` → 200 `Run` | 404
+
+### `PATCH /api/runs/{id}` → 200 `Run` | 404 | 409 | 422
+This is the pipeline's write endpoint. Every field is optional, and only the fields you send are changed:
+```json
+{"status": "running", "python_source": "...", "business_rules": [...], "test_cases": [...],
+ "unsupported_constructs": [...], "progress": {...}, "verification": {...}, "mutation": {...}, "evidence": {...}}
+```
+Rules:
+- **Status transitions.** Re-sending the same status is always allowed; anything else not listed returns 409
+  `"invalid status transition running -> pending"`.
+
+  | from | allowed to |
+  |---|---|
+  | pending | running, completed, failed |
+  | running | completed, failed |
+  | completed | running, pending |
+  | failed | running, pending |
+
+- **Typed reports.**
+  - If `verification`, `mutation` or `evidence` contains `"schema_version": "1"`, it is validated strictly (section 5).
+    A failure returns 422 `"invalid verification report: ..."`.
+  - Without `schema_version` the payload is stored unchanged (legacy).
+  - Any other `schema_version` value returns 422.
+- **Python edits that make the reports stale.** Suppose `python_source` changes **and** the run is not `running` **and** the same request
+  carries no `verification`, `mutation` or `evidence`. Then the server:
+  - clears all three reports,
+  - sets `status = "pending"` and `progress = {"stage": "queued", ...}`,
+  - calls the registered reverification hooks.
+
+  When the run *is* `running` (the pipeline doing repair), the new source is just stored, and `/evidence` reports staleness instead.
+
+### `POST /api/runs/{id}/candidate` → 200 | 404 | 409 | 422
+A human edit, which is the UI's **Edit** action.
+```json
+{"python_source": "...", "editor": "rachana", "comment": "optional"}
+```
+Response:
+```jsonc
+{"run": Run, "reverification": "queued"}   // or "no_pipeline_registered"
+```
+Effects:
+- Saves the source, clears the verification, mutation and evidence reports, and sets `status = pending` and `progress.stage = "queued"`.
+- Inserts a review `{decision: "needs_changes", target: "candidate", reviewer: editor}`.
+- Schedules the registered reverification hooks.
+- Returns 409 while the run is `running`.
+
+### `GET /api/runs/{id}/progress` → 200
+```json
+{"run_id": 1, "status": "running", "progress": {"stage": "...", "completed": 3, "total": 10, "message": "...", "updated_at": "..."}}
+```
+Lightweight; the UI polls it every 1.5 s while `status == "running"`.
+
+### `GET /api/runs/{id}/evidence` → 200
+```jsonc
+{
+  "run_id": 1,
+  "status": "completed",
+  "candidate_sha256": "5444d3...",      // sha256 of the CURRENT python_source (UTF-8), or null
+  "evidence": {...} , "verification": {...}, "mutation": {...},   // as stored (may be null)
+  "execution_modes": ["mock"],          // distinct execution_mode values found in the stored reports
+  "stale": true,
+  "stale_reasons": ["evidence was produced for a different candidate"]
+}
+```
+A report is stale when its `candidate_sha256` differs from the current source's hash.
+**Line endings count:** CRLF and LF give different hashes. The editor always stores LF.
+
+### `GET /api/runs/{id}/export` → 200, downloadable JSON
+The response has the header `Content-Disposition: attachment; filename="verishift-run-{id}.json"`.
+```jsonc
+{
+  "export_schema_version": "1",
+  "exported_at": "2026-12-12T09:14:00+00:00",
+  "notice": "Reports marked execution_mode='mock' were NOT produced by real sandbox execution.",  // or null
+  "run": Run,
+  "evidence_view": { /* same as GET /evidence */ },
+  "reviews": [ Review ],
+  "latest_human_decision": "approve"    // or null
+}
+```
+
+### Reviews
+- `POST /api/runs/{id}/reviews` → 201 `Review` | 404 | **409** | 422
+  ```json
+  {"reviewer": "name (1..100)", "decision": "approve", "comment": "", "target": "candidate"}
+  ```
+  `decision` is `"approve"`, `"reject"` or `"needs_changes"`. `target` is optional, by convention `"candidate"`, `"rule:R3"`, `"test:TC12"` or `"mutant:M7"`.
+  **Approve guard (since freeze review):** `decision: "approve"` is refused with **409** when
+  - the run is `running` (`"cannot approve while the run is running"`), or
+  - any stored report's `candidate_sha256` differs from the current Python (`"cannot approve stale evidence: ... Reverify the current candidate first."`).
+
+  `reject` and `needs_changes` are always accepted. Runs whose reports have no `candidate_sha256` (legacy), and runs with no reports,
+  can still be approved, because staleness cannot be detected there.
+- `GET /api/runs/{id}/reviews` → 200 `Review[]`, oldest first.
+
+`Review = {id, run_id, reviewer, decision, comment, target, created_at}`
+
+How the UI buttons map to decisions:
+| Button | Decision |
+|---|---|
+| Accept | `approve` (disabled in the UI when evidence is stale; the server enforces it too) |
+| Reject | `reject` (comment required) |
+| Edit | `POST /candidate`, which records `needs_changes` |
+
+---
+
+## 4. Pipeline hook (in-process, not HTTP)
+
+```python
+from app.pipeline_hooks import register_reverify
+register_reverify(lambda run_id: ...)   # called as a FastAPI background task after the response is sent
+```
+See TEAM_HANDOFF.md for the full contract.
+
+---
+
+## 5. Typed reports (`schema_version: "1"`, `backend/app/reports.py`)
+
+Unknown fields are rejected in every model. All hashes are 64 lowercase hex characters (sha256).
+
+```jsonc
+// VerificationReport
+{
+  "schema_version": "1", "execution_mode": "docker",            // "docker" | "mock"
+  "cobol_sha256": "...", "candidate_sha256": "...",
+  "policy": {"exact": true, "allowed_normalizations": []},       // allowed: "strip_trailing_spaces", "crlf_to_lf"
+  "total": 3, "matched": 2, "mismatched": 1, "errored": 0,
+  "cases": [{
+    "test_case_id": "TC3", "origin": "heldout",                  // initial | heldout | generated | manual
+    "verdict": "mismatch",       // match | mismatch | cobol_error | python_error | infra_error | truncated
+    "cobol": ExecResult, "python": ExecResult,
+    "diffs": [{"channel": "stdout", "line": 1, "expected": "      -0.00", "actual": "       0.00"}],
+    "normalizations_applied": []
+  }]
+}
+// MutationReport
+{
+  "schema_version": "1", "execution_mode": "docker", "candidate_sha256": "...",
+  "total": 3, "killed": 1, "survived": 2, "timeout": 0, "invalid": 0, "suspected_equivalent": 0,
+  "score": 0.3333333333,          // = killed / (total - invalid), or null when that is 0
+  "mutants": [{"id": "M1", "operator": "ROR", "rule_ids": ["R2"], "line": 8, "col": 89,
+               "description": "bal > 0 -> bal >= 0", "source_sha256": "...",
+               "status": "survived",   // killed | survived | timeout | invalid | suspected_equivalent
+               "killed_by": []}]
+}
+// EvidenceReport
+{
+  "schema_version": "1", "run_id": 1, "execution_mode": "docker", "candidate_sha256": "...",
+  "verification": VerificationReport | null, "mutation": MutationReport | null,
+  "generated_tests": [{"id": "GT1", "target_mutant_ids": ["M1"], "rule_ids": ["R2"], "case": TestCase,
+                       "cobol_status": "ok", "kills_target": true, "accepted": true, "reason": "..."}],
+  "repairs": [{"iteration": 1, "candidate_sha256": "...", "reason": "...", "total": 3, "matched": 3, "mismatched": 0}],
+  "unsupported_constructs": [{"construct": "EXEC SQL", "line": 12, "note": ""}],
+  "limitations": ["..."],
+  "final_decision": null          // must be null; only humans decide
+}
+```
+Rules the server enforces:
+- **Verification:**
+  - `total == len(cases)` and `matched + mismatched + errored == total`, and `matched` equals the number of `match` verdicts.
+  - A `mismatch` needs at least one diff; a `match` must have no diffs.
+  - A `match` is impossible if either side is `truncated`, is `timeout`, `infra_error` or `compile_error`, or the two sides have different statuses.
+  - `normalizations_applied` must be a subset of `policy.allowed_normalizations`.
+- **Mutation:**
+  - The counts must agree with the mutant statuses, and `score` must follow the formula.
+  - A killed mutant must list `killed_by`; any other status must not.
+- **Generated tests:** a test cannot be `accepted` unless `cobol_status == "ok"`.
+- **Evidence:** the `verification` and `mutation` sub-reports must have the same `candidate_sha256` and `execution_mode` as the evidence itself.

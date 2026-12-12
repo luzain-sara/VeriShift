@@ -1,0 +1,232 @@
+{
+  "_notice": "SAMPLE DATA - fabricated for UI development; not produced by any real execution.",
+  "cobol_source": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. INTCALC.\n      * SAMPLE PROGRAM - NOT VAISHNAVI'S REFERENCE MODULE\n       DATA DIVISION.\n       WORKING-STORAGE SECTION.\n       01 WS-BAL      PIC S9(7)V99.\n       01 WS-RATE     PIC 9V9999.\n       01 WS-INT      PIC S9(7)V99.\n       01 WS-OUT      PIC -(7)9.99.\n       PROCEDURE DIVISION.\n           ACCEPT WS-BAL.\n           ACCEPT WS-RATE.\n           IF WS-BAL > 0\n               COMPUTE WS-INT ROUNDED = WS-BAL * WS-RATE / 12\n           ELSE\n               MOVE 0 TO WS-INT\n           END-IF.\n           MOVE WS-INT TO WS-OUT.\n           DISPLAY WS-OUT.\n           STOP RUN.\n",
+  "python_source": "from decimal import Decimal, ROUND_HALF_UP\nimport sys\n\n# SAMPLE CANDIDATE - illustrative only\nbal = Decimal(sys.stdin.readline().strip())\nrate = Decimal(sys.stdin.readline().strip())\ninterest = (bal * rate / 12).quantize(Decimal(\"0.01\"), ROUND_HALF_UP) if bal > 0 else Decimal(\"0.00\")\nprint(f\"{interest:>11}\")\n",
+  "business_rules": [
+    {
+      "id": "R1",
+      "description": "Monthly interest = balance * annual rate / 12, rounded half-up to cents",
+      "cobol_lines": [
+        15,
+        15
+      ]
+    },
+    {
+      "id": "R2",
+      "description": "No interest when balance is zero or negative",
+      "cobol_lines": [
+        14,
+        18
+      ]
+    }
+  ],
+  "evidence": {
+    "schema_version": "1",
+    "run_id": 0,
+    "execution_mode": "mock",
+    "candidate_sha256": "5444d3af8008b3e2b3a114460e315f81ada823a94a67d9cd948b91c18cccf56d",
+    "verification": {
+      "schema_version": "1",
+      "execution_mode": "mock",
+      "cobol_sha256": "1164849e14534eb8bba3f38643b60900ed1441a37948141b0a82119e87e7e29e",
+      "candidate_sha256": "5444d3af8008b3e2b3a114460e315f81ada823a94a67d9cd948b91c18cccf56d",
+      "policy": {
+        "exact": true,
+        "allowed_normalizations": []
+      },
+      "total": 3,
+      "matched": 2,
+      "mismatched": 1,
+      "errored": 0,
+      "cases": [
+        {
+          "test_case_id": "TC1",
+          "origin": "initial",
+          "verdict": "match",
+          "cobol": {
+            "test_case_id": "TC1",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "      10.00\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 0,
+            "truncated": false,
+            "execution_mode": "mock"
+          },
+          "python": {
+            "test_case_id": "TC1",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "      10.00\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 0,
+            "truncated": false,
+            "execution_mode": "mock"
+          },
+          "diffs": [],
+          "normalizations_applied": []
+        },
+        {
+          "test_case_id": "TC2",
+          "origin": "initial",
+          "verdict": "match",
+          "cobol": {
+            "test_case_id": "TC2",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "       0.00\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 0,
+            "truncated": false,
+            "execution_mode": "mock"
+          },
+          "python": {
+            "test_case_id": "TC2",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "       0.00\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 0,
+            "truncated": false,
+            "execution_mode": "mock"
+          },
+          "diffs": [],
+          "normalizations_applied": []
+        },
+        {
+          "test_case_id": "TC3",
+          "origin": "heldout",
+          "verdict": "mismatch",
+          "cobol": {
+            "test_case_id": "TC3",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "      -0.00\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 0,
+            "truncated": false,
+            "execution_mode": "mock"
+          },
+          "python": {
+            "test_case_id": "TC3",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "       0.00\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 0,
+            "truncated": false,
+            "execution_mode": "mock"
+          },
+          "diffs": [
+            {
+              "channel": "stdout",
+              "line": 1,
+              "expected": "      -0.00",
+              "actual": "       0.00"
+            }
+          ],
+          "normalizations_applied": []
+        }
+      ]
+    },
+    "mutation": {
+      "schema_version": "1",
+      "execution_mode": "mock",
+      "candidate_sha256": "5444d3af8008b3e2b3a114460e315f81ada823a94a67d9cd948b91c18cccf56d",
+      "total": 3,
+      "killed": 1,
+      "survived": 2,
+      "timeout": 0,
+      "invalid": 0,
+      "suspected_equivalent": 0,
+      "score": 0.3333333333333333,
+      "mutants": [
+        {
+          "id": "M1",
+          "operator": "ROR",
+          "rule_ids": [
+            "R2"
+          ],
+          "line": 8,
+          "col": 89,
+          "description": "bal > 0  ->  bal >= 0",
+          "source_sha256": "ca0df2c95aa144c1d0ff2ff3c8f967fdc1de9ef0c4120b3726416701b519d619",
+          "status": "survived",
+          "killed_by": []
+        },
+        {
+          "id": "M2",
+          "operator": "AOR",
+          "rule_ids": [
+            "R1"
+          ],
+          "line": 8,
+          "col": 12,
+          "description": "/ 12  ->  * 12",
+          "source_sha256": "29c1b289e7522195b362e44f54e05470b69ad20540ab60a18a05e5bf6951f13d",
+          "status": "killed",
+          "killed_by": [
+            "TC1"
+          ]
+        },
+        {
+          "id": "M3",
+          "operator": "ROUNDING",
+          "rule_ids": [
+            "R1"
+          ],
+          "line": 8,
+          "col": 50,
+          "description": "ROUND_HALF_UP -> ROUND_DOWN",
+          "source_sha256": "153812ae5fea0b73a011bf28bd7cea93644437c3fe3260b7b2d7e1e2f9f46bde",
+          "status": "survived",
+          "killed_by": []
+        }
+      ]
+    },
+    "generated_tests": [
+      {
+        "id": "GT1",
+        "target_mutant_ids": [
+          "M1"
+        ],
+        "rule_ids": [
+          "R2"
+        ],
+        "case": {
+          "id": "GT1",
+          "stdin": "0.00\n0.0500\n",
+          "files": {},
+          "output_files": [],
+          "origin": "generated",
+          "rule_ids": [
+            "R2"
+          ],
+          "description": null
+        },
+        "cobol_status": "ok",
+        "kills_target": true,
+        "accepted": true,
+        "reason": "Boundary balance = 0 distinguishes > from >="
+      }
+    ],
+    "repairs": [],
+    "unsupported_constructs": [
+      {
+        "construct": "COMPUTE ... ON SIZE ERROR",
+        "line": null,
+        "note": "sample entry"
+      }
+    ],
+    "limitations": [
+      "SAMPLE DATA: no real execution occurred"
+    ],
+    "final_decision": null
+  }
+}
