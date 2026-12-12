@@ -127,7 +127,8 @@ def strengthen(cobol_source: str, candidate: str, mutations: MutationArtifacts,
         rule.validate_sources(cobol_source, candidate)
     seeds = _seeds(strengthened, protocol)
     seen = {_key(record) for record in seeds}
-    generated, witnesses = [], []
+    generated, witnesses = {}, {}
+    attempted = set()
     remaining = list(mutations.unresolved)
     stopped = False
     for mutant in mutations.report.mutants:
@@ -164,9 +165,10 @@ def strengthen(cobol_source: str, candidate: str, mutations: MutationArtifacts,
                 budget.reserve(proposals=1)
                 record = parse_record(raw, protocol)
                 fingerprint = _key(record)
-                if fingerprint in seen:
+                attempt = (mutant.id, fingerprint)
+                if fingerprint in seen or attempt in attempted:
                     continue
-                seen.add(fingerprint)
+                attempted.add(attempt)
                 stdin = serialize_records([record], protocol)
                 identifier = 'G-' + hashlib.sha256(stdin.encode('utf-8')).hexdigest()[:16]
                 if identifier in identifiers:
@@ -188,8 +190,12 @@ def strengthen(cobol_source: str, candidate: str, mutations: MutationArtifacts,
                                               execute=execute, budget=budget).results[0]
                     if any(result.execution_mode != reference.execution_mode for result in (modern, altered)):
                         raise ValueError('mixed execution provenance')
-                    witnesses.append(TestWitness(case_id=identifier, cobol=reference, candidate=modern,
-                                                 mutants={mutant.id: altered}))
+                    previous = witnesses.get(identifier)
+                    if previous and any(compare(old, new, origin='generated', policy=policy).verdict != 'match'
+                                        for old, new in ((previous.cobol, reference), (previous.candidate, modern))):
+                        raise ValueError('reference/candidate output changed between target checks')
+                    witnesses[identifier] = TestWitness(case_id=identifier, cobol=reference, candidate=modern,
+                        mutants=(previous.mutants if previous else {}) | {mutant.id: altered})
                     if any(result.status != 'ok' or result.truncated for result in (modern, altered)):
                         reason = 'Candidate or mutant execution failed or was truncated; crashes are not distinguishing evidence'
                     else:
@@ -205,14 +211,15 @@ def strengthen(cobol_source: str, candidate: str, mutations: MutationArtifacts,
                             remaining.append(f'candidate_defect:{identifier}: actual candidate differs from COBOL')
                         elif kills:
                             accepted, reason = True, 'Successful COBOL/candidate agreement and distinguishing mutant output'
+                            seen.add(fingerprint)
                             strengthened.append(case)
                             identifiers.append(identifier)
                             distinguished = True
                         else:
                             reason = 'Successful executions did not distinguish the target mutation'
-                generated.append(GeneratedTest(id=identifier, target_mutant_ids=[mutant.id], rule_ids=mutant.rule_ids,
+                generated[identifier] = GeneratedTest(id=identifier, target_mutant_ids=[mutant.id], rule_ids=mutant.rule_ids,
                                                case=case, cobol_status=reference.status, kills_target=kills,
-                                               accepted=accepted, reason=reason))
+                                               accepted=accepted, reason=reason)
             except BudgetExceeded:
                 remaining.append(f'{mutant.id}: proposal/execution/time budget exhausted; analysis incomplete')
                 stopped = True
@@ -236,5 +243,5 @@ def strengthen(cobol_source: str, candidate: str, mutations: MutationArtifacts,
         remaining.append(f'Strengthened-suite reverification incomplete ({type(error).__name__})')
     if stopped:
         remaining.append('Budget stopped analysis; later surviving mutations may remain unexamined')
-    return GapResult(cases=tuple(strengthened), generated_tests=tuple(generated),
-                     witnesses=tuple(witnesses), remaining_gaps=tuple(dict.fromkeys(remaining)))
+    return GapResult(cases=tuple(strengthened), generated_tests=tuple(generated.values()),
+                     witnesses=tuple(witnesses.values()), remaining_gaps=tuple(dict.fromkeys(remaining)))

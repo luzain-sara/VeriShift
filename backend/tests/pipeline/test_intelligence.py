@@ -227,3 +227,12 @@ def test_httpx_transport_failure_stops_at_retry_limit_and_is_sanitized():
     assert caught.value.code == 'transient'
     assert 'credential-secret' not in str(caught.value)
     assert len(models.calls) == 2 and budget.used['api_calls'] == 2
+
+def test_model_is_selected_from_environment_and_never_switched_on_retry(monkeypatch):
+    monkeypatch.setenv('GEMINI_MODEL', 'configured-development-model')
+    models = FakeModels([ProviderError(429), response({'value': 'ok'})])
+    def pause(_):
+        monkeypatch.setenv('GEMINI_MODEL', 'different-model-must-not-be-used-implicitly')
+    gateway = GoogleGeminiGateway(client=SimpleNamespace(models=models), sleep=pause)
+    assert gateway.generate('p', Answer, budget=Budget(), max_tokens=2000).value == 'ok'
+    assert [call['model'] for call in models.calls] == ['configured-development-model'] * 2

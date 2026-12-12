@@ -184,6 +184,27 @@ def mutate(candidate: str, rules: list[RuleContract], cases: list[TestCase], *,
         unresolved.append("Mutation budget reached; operator/site enumeration may be incomplete")
     if not plans:
         unresolved.append("No actionable mutation plans within the supported operators and budget")
+    return _score_plans(candidate, plans, cases, baseline=baseline, execute=execute,
+                        policy=policy, budget=budget, unresolved=unresolved)
+
+
+def retest_mutations(candidate: str, artifacts: MutationArtifacts, cases: list[TestCase], *,
+                     baseline: VerificationReport, execute: Executor, policy: ComparisonPolicy,
+                     budget: Budget) -> MutationArtifacts:
+    """Rescore the SAME temporary sources on new cases without generating more mutants."""
+    artifacts = MutationArtifacts.model_validate(artifacts.model_dump(mode="json"))
+    artifacts.validate_candidate(candidate)
+    _baseline(candidate, cases, baseline, policy)
+    if artifacts.report.execution_mode != baseline.execution_mode:
+        raise ValueError("mutation and new baseline provenance differ")
+    plans = [MutationPlan(id=m.id, operator=m.operator, rule_ids=tuple(m.rule_ids),
+                          line=m.line, col=m.col or 0, description=m.description,
+                          source=artifacts.sources[m.id]) for m in artifacts.report.mutants]
+    return _score_plans(candidate, plans, cases, baseline=baseline, execute=execute,
+                        policy=policy, budget=budget, unresolved=list(artifacts.unresolved))
+
+
+def _score_plans(candidate, plans, cases, *, baseline, execute, policy, budget, unresolved):
     mutants, sources = [], {}
     for plan in plans:
         if not plan.rule_ids:
