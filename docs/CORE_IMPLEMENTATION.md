@@ -128,3 +128,22 @@ validators in the tests; the integration test validates final EvidenceReport JSO
 
 These are automated mock/API-double results only. No live Gemini request or Docker execution
 was performed, and the original 44 foundation tests remain unchanged.
+
+
+## Subsequent live smoke and infrastructure inspection
+
+The historical Phase 2-5 status above predates the owner's successful real Gemini structured-
+modernization call. See [LIVE_GEMINI_SMOKE_EVIDENCE.md](LIVE_GEMINI_SMOKE_EVIDENCE.md) for its
+reported one-call result, missing generated artifacts, reserved-vs-actual token distinction and
+unmeasured latency. Runtime execution was not performed. See [PHASE_8A_COMPATIBILITY.md](PHASE_8A_COMPATIBILITY.md)
+for read-only inspection of Rachana's now-available sandbox commit. No further API call or merge
+was made while recording these updates.
+
+
+The later authorized Windows/Docker Desktop run passed the nine existing real sandbox tests with
+zero skips; see [PHASE_8A_DOCKER_VALIDATION.md](PHASE_8A_DOCKER_VALIDATION.md). This does not execute
+the genuine Gemini modernization candidate or establish native Linux-host compatibility.
+
+Current Phase 8A corrections and final 207-test core/fresh-checkout result are in
+[PHASE_8A_COMPLETION.md](PHASE_8A_COMPLETION.md). Batch optimization is explicit opt-in for verified
+configurations; Ubuntu Linux-home write-permission failures remain a sandbox-owned blocker.

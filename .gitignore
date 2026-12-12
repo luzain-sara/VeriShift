@@ -34,10 +34,7 @@ temp/
 .DS_Store
 Thumbs.db
 
-# Local, pinned integration dependencies (tools/prepare_foundation.py)
-backend/app/__init__.py
-backend/app/schemas.py
-backend/app/reports.py
+# Local integration artifacts and isolated development environments
 .integration/
 .venv-foundation/
 .python-foundation/

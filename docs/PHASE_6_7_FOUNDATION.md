@@ -1,7 +1,8 @@
 # Phase 6 coordinator and Phase 7 review foundation
 
-Authoritative combined working-tree validation: **176 passed, zero failures, zero skipped**,
-on Python 3.11.18. The earlier 169-test checkpoint predates seven entry-point integration tests.
+Current combined working-tree validation: **220 passed, zero failures, zero skipped** (Phase 8B; the Phase 8A 207-test baseline plus 13 dataset tests),
+on Python 3.11.18. Historical checkpoints: 169, then 176 after seven entry-point tests;
+Phase 8A adds 31 portability/semantic/batch regressions. See PHASE_8A_COMPLETION.md.
 
 Implemented scope: a callable bounded coordinator, validated review summaries, same-mutant
 rescoring, and an explicitly gated live modernization smoke. Startup/HTTP adapters, distributed
@@ -75,7 +76,8 @@ Without `--live`/`-Live`, it prepares metadata offline and never constructs an S
 Only the two permitted source/rule fixtures are read, from the pinned foundation materialization.
 It uses the actual `modernize` function and Modernization schema, not a toy connectivity response.
 
-Once explicitly authorized, run from the already configured PowerShell session:
+The command is retained for reproducibility. Do not rerun it during Phase 8A; any additional
+request requires explicit authorization. From the configured PowerShell session:
 
 ```powershell
 .\tools\smoke_modernization.ps1 -Live
@@ -95,8 +97,13 @@ return sanitized type names, not provider messages, tracebacks, credentials or g
 Only source/candidate hashes, counts and budget metadata are emitted. A passing smoke confirms
 structured modernization and static validation; runtime preservation still requires real execution.
 
-Status: prepared and tested with injected doubles only. The live smoke has NOT been executed.
-No API key was inspected and no .env content was read. No real Docker tests were run.
+Initial preparation and automated testing used injected doubles only. The owner has now reported
+a genuine successful live modernization smoke on gemini-3.5-flash-lite (one request). See
+[LIVE_GEMINI_SMOKE_EVIDENCE.md](LIVE_GEMINI_SMOKE_EVIDENCE.md) for exact metadata and provenance.
+The generated candidate/rules/details were not persisted by the smoke implementation. Runtime
+execution remains not_run. 16000 denotes the reserved token allowance; actual provider usage and
+measured latency were not retained. No credential contents were inspected and no new API call was
+made while recording that evidence. Real Docker validation remains pending.
 
 ## Checks
 
@@ -153,8 +160,21 @@ The live branch remains one attempt/request, 16000 token allowance, 45-second HT
 60-second cooperative wall budget. No dotenv read, credential dump, fallback model, or generated
 program execution is present. No live Gemini request or real Docker validation was performed.
 
-Phase 8 integration preparation can begin. Live-demonstration validation remains gated by owner
-authorization for Gemini, Rachana's published sandbox commit/adapters/trigger wiring, combined
-fake-Docker tests using her ran() helper, and real Docker validation. Production atomic run claims,
+Phase 8 integration preparation can begin. The first genuine Gemini structured-modernization smoke has now succeeded. Runtime demonstration
+validation still requires a retained candidate, explicit authorization for any new Gemini request,
+Rachana's adapters/trigger wiring, combined fake-Docker tests using ran(), and real Docker validation.
+Her commit 41b831cd691041044ad442172ccb74afc21c4d6c has now been inspected read-only; see
+[PHASE_8A_COMPATIBILITY.md](PHASE_8A_COMPATIBILITY.md). Production atomic run claims,
 blocking edits to active input suites, full version history and raw-witness storage remain backend
 integration responsibilities; the local lock and checkpoint checks are not distributed transactions.
+
+
+Subsequent infrastructure result: nine existing real Docker tests now pass in the detached sandbox
+checkout on Windows/Docker Desktop WSL 2, with zero skipped tests. Docker installation and this
+Desktop sandbox validation are no longer blockers. Native Linux-host and combined core/runtime
+validation remain separate. See [PHASE_8A_DOCKER_VALIDATION.md](PHASE_8A_DOCKER_VALIDATION.md).
+
+Current Phase 8A correction pin is 41b831cd691041044ad442172ccb74afc21c4d6c. The 207-test suite also
+passes a pristine checkout without pre-existing temp/schema dependencies. Ubuntu Linux-home tests
+executed with zero skips and found two UID/write-permission failures (7 pass); the original Windows
+9/9 result was not repeated. Production readiness remains gated on the sandbox-owned correction.

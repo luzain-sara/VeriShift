@@ -1,10 +1,12 @@
 # Pipeline integration contract for Rachana
 
 Owner: Luzain. Implemented core entry points below are available on `luzain/core-verification`.
-Final combined core validation: **176 passed** on Python 3.11.18. The earlier 169 count is a
+Current combined core validation: **220 passed** on Python 3.11.18 (Phase 8B: the Phase 8A 207-test baseline plus 13 dataset tests), preserving the original 176-test baseline. The earlier 169 count is a
 historical checkpoint before seven backend-facing entry-point tests were added.
 No backend trigger registration, persistence adapter or sandbox implementation is installed by
 this change. Imports have no registration, SDK initialization or execution side effects.
+
+Dataset provenance and reproducible RunCreate preparation are in [PHASE_8B_DATASET_INTEGRATION.md](PHASE_8B_DATASET_INTEGRATION.md).
 
 ## Implemented entry points
 
@@ -119,8 +121,10 @@ container timeouts, marker handling, Docker probing or cleanup. An executor must
 mock transcripts labeled docker. The missing-budget-charge compatibility fallback is for sequential
 doubles only, not a substitute for atomic production executor accounting.
 
-Current core verification dispatches default isolated requests. Batch compilation optimization is
-not activated by this trigger wiring. Do not silently change response.mode or attach batch compile
+Default core verification remains isolated. Explicit BatchExecutor(validated_executor) binding
+can promote multi-case COBOL requests to compile-once batch; Python and single cases retain mode.
+This is conditional opt-in, not activated by ordinary trigger wiring. Ubuntu Linux-home batch
+compilation currently fails host write permissions; do not enable it there before the sandbox fix. Do not silently change response.mode or attach batch compile
 metadata to an isolated response. Updated batch behavior will be inspected against actual adapter
 and schema code when its commit is available.
 
@@ -218,24 +222,28 @@ to the infrastructure for job accounting.
 
 ## Sandbox handoff status and testing boundary
 
-Latest owner-reported update: Rachana has local, uncommitted rach-m3 fixes with **363 passed and
-10 skipped tests**. These are her reported results, not independently reproduced here. Reported
+Current inspected commit: **41b831cd691041044ad442172ccb74afc21c4d6c**. Its source is now
+available locally and Phase 8A read-only inspection confirms signature/public-model compatibility;
+see [PHASE_8A_COMPATIBILITY.md](PHASE_8A_COMPATIBILITY.md). Its commit message reports **363 passed
+and 10 skipped tests**, not independently reproduced here. The earlier handoff described these
+fixes while uncommitted. Reported
 behavior: batch uses an isolated container per test case with COBOL compiled once; fake Docker
 runners emit unique start/finish markers; missing markers cause a direct Docker availability check;
 in-container timeout and cleanup handling have been added. Real Docker validation remains pending.
 
-The updated source is not assumed available. The pinned development schema snapshot remains
-9d433f32ce60ae06fc10787b52a420db71a847e4. No merge, fetch, repin or security-code copy is part
-of this handoff. Historical descriptions of the earlier sandbox are not claims about these fixes.
+The inspected commit is available; access to any later uncommitted changes is not assumed. The
+preparer now pins 41b831cd691041044ad442172ccb74afc21c4d6c under Phase 8A Task C. Public
+model definitions match; schemas.py differs only in comments. No merge, fetch, repin or security-code
+copy was performed. Historical descriptions of the earlier sandbox are not claims about these fixes.
 
 - Core unit/coordinator tests continue using ScriptedExecutor, ScriptedGemini and the existing
   deterministic mock runtime. They do not emulate marker, timeout or cleanup internals.
 - Sandbox-level integration tests must reuse ran() from Rachana's updated backend/tests/fakedocker.py
-  once the published commit is available. Its exact signature/protocol must be read from that commit;
-  no replacement fake marker implementation is supplied by core.
-- After publication: inspect the commit, execution/schema signatures and ran() helper; review the
-  adapter against the frozen Executor boundary; run both test suites and combined adapter/hook tests;
-  then track real Docker validation separately. Passing fake-Docker tests does not validate Docker.
+  from the inspected commit: ran(cmd, rc=0, out=b"", err=b"", finished=True). No replacement fake
+  marker implementation is supplied by core. Combined adapter testing remains Phase 8B work.
+- Phase 8A inspected the commit, execution/schema signatures and ran() helper. Next review the
+  production adapter against the frozen Executor boundary, run both suites and combined adapter/hook
+  tests, then track real Docker validation separately. Fake-Docker tests do not validate Docker.
 
 ## Current checks
 
@@ -247,7 +255,9 @@ fresh per-attempt budgets, persisted reports and conflict propagation. Run:
 .\.integration\venv311\Scripts\python.exe -m pytest -q backend/tests/pipeline
 ```
 
-The live modernization smoke remains prepared and awaiting authorization. No API credential,
+The owner has now reported a successful genuine live modernization smoke; see
+[LIVE_GEMINI_SMOKE_EVIDENCE.md](LIVE_GEMINI_SMOKE_EVIDENCE.md). Generated output was not persisted;
+no runtime behavior was verified. No additional request is authorized or attempted. No credential,
 .env content, held-out evaluation asset or teammate uncommitted file was inspected.
 
 Validation: 176 core tests passed (169 prior + 7 entry-point integration tests), zero failures.
@@ -260,3 +270,19 @@ The frozen Executor AST matches Phase 1B. No live request, branch merge or commi
 The service/store/executor startup example remains Rachana-owned wiring, not an already installed
 backend adapter. Full candidate history and raw generated-test witnesses need the agreed artifact
 storage integration; the public v1 persistence model contains hashes/summaries rather than those files.
+
+
+Latest sandbox validation: the isolated pinned checkout now passes all nine existing real-Docker
+tests on Windows/Docker Desktop 29.10.1 (desktop-linux, WSL 2), with zero skips. Images built,
+UID 10001/read-only root/writable output mounts/timeouts/network restriction/output bounds passed,
+and no test containers or sandbox temp directories remained. This supersedes the earlier pending
+Desktop validation status, but does not validate a native Linux host or the combined core adapter.
+See [PHASE_8A_DOCKER_VALIDATION.md](PHASE_8A_DOCKER_VALIDATION.md) for exact fail-closed commands.
+
+
+Phase 8A completion: see [PHASE_8A_COMPLETION.md](PHASE_8A_COMPLETION.md). Core and pristine-checkout
+suites each pass 207. Authoritative backend paths are visible to Git; semantic preparation accepts
+comments/CRLF but rejects real constraint/validator changes. Ubuntu integration is now enabled;
+its Linux-home run is 7 passed / 2 failed / 0 skipped, with actual work/build directories owned
+1000:1000 mode 0755 while containers run UID 10001. Fix scoped sandbox write access before
+production Linux-filesystem/batch enablement. No core scheduling or sandbox workaround was added.

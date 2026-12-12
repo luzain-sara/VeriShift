@@ -2,11 +2,30 @@
 from __future__ import annotations
 
 from itertools import zip_longest
+from dataclasses import dataclass
 import re
 
 from app.reports import CaseComparison, ComparisonPolicy, OutputDiff, TestOrigin, VerificationReport
 from app.schemas import ExecuteRequest, ExecuteResponse, ExecResult, ExecStatus, TestCase
 from .contracts import Budget, BudgetExceeded, Executor, source_sha256
+
+
+@dataclass(frozen=True)
+class BatchExecutor:
+    """Explicit opt-in ONLY for a backend with verified per-case batch isolation.
+
+    Core requests promote multi-case COBOL to compile-once batch. Python/single-case
+    requests retain their declared mode. The delegate owns all sandbox behavior.
+    """
+    execute: Executor
+
+    def prepare(self, request: ExecuteRequest) -> ExecuteRequest:
+        if request.language == 'cobol' and len(request.test_cases) > 1 and request.mode == 'isolated':
+            return request.model_copy(update={'mode': 'batch'})
+        return request
+
+    def __call__(self, request: ExecuteRequest, *, budget: Budget) -> ExecuteResponse:
+        return self.execute(request, budget=budget)
 
 
 def _cases(cases: list[TestCase]) -> list[TestCase]:
@@ -35,6 +54,8 @@ def execute_checked(request: ExecuteRequest, *, execute: Executor, budget: Budge
     fallback for sequential test doubles only, not concurrent production execution.
     """
     request = ExecuteRequest.model_validate(request.model_dump())
+    if isinstance(execute, BatchExecutor):
+        request = execute.prepare(request)
     _cases(request.test_cases)
     count = len(request.test_cases)
     before = budget.used.get("executions", 0)
@@ -60,6 +81,10 @@ def execute_checked(request: ExecuteRequest, *, execute: Executor, budget: Budge
     response.results = [_result(result) for result in response.results]
     if len({result.execution_mode for result in response.results}) != 1:
         raise ValueError("mixed execution provenance")
+    if response.mode == 'batch' and response.compile is None:
+        raise ValueError('batch response requires compilation metadata')
+    if response.compile and request.language == 'cobol' and response.compile.status == 'not_applicable':
+        raise ValueError('COBOL batch compilation cannot be not_applicable')
     if response.mode == "isolated" and response.compile is not None:
         raise ValueError("isolated response cannot carry batch compilation metadata")
     if response.compile and response.compile.status not in {"ok", "not_applicable"}:

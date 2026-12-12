@@ -1,6 +1,7 @@
 # Phase 1B: frozen development foundation
 
-Status: implemented and contract-tested; no intelligence engine or real execution.
+Historical Phase 1B record. Current portability/schema/batch corrections and **207-test**
+validation are documented in [PHASE_8A_COMPLETION.md](PHASE_8A_COMPLETION.md).
 Owner: Luzain. Branch: `luzain/core-verification`.
 
 ## Integration strategy
@@ -8,16 +9,18 @@ Owner: Luzain. Branch: `luzain/core-verification`.
 The public types are Rachana's actual `app.schemas` and `app.reports`, not local replacements.
 `tools/prepare_foundation.py` reads an explicit allowlist of Git blobs from pinned commits:
 
-- Backend: `9d433f32ce60ae06fc10787b52a420db71a847e4`.
-- Legacy: `d96f87ad33a9590a14b82b5fed1a5a0818305e18`.
+- Backend: `41b831cd691041044ad442172ccb74afc21c4d6c`.
+- Legacy: `df13c3568b8d4aa5e105557a54b7d99154f57f69` (Phase 8B reviewed dataset; the three allowlisted blobs are unchanged from the earlier pin).
 
 It materializes unchanged `backend/app/__init__.py`, `schemas.py`, and `reports.py` in their
-normal import locations. These local dependency files are ignored, not committed or maintained
-as another implementation. It also materializes only `samples/loan_processing.cob`,
+normal import locations. These authoritative paths are no longer excluded by .gitignore;
+materialized files are visible to Git for deliberate integration review. They are not maintained
+as a competing implementation. It also materializes only `samples/loan_processing.cob`,
 `samples/business_rules.json`, and `evaluation/initial_tests.json` under `.integration/legacy/`.
 No directory-wide evaluation scan occurs; reference Python and held-out assets are unnecessary.
-All destinations are checked before writes. Identical files are left alone; differing files cause
-an error. No checkout, merge, switch, fetch, teammate source edit, or program execution occurs.
+All destinations are checked before writes. Existing authoritative modules with identical executable
+ASTs are preserved, allowing comments/newlines without weakening fields, defaults or validators.
+Semantic schema differences and any differing legacy fixture content cause an error. No checkout, merge, switch, fetch, teammate source edit, or program execution occurs.
 If these commits are absent, obtain the named teammate refs before preparation; there is no
 fallback schema or network fetch. After team integration, tracked authoritative files occupy the
 same paths and imports remain unchanged. Re-pin only after reviewing upstream contract changes.
@@ -200,3 +203,7 @@ No real Gemini requests, generated-code execution, Docker execution or evaluatio
 - [x] Injectable, bounded deterministic doubles usable by all four components.
 - [x] Ownership and production integration dependencies documented.
 - [x] Contract suite passed on Python 3.11.
+
+Pipeline tests now create required temporary parents and invoke allowlisted preparation before
+collection, including in fresh checkouts. Manual preparation remains available but is not required
+before core tests when the pinned Git dependency objects are present.
