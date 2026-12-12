@@ -33,3 +33,11 @@ tmp/
 temp/
 .DS_Store
 Thumbs.db
+
+# Local, pinned integration dependencies (tools/prepare_foundation.py)
+backend/app/__init__.py
+backend/app/schemas.py
+backend/app/reports.py
+.integration/
+.venv-foundation/
+.python-foundation/
