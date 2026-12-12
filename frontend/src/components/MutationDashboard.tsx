@@ -5,7 +5,7 @@ import { Stat } from "./VerificationDashboard";
 export function MutationDashboard({ report, generated }: {
   report: Record<string, unknown> | MutationReport | null; generated?: GeneratedTest[];
 }) {
-  if (!report) return <p className="muted">No mutation report yet.</p>;
+  if (!report) return <p className="muted">No mutation report yet. Test strength is only measured when all outputs match.</p>;
   if (!isV1<MutationReport>(report))
     return (<div><p className="muted">Untyped legacy report (no schema_version) — shown raw.</p>
       <pre>{JSON.stringify(report, null, 2)}</pre></div>);

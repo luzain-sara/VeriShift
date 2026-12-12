@@ -1,25 +1,30 @@
 import { useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { ExecResult, ExecuteResponse, TestCase } from "../api/types";
+import { errorText } from "../lib/runState";
 import { ModeBadge } from "./Badges";
 
 interface Props {
   cobolSource: string;
   pythonSource: string;
   testCases: TestCase[];
-  onTestCasesChange: (tc: TestCase[]) => void;
+  /** Rejects when the change could not be saved. */
+  onTestCasesChange: (tc: TestCase[]) => void | Promise<void>;
+  /** The pipeline is using the test cases, and its result would overwrite a change. */
+  locked?: boolean;
 }
 
 /** Runs the same test cases through the sandbox for COBOL and Python and shows raw outputs.
  *  The "identical" column is a raw exact-string check for convenience only; it is NOT
  *  the differential verification verdict (that comes from the verification engine). */
-export function ExecutionPanel({ cobolSource, pythonSource, testCases, onTestCasesChange }: Props) {
+export function ExecutionPanel({ cobolSource, pythonSource, testCases, onTestCasesChange, locked = false }: Props) {
   const [mode, setMode] = useState<"isolated" | "batch">("isolated");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cobol, setCobol] = useState<ExecuteResponse | null>(null);
   const [python, setPython] = useState<ExecuteResponse | null>(null);
   const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
 
   async function run() {
     setBusy(true); setError(null);
@@ -36,10 +41,14 @@ export function ExecutionPanel({ cobolSource, pythonSource, testCases, onTestCas
     } finally { setBusy(false); }
   }
 
-  function addCase() {
-    const id = `TC${testCases.length + 1}`;
-    onTestCasesChange([...testCases, { id, stdin: draft.replace(/\\n/g, "\n"), origin: "manual" }]);
-    setDraft("");
+  async function addCase() {
+    let n = testCases.length + 1;
+    while (testCases.some((t) => t.id === `TC${n}`)) n++;
+    setSaving(true); setError(null);
+    try {
+      await onTestCasesChange([...testCases, { id: `TC${n}`, stdin: draft.replace(/\\n/g, "\n"), origin: "manual" }]);
+      setDraft("");
+    } catch (e) { setError(`The test case was not saved: ${errorText(e)}`); } finally { setSaving(false); }
   }
 
   const byId = (r: ExecuteResponse | null) => new Map((r?.results ?? []).map((x) => [x.test_case_id, x]));
@@ -50,8 +59,8 @@ export function ExecutionPanel({ cobolSource, pythonSource, testCases, onTestCas
       <h3>Test-case execution (sandbox)</h3>
       <div className="row">
         <input aria-label="new test case stdin" placeholder="stdin for a new case (use \n for newlines)"
-               value={draft} onChange={(e) => setDraft(e.target.value)} />
-        <button onClick={addCase} disabled={!draft}>Add case</button>
+               value={draft} disabled={locked || saving} onChange={(e) => setDraft(e.target.value)} />
+        <button onClick={addCase} disabled={!draft || locked || saving}>Add case</button>
         <label>
           Mode{" "}
           <select aria-label="execution mode" value={mode} onChange={(e) => setMode(e.target.value as "isolated" | "batch")}>
@@ -61,6 +70,9 @@ export function ExecutionPanel({ cobolSource, pythonSource, testCases, onTestCas
         </label>
         <button onClick={run} disabled={busy || testCases.length === 0}>{busy ? "Running…" : "Run COBOL + Python"}</button>
       </div>
+      <p className="muted small">{locked
+        ? "Test cases cannot be changed while the run is waiting or in progress."
+        : "Adding a case does not verify the run again. It is used the next time the candidate is verified."}</p>
       {mode === "batch" && (
         <p className="muted small">Batch mode compiles COBOL once, then executes each test case in its own
           isolated container.</p>
@@ -78,7 +90,8 @@ export function ExecutionPanel({ cobolSource, pythonSource, testCases, onTestCas
               ? c.stdout === p.stdout && JSON.stringify(c.output_files) === JSON.stringify(p.output_files) : null;
             return (
               <tr key={tc.id}>
-                <td>{tc.id}{tc.origin ? <span className="muted small"> ({tc.origin})</span> : null}</td>
+                <td>{tc.id}{tc.origin ? <span className="muted small"> ({tc.origin})</span> : null}
+                  {tc.description && <div className="muted small">{tc.description}</div>}</td>
                 <td><pre>{tc.stdin}</pre></td>
                 <td><ResultCell r={c} /></td>
                 <td><ResultCell r={p} /></td>

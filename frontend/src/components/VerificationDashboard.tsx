@@ -2,7 +2,7 @@ import { isV1, type VerificationReport } from "../api/types";
 import { ModeBadge } from "./Badges";
 
 export function VerificationDashboard({ report }: { report: Record<string, unknown> | VerificationReport | null }) {
-  if (!report) return <p className="muted">No verification report yet.</p>;
+  if (!report) return <p className="muted">No verification report yet. It appears after COBOL and Python outputs have been compared.</p>;
   if (!isV1<VerificationReport>(report))
     return (<div><p className="muted">Untyped legacy report (no schema_version) — shown raw.</p>
       <pre>{JSON.stringify(report, null, 2)}</pre></div>);

@@ -21,7 +21,7 @@ pre.stderr, pre.exp { color: #b3261e; } pre.act { color: #1f5fa8; }
 .badge { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 11px; font-weight: 600; background: #e3e6ea; margin-right: 4px; }
 .badge.docker { background: #d7f0de; color: #1f7a3d; }
 .badge.mock { background: #fde7c4; color: #8a4b00; }
-.status-completed, .exec-ok { background: #d7f0de !important; }
+.exec-ok { background: #d7f0de !important; }
 .status-failed, .exec-runtime_error, .exec-compile_error, .exec-infra_error, .exec-timeout { background: #fbd9d5 !important; }
 .status-running { background: #d6e6fb !important; }
 .sample-banner { background: #fde7c4; border: 2px dashed #c77800; padding: 8px 12px; font-weight: 600; margin: 12px 0; }
@@ -41,3 +41,12 @@ pre.stderr, pre.exp { color: #b3261e; } pre.act { color: #1f5fa8; }
 .progress .bar > div { height: 100%; background: #3b7dd8; border-radius: 7px; }
 .progress .bar span { position: absolute; top: -1px; left: 8px; font-size: 11px; }
 .reviews { padding-left: 18px; }
+.outcome { border-left: 4px solid #9aa4ae; background: #eef0f3; padding: 8px 12px; margin: 12px 0; border-radius: 4px; }
+.outcome strong { font-size: 16px; }
+.outcome.ok { border-color: #1f7a3d; background: #d7f0de; }
+.outcome.warn { border-color: #c77800; background: #fde7c4; }
+.outcome.bad { border-color: #b3261e; background: #fbd9d5; }
+.outcome-warn { background: #fde7c4; } .outcome-bad { background: #fbd9d5; }
+.progress { margin: 12px 0; }
+.progress.failure { border: 1px solid #b3261e; background: #fff4f2; padding: 8px 12px; border-radius: 4px; }
+.warning { background: #fde7c4; border: 1px solid #c77800; padding: 6px 10px; border-radius: 4px; }

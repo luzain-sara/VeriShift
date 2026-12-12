@@ -34,7 +34,7 @@ describe("RunWorkspace (mocked API)", () => {
     });
     const u = userEvent.setup();
     render(<RunWorkspace runId={1} />);
-    expect(await screen.findByText("mutation_testing")).toBeInTheDocument();
+    expect(await screen.findByText("Testing how strong the test cases are")).toBeInTheDocument();
     expect(screen.getByText("2/8")).toBeInTheDocument();
     await u.click(screen.getByRole("tab", { name: "evidence & review" }));
     expect(screen.getByText("Accept")).toBeDisabled();
@@ -60,12 +60,12 @@ describe("RunWorkspace polling (mocked API)", () => {
     const state = { run: queued };
     serve(state);
     render(<RunWorkspace runId={1} />);
-    expect(await screen.findByText("queued")).toBeInTheDocument();
+    expect(await screen.findByText("Waiting to start")).toBeInTheDocument();
     state.run = { ...queued, status: "running", progress: progress("translating") };
-    expect(await screen.findByText("translating", undefined, wait)).toBeInTheDocument();
+    expect(await screen.findByText("Translating COBOL to Python", undefined, wait)).toBeInTheDocument();
     expect(screen.getByText("Save candidate edit")).toBeDisabled();
     state.run = { ...queued, status: "completed", python_source: "new = 2\n", progress: progress("awaiting_review") };
-    expect(await screen.findByText("awaiting_review", undefined, wait)).toBeInTheDocument();
+    expect(await screen.findByText("Ready for human review", undefined, wait)).toBeInTheDocument();
     expect(screen.getAllByTestId("monaco")[1]).toHaveValue("new = 2\n");
   }, 15_000);
 
@@ -76,14 +76,14 @@ describe("RunWorkspace polling (mocked API)", () => {
     render(<RunWorkspace runId={1} />);
     await u.type((await screen.findAllByTestId("monaco"))[1], "# mine");
     state.run = { ...queued, status: "completed", progress: progress("awaiting_review") };
-    expect(await screen.findByText("awaiting_review", undefined, wait)).toBeInTheDocument();
+    expect(await screen.findByText("Ready for human review", undefined, wait)).toBeInTheDocument();
     expect((screen.getAllByTestId("monaco")[1] as HTMLTextAreaElement).value).toContain("# mine");
   }, 15_000);
 
   it("does not poll a pending run that is not queued", async () => {
     const calls = serve({ run: { ...queued, progress: null } });
     render(<RunWorkspace runId={1} />);
-    await screen.findByText("No pipeline progress reported yet.");
+    await screen.findByText("Not started");
     await new Promise((r) => setTimeout(r, POLL_MS + 300));
     expect(calls.filter((c) => c.path.endsWith("/progress"))).toHaveLength(0);
   }, 15_000);
@@ -102,7 +102,7 @@ describe("RunsList (mocked API)", () => {
     let nav = "";
     const u = userEvent.setup();
     render(<RunsList navigate={(h) => { nav = h; }} />);
-    await screen.findByText("No runs yet.");
+    await screen.findByText(/No runs yet/);
     await u.type(screen.getByLabelText("run name"), "interest");
     await u.type(screen.getByLabelText("cobol source"), "PROGRAM");
     await u.click(screen.getByText("Create run"));

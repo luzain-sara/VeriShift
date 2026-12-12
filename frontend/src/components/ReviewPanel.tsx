@@ -1,18 +1,21 @@
 import { useState } from "react";
 import type { Review, ReviewDecision } from "../api/types";
+import { ModeBadge } from "./Badges";
+import { errorText } from "../lib/runState";
 
 interface Props {
   reviews: Review[];
   onDecision: (decision: ReviewDecision, reviewer: string, comment: string) => Promise<void>;
   onEdit: () => void;
-  disabled?: boolean;
   /** When set, Accept is disabled and this reason is shown (the server also refuses with 409). */
   acceptBlockedReason?: string | null;
+  /** The evidence came from mock execution: say so on the button and beside it. */
+  mock?: boolean;
 }
 
 /** Accept / Edit / Reject. Accept -> "approve", Reject -> "reject"; Edit opens the candidate editor
  *  (saving records a "needs_changes" review and clears stale evidence on the server). */
-export function ReviewPanel({ reviews, onDecision, onEdit, disabled, acceptBlockedReason }: Props) {
+export function ReviewPanel({ reviews, onDecision, onEdit, acceptBlockedReason, mock = false }: Props) {
   const [reviewer, setReviewer] = useState("");
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
@@ -23,7 +26,7 @@ export function ReviewPanel({ reviews, onDecision, onEdit, disabled, acceptBlock
     if (d === "reject" && !comment.trim()) { setError("A rejection needs a comment"); return; }
     setBusy(true); setError(null);
     try { await onDecision(d, reviewer.trim(), comment); setComment(""); }
-    catch (e) { setError(String(e)); }
+    catch (e) { setError(`The decision was not saved: ${errorText(e)}`); }
     finally { setBusy(false); }
   }
 
@@ -35,10 +38,11 @@ export function ReviewPanel({ reviews, onDecision, onEdit, disabled, acceptBlock
         <input aria-label="comment" placeholder="comment" value={comment} onChange={(e) => setComment(e.target.value)} className="grow" />
       </div>
       <div className="row">
-        <button className="accept" disabled={busy || disabled || !!acceptBlockedReason} title={acceptBlockedReason ?? undefined}
-                onClick={() => decide("approve")}>Accept</button>
-        <button disabled={busy || disabled} onClick={onEdit}>Edit</button>
-        <button className="reject" disabled={busy || disabled} onClick={() => decide("reject")}>Reject</button>
+        <button className="accept" disabled={busy || !!acceptBlockedReason} title={acceptBlockedReason ?? undefined}
+                onClick={() => decide("approve")}>{mock ? "Accept mock result" : "Accept"}</button>
+        {mock && <ModeBadge mode="mock" />}
+        <button disabled={busy} onClick={onEdit}>Edit</button>
+        <button className="reject" disabled={busy} onClick={() => decide("reject")}>Reject</button>
       </div>
       {acceptBlockedReason && <p className="muted small">Accept unavailable: {acceptBlockedReason}</p>}
       {error && <p role="alert" className="error">{error}</p>}

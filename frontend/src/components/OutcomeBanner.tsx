@@ -1,0 +1,18 @@
+import type { Run } from "../api/types";
+import { outcome, verificationOf } from "../lib/runState";
+
+export function OutcomeBanner({ run, stale }: { run: Run; stale: boolean }) {
+  const o = outcome(run, stale);
+  return (
+    <div className={`outcome ${o.tone}`} aria-label="verification outcome">
+      <strong>{o.title}</strong>{o.detail && <div className="small">{o.detail}</div>}
+    </div>
+  );
+}
+
+/** Compact form for the runs list, which cannot check for stale results: a match is never shown green here. */
+export function OutcomeText({ run }: { run: Run }) {
+  const o = outcome(run, false);
+  const mock = run.status === "completed" && verificationOf(run)?.execution_mode === "mock";
+  return <span className={`badge outcome-${o.tone === "ok" ? "neutral" : o.tone}`}>{mock ? "MOCK: " : ""}{o.title}</span>;
+}

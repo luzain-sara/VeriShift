@@ -6,17 +6,15 @@ import { CodeEditor } from "../components/CodeEditor";
 import { EvidencePanel } from "../components/EvidencePanel";
 import { ExecutionPanel } from "../components/ExecutionPanel";
 import { MutationDashboard } from "../components/MutationDashboard";
+import { OutcomeBanner } from "../components/OutcomeBanner";
 import { ProgressPanel } from "../components/ProgressPanel";
 import { ReviewPanel } from "../components/ReviewPanel";
 import { RulesPanel } from "../components/RulesPanel";
 import { VerificationDashboard } from "../components/VerificationDashboard";
+import { acceptBlocked, errorText, isActive, verificationOf } from "../lib/runState";
 
 type Tab = "workspace" | "verification" | "mutation" | "review";
 export const POLL_MS = 1500;
-
-/** Waiting for, or being processed by, the pipeline: the backend will change this run by itself. */
-const isActive = (r: Pick<Run, "status" | "progress"> | null) =>
-  r?.status === "running" || (r?.status === "pending" && r.progress?.stage === "queued");
 
 export function RunWorkspace({ runId }: { runId: number }) {
   const [run, setRun] = useState<Run | null>(null);
@@ -27,7 +25,10 @@ export function RunWorkspace({ runId }: { runId: number }) {
   const [testCases, setTestCases] = useState<TestCase[]>([]);
   const [editor, setEditor] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [noPipeline, setNoPipeline] = useState(false); // the backend said nobody will verify the last edit
   const loadedPython = useRef("");
 
   const load = useCallback(async () => {
@@ -40,13 +41,14 @@ export function RunWorkspace({ runId }: { runId: number }) {
       loadedPython.current = next;
       setPython((p) => (p === previous ? next : p));
       setTestCases(r.test_cases ?? []);
-    } catch (e) { setError(String(e)); }
+      setError(null);
+    } catch (e) { setError(errorText(e)); }
   }, [runId]);
 
   useEffect(() => { load(); }, [load]);
 
   // Poll lightweight progress while the run is queued or running; reload everything when it stops.
-  const active = isActive(run);
+  const active = run?.status === "running" || (isActive(run) && !noPipeline);
   useEffect(() => {
     if (!active) return;
     const t = setInterval(async () => {
@@ -59,8 +61,8 @@ export function RunWorkspace({ runId }: { runId: number }) {
     return () => clearInterval(t);
   }, [active, runId, load]);
 
-  if (error) return <p role="alert" className="error">{error}</p>;
-  if (!run) return <p className="muted">Loading run…</p>;
+  if (!run) return error ? <p role="alert" className="error">This run could not be loaded: {error}</p>
+    : <p className="muted">Loading run…</p>;
 
   const ev = isV1<EvidenceReport>(run.evidence) ? run.evidence : null;
   const verification = ev?.verification ?? run.verification;
@@ -69,7 +71,15 @@ export function RunWorkspace({ runId }: { runId: number }) {
 
   async function saveCandidate() {
     if (!editor.trim()) { setMsg("Enter your name to save an edit"); return; }
-    const res = await api.editCandidate(runId, { python_source: python, editor: editor.trim() });
+    setSaving(true); setMsg(null); setSaveError(null);
+    let res;
+    try {
+      res = await api.editCandidate(runId, { python_source: python, editor: editor.trim() });
+    } catch (e) {
+      setSaveError(`The candidate was not saved: ${errorText(e)}. Your changes are still in the editor.`);
+      return;
+    } finally { setSaving(false); }
+    setNoPipeline(res.reverification !== "queued");
     setMsg(res.reverification === "queued"
       ? "Candidate saved. Previous evidence cleared; reverification queued."
       : "Candidate saved. Previous evidence cleared. No verification pipeline is registered yet, so reverification has NOT started.");
@@ -77,8 +87,9 @@ export function RunWorkspace({ runId }: { runId: number }) {
   }
 
   async function saveTestCases(tc: TestCase[]) {
-    setTestCases(tc);
     await api.updateRun(runId, { test_cases: tc });
+    setTestCases(tc); // only once the backend has it
+    setRun((r) => (r ? { ...r, test_cases: tc } : r));
   }
 
   async function decide(decision: ReviewDecision, reviewer: string, comment: string) {
@@ -92,8 +103,9 @@ export function RunWorkspace({ runId }: { runId: number }) {
         <h2>{run.name} <StatusBadge status={run.status} /></h2>
         <a className="button" href={api.exportUrl(runId)} download>Export report (JSON)</a>
       </header>
-      <ProgressPanel status={run.status} progress={run.progress} />
-      {evidence?.stale && <p role="alert" className="error">Stored reports are stale for the current candidate.</p>}
+      {error && <p role="alert" className="error">The latest state could not be loaded: {error}. This page may be out of date.</p>}
+      <OutcomeBanner run={run} stale={evidence?.stale ?? false} />
+      <ProgressPanel run={run} noPipeline={noPipeline} />
       <nav className="tabs" role="tablist">
         {(["workspace", "verification", "mutation", "review"] as Tab[]).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
@@ -111,14 +123,15 @@ export function RunWorkspace({ runId }: { runId: number }) {
           </div>
           <div className="row">
             <input aria-label="editor name" placeholder="your name" value={editor} onChange={(e) => setEditor(e.target.value)} />
-            <button onClick={saveCandidate} disabled={!dirty || run.status === "running"}>Save candidate edit</button>
+            <button onClick={saveCandidate} disabled={!dirty || saving || run.status === "running"}>Save candidate edit</button>
             {dirty && <span className="muted small">unsaved changes — saving clears existing evidence</span>}
           </div>
+          {saveError && <p role="alert" className="error">{saveError}</p>}
           {msg && <p role="status" className="note">{msg}</p>}
           <h3>Business rules</h3>
           <RulesPanel rules={run.business_rules} />
           <ExecutionPanel cobolSource={run.cobol_source} pythonSource={python} testCases={testCases}
-                          onTestCasesChange={saveTestCases} />
+                          onTestCasesChange={saveTestCases} locked={active} />
         </div>
       )}
       {tab === "verification" && <VerificationDashboard report={verification} />}
@@ -127,8 +140,8 @@ export function RunWorkspace({ runId }: { runId: number }) {
         <div>
           <EvidencePanel view={evidence} />
           <ReviewPanel reviews={reviews} onDecision={decide} onEdit={() => setTab("workspace")}
-                       disabled={run.status === "running"}
-                       acceptBlockedReason={evidence?.stale ? "evidence is stale for the current candidate; reverify first" : null} />
+                       acceptBlockedReason={acceptBlocked(run, evidence, dirty)}
+                       mock={!!evidence && verificationOf(evidence)?.execution_mode === "mock"} />
         </div>
       )}
     </div>

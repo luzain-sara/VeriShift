@@ -1,0 +1,113 @@
+import { ApiError } from "../api/client";
+import { isV1, type EvidenceReport, type EvidenceView, type Run, type VerificationReport } from "../api/types";
+
+/** A proxy in front of a stopped backend answers 502-504; without one, fetch throws a TypeError. */
+export const errorText = (e: unknown) =>
+  e instanceof TypeError || (e instanceof ApiError && e.status >= 502 && e.status <= 504) ? "the backend could not be reached"
+    : e instanceof ApiError ? e.message || `error ${e.status}` : String(e);
+
+/** Waiting for, or being processed by, the pipeline: the backend will change this run by itself. */
+export const isActive = (r: Pick<Run, "status" | "progress"> | null) =>
+  r?.status === "running" || (r?.status === "pending" && r.progress?.stage === "queued");
+
+const STAGES: Record<string, string> = {
+  queued: "Waiting to start",
+  starting: "Starting",
+  translating: "Translating COBOL to Python",
+  comparing: "Comparing COBOL and Python outputs",
+  mutation_testing: "Testing how strong the test cases are",
+  generating_tests: "Generating extra test cases",
+  reverifying: "Verifying again with the extra test cases",
+  rescoring_mutations: "Re-checking test strength",
+  awaiting_review: "Ready for human review",
+  incomplete: "Stopped before finishing",
+};
+/** The API does not restrict stage names, so unknown ones are shown as plain words. */
+export const stageLabel = (stage: string) => {
+  const words = stage.replace(/_/g, " ");
+  return STAGES[stage] ?? words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+type Reports = { evidence: unknown; verification: unknown };
+export function verificationOf(r: Reports): VerificationReport | null {
+  const ev = isV1<EvidenceReport>(r.evidence) ? r.evidence : null;
+  return ev?.verification ?? (isV1<VerificationReport>(r.verification) ? r.verification : null);
+}
+
+const cases = (n: number) => `${n} test case${n === 1 ? "" : "s"}`;
+
+export interface Outcome { tone: "ok" | "warn" | "bad" | "neutral"; title: string; detail?: string }
+
+/** What the stored results say. "ok" only when every case matched in a real, current, completed run. */
+export function outcome(run: Run, stale: boolean): Outcome {
+  if (run.status === "running") return { tone: "neutral", title: "Verification in progress" };
+  if (run.status === "pending") return { tone: "neutral", title: "Not verified yet" };
+  const v = verificationOf(run);
+  if (!v || v.total === 0)
+    return run.status === "failed" ? { tone: "bad", title: "Failed, not verified" }
+      : { tone: "warn", title: "Not verified", detail: "The run finished without comparing any outputs." };
+  if (stale) return { tone: "warn", title: "Results are out of date", detail: "They belong to a different Python candidate." };
+  const mock = v.execution_mode === "mock" ? "Mock results: no real program was executed. " : "";
+  if (v.matched !== v.total || v.mismatched || v.errored) {
+    const parts = [v.mismatched && `${v.mismatched} of ${cases(v.total)} differ${v.mismatched === 1 ? "s" : ""}`,
+                   v.errored && `${v.errored} of ${cases(v.total)} could not be compared`].filter(Boolean);
+    return { tone: "bad", title: parts.join(", ") || `Only ${v.matched} of ${cases(v.total)} match`,
+             detail: `${mock}See the verification tab for details.` };
+  }
+  if (run.status === "failed")
+    return { tone: "warn", title: `Run failed after ${cases(v.total)} matched`, detail: `${mock}Later checks did not finish.` };
+  const title = `Outputs match on ${v.total === 1 ? "the only test case" : `all ${cases(v.total)}`}`;
+  return { tone: mock ? "warn" : "ok", title, detail: `${mock}This does not prove the programs are equivalent; a human must review it.` };
+}
+
+/** Why Accept is unavailable, or null when there is current evidence for the stored candidate. */
+export function acceptBlocked(run: Run, view: EvidenceView | null, unsaved: boolean): string | null {
+  if (run.status === "running") return "the run is still in progress.";
+  if (!view) return "the evidence has not loaded.";
+  if (!run.python_source?.trim()) return "there is no Python candidate yet.";
+  if (unsaved) return "you have unsaved changes to the candidate. Save or undo them first.";
+  if (view.stale) return "the evidence is for a different candidate. Verify the current one first.";
+  if (run.status === "failed") return "the run failed, so its evidence is incomplete.";
+  const v = verificationOf(view);
+  if (run.status !== "completed" || !v || v.total === 0) return "this candidate has not been verified.";
+  if (v.candidate_sha256 !== view.candidate_sha256) return "the evidence is for a different candidate. Verify the current one first.";
+  return null;
+}
+
+export interface Situation { title: string; explain: string; next: "copy" | "edit" | null; technical?: string }
+
+const ERRORS: Record<string, string> = {
+  BudgetExceeded: "It reached one of its limits for time, program executions or Gemini requests.",
+  IntelligenceError: "Gemini did not return a usable answer.",
+};
+
+/** Explains where a run is, in plain words, and what the user can do next. */
+export function situation(run: Run, noPipeline: boolean): Situation {
+  const p = run.progress, hasCases = !!run.test_cases?.length, retry = run.python_source?.trim() && hasCases ? "edit" : "copy";
+  if (run.status === "running")
+    return { title: p ? stageLabel(p.stage) : "Running", explain: p?.message ?? "", next: null };
+  if (run.status === "failed") {
+    const message = p?.message ?? "", error = /^Pipeline stopped \((\w+)\)/.exec(message)?.[1];
+    const during = p && p.stage !== "incomplete" ? ` while: ${stageLabel(p.stage)}` : "";
+    if (error) return { title: `Run failed${during}`, next: retry, technical: message,
+      explain: ERRORS[error] ?? "Something unexpected stopped the pipeline." };
+    if (p?.stage === "incomplete") {
+      const infra = verificationOf(run)?.cases.some((c) => c.verdict === "infra_error");
+      return { title: "Run failed", next: retry, explain: infra
+        ? "The sandbox could not run some programs. Check that Docker is running on the backend."
+        : "Some checks did not finish. The verification and evidence tabs show what is available." };
+    }
+    return { title: "Run failed", explain: message || "No reason was recorded.", next: retry };
+  }
+  if (run.status === "completed")
+    return p ? { title: stageLabel(p.stage), explain: "", next: null }
+      : { title: "Finished", explain: "No pipeline progress was recorded for this run.", next: null };
+  if (p?.stage === "queued") return noPipeline
+    ? { title: "Not started", explain: "This backend has no verification pipeline configured, so nothing will run.", next: null }
+    : { title: stageLabel("queued"), next: null,
+        explain: "It starts by itself. If this never changes, the backend may be running without a verification pipeline." };
+  if (p) return { title: stageLabel(p.stage), explain: p.message, next: null };
+  if (!hasCases) return { title: "Not started", explain: "This run has no test cases, so there is nothing to verify.", next: "copy" };
+  return { title: "Not started", next: retry,
+           explain: "Either its test cases were added after it was created, or the backend has no verification pipeline configured." };
+}

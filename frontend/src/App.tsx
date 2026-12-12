@@ -22,6 +22,7 @@ export function App() {
   useEffect(() => { api.health().then(setHealth).catch(() => setHealthErr(true)); }, []);
 
   const m = hash.match(/^#\/runs\/(\d+)/);
+  const copy = hash.match(/^#\/\?copy=(\d+)$/);
   return (
     <div className="app">
       <header className="top">
@@ -37,7 +38,7 @@ export function App() {
       <main>
         {m ? <RunWorkspace key={m[1]} runId={Number(m[1])} />
           : hash.startsWith("#/sample") ? <SampleView />
-          : <RunsList navigate={navigate} />}
+          : <RunsList key={hash} navigate={navigate} health={health} copyFrom={copy ? Number(copy[1]) : null} />}
       </main>
     </div>
   );
