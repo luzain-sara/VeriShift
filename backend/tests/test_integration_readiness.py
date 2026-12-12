@@ -88,7 +88,7 @@ def test_registered_pipeline_is_called_and_can_use_the_sandbox(client, monkeypat
     assert j["reverification"] == "queued"
     b = seen[rid]
     assert b.execution_mode == "mock" and [r.status for r in b.results] == [ExecStatus.ok] * 2
-    assert len(fake.calls) == 1 and fake.calls[0][1] == "run"   # went through `docker run`, once
+    assert [c[1] for c in fake.calls] == ["run", "run"]   # went through `docker run`, once per case
 
 
 # ---------- 3. candidate hashes invalidate every report kind ----------

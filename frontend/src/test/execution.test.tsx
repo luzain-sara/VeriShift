@@ -30,10 +30,10 @@ describe("ExecutionPanel (mocked API)", () => {
     expect(screen.queryByText("DOCKER")).not.toBeInTheDocument();
   });
 
-  it("warns that batch mode is weaker isolation", async () => {
+  it("explains that batch mode compiles once and isolates each case", async () => {
     const u = userEvent.setup();
     render(<ExecutionPanel cobolSource="C" pythonSource="" testCases={[]} onTestCasesChange={() => {}} />);
     await u.selectOptions(screen.getByLabelText("execution mode"), "batch");
-    expect(screen.getByText(/not\s+equivalent to per-case container isolation/)).toBeInTheDocument();
+    expect(screen.getByText(/compiles COBOL once, then executes each test case in its own\s+isolated container/)).toBeInTheDocument();
   });
 });

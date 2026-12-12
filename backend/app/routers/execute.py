@@ -12,8 +12,8 @@ async def execute(req: ExecuteRequest):
     """Run COBOL or Python source against test cases inside the Docker sandbox.
 
     mode="isolated" (default): one fresh container per test case.
-    mode="batch": compile once, run all cases in one container. Faster, but
-    NOT equivalent to per-case isolation (cases share the container's /tmp).
+    mode="batch": compile COBOL once, then execute each test case in its own
+    isolated container.
     """
     worst = sandbox.estimate_seconds(req.mode, len(req.test_cases), req.timeout_seconds)
     if worst > settings.max_request_seconds:

@@ -74,8 +74,7 @@ Response 200 (`ExecuteResponse`):
   `execution_mode` still says `"docker"` because that is the runner that was *attempted*. The UI shows "not executed".
 - `compile_error` comes from COBOL only. In isolated mode it is exit code 97 from the wrapper; in batch mode it comes from `compile.status`.
 - A program that exits non-zero gives `runtime_error`, with `exit_code` set.
-- `timeout`: in isolated mode the docker CLI timed out and the container was stopped. In batch mode GNU `timeout` exited with 124,
-  or the whole batch exceeded its wall-clock limit.
+- `timeout`: the host deadline passed and the container was stopped (both modes). In batch mode each case has its own deadline.
 
 Errors:
 - `422` when the worst-case duration is above 600 s.

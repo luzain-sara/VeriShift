@@ -14,7 +14,7 @@ from app.executor import sandbox
 from app.reports import VerificationReport
 from app.samples.sample_reports import sample_evidence
 from app.schemas import ExecStatus, Language, TestCase
-from tests.fakedocker import FakeBatchDocker, volume
+from tests.fakedocker import FakeBatchDocker, ran, volume
 
 
 def ok_runner(write=None, seen=None):
@@ -26,7 +26,7 @@ def ok_runner(write=None, seen=None):
             seen.append(w)
         for k, v in (write or {}).items():
             (w / k).write_bytes(v)
-        return subprocess.CompletedProcess(cmd, 0, b"", b"")
+        return ran(cmd)
     return run
 
 
@@ -138,7 +138,7 @@ def test_isolated_temp_dir_removed(scenario):
             raise subprocess.TimeoutExpired(cmd, 1)
         if scenario == "crash":
             raise RuntimeError("unexpected")
-        return subprocess.CompletedProcess(cmd, 0, b"", b"")
+        return ran(cmd)
     if scenario == "crash":
         with pytest.raises(RuntimeError):
             sandbox.run_case(Language.python, "x", TestCase(id="t", files={"IN": "x"}), runner=runner)

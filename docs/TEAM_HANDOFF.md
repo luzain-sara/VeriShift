@@ -43,7 +43,7 @@ from app.schemas import Language, TestCase, ExecResult, ExecStatus
 # ISOLATED (default, strongest): one fresh container per case
 results: list[ExecResult] = run_cases(Language.cobol, cobol_src, cases, timeout=None)
 
-# BATCH (faster; NOT equivalent isolation: cases share the container's /tmp)
+# BATCH: compiles COBOL once, then executes each test case in its own isolated container
 b = run_batch(Language.python, mutant_src, cases, case_timeout=None, compile_timeout=None)
 b.compile.status   # "ok" | "compile_error" | "timeout" | "infra_error" | "not_applicable"
 b.results          # list[ExecResult], same order as `cases`
@@ -116,7 +116,7 @@ test inputs or files passed to the sandbox.
 | Determinism | no `ACCEPT FROM DATE/TIME`, random values or environment-dependent behaviour, or tell us where they are |
 
 How the sandbox runs it:
-- The working directory is `/work`, which contains `program.cbl` plus your input files under their plain names.
+- The working directory is `/work`, which contains your input files under their plain names. The source is read-only at `/src/program.cbl`.
 - Output files must be written to the working directory with plain names, at most 16 per case, ≤ 1 MB each and ≤ 4 MB in total.
 - The per-case time limit defaults to 10 s.
 - There is no network and the filesystem is read-only apart from `/work` and `/tmp`.

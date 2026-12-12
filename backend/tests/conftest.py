@@ -16,7 +16,8 @@ def client(tmp_path, monkeypatch):
 #   mock_docker : exercises the executor with a FAKE docker runner
 #   no_docker   : no execution at all (models, SQLite, API, docs)
 REAL = {"test_docker_integration.py"}
-MOCK = {"test_sandbox.py", "test_batch.py", "test_limits.py", "test_hardening.py"}
+MOCK = {"test_sandbox.py", "test_batch.py", "test_limits.py", "test_hardening.py",
+        "test_sandbox_security.py"}
 
 
 def pytest_configure(config):

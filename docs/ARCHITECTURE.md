@@ -94,9 +94,8 @@ All changes are **additive**; every pre-v1 request/response still works (covered
   any non-real runner = `mock`). A `docker` result with status `infra_error` means **nothing ran**.
 - `POST /api/execute` + optional `mode: "isolated" (default) | "batch"`; response + `mode`, `compile`.
 - `sandbox.run_batch(language, source, cases, case_timeout=, compile_timeout=) -> BatchResult{execution_mode, compile, results}`.
-  Compiles once, runs every case sequentially in ONE container with the same restrictions.
-  **Not equivalent to per-case isolation**: cases share the container's `/tmp` and lifetime.
-  Per-case timeout via coreutils `timeout` (exit 124); overall wall clock = compile + n x case + 10 s, then `docker kill`.
+  Batch mode compiles COBOL once, then executes each test case in its own isolated container.
+  All containers have the same restrictions as isolated mode. The host clock enforces the compile and per-case timeouts, then `docker kill`.
 - Limits: `max_concurrent_containers=2` (semaphore, 30 s queue -> `infra_error`),
   `max_request_seconds=600` worst-case per request (isolated: n x timeout; batch: compile + n x timeout + 10) -> 422.
 

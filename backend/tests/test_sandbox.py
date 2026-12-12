@@ -4,9 +4,10 @@ not prove containers run. See test_docker_integration.py for that."""
 import subprocess
 from app.executor import sandbox
 from app.schemas import ExecStatus, Language, TestCase
+from tests.fakedocker import not_started, ran
 
 
-def fake(rc=0, out=b"", err=b"", raise_timeout=False, write=None):
+def fake(rc=0, out=b"", err=b"", raise_timeout=False, write=None, started=True):
     calls = []
 
     def runner(cmd, **kw):
@@ -20,7 +21,7 @@ def fake(rc=0, out=b"", err=b"", raise_timeout=False, write=None):
             for k, v in write.items():
                 with open(f"{vol}/{k}", "w", newline="") as fh:
                     fh.write(v)
-        return subprocess.CompletedProcess(cmd, rc, out, err)
+        return ran(cmd, rc, out, err) if started else not_started(cmd, rc, err)
     return runner, calls
 
 
@@ -44,7 +45,7 @@ def test_cobol_compile_error():
 def test_runtime_error_and_infra_error():
     runner, _ = fake(rc=1)
     assert sandbox.run_case(Language.python, "x", TestCase(id="t"), runner=runner).status == ExecStatus.runtime_error
-    runner, _ = fake(rc=125, err=b"Unable to find image")
+    runner, _ = fake(rc=125, err=b"Unable to find image", started=False)
     assert sandbox.run_case(Language.python, "x", TestCase(id="t"), runner=runner).status == ExecStatus.infra_error
 
 

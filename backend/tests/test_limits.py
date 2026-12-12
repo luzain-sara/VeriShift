@@ -1,11 +1,10 @@
 """Request limits and container concurrency — MOCKED Docker."""
-import subprocess
 import threading
 import time
 from app.config import settings
 from app.executor import sandbox
 from app.schemas import ExecStatus, Language, TestCase
-from tests.fakedocker import FakeBatchDocker
+from tests.fakedocker import FakeBatchDocker, ran
 
 
 def test_estimate_seconds():
@@ -30,7 +29,7 @@ def test_concurrency_never_exceeds_limit(monkeypatch):
         time.sleep(0.05)
         with lock:
             active[0] -= 1
-        return subprocess.CompletedProcess(cmd, 0, b"", b"")
+        return ran(cmd)
     ts = [threading.Thread(target=sandbox.run_case,
                            args=(Language.python, "x", TestCase(id=str(i))), kwargs={"runner": slow})
           for i in range(6)]
@@ -43,7 +42,7 @@ def test_busy_sandbox_reports_infra_error(monkeypatch):
     monkeypatch.setattr(sandbox, "_container_slots", sem)
     monkeypatch.setattr(settings, "container_queue_timeout_seconds", 0.01)
     r = sandbox.run_case(Language.python, "x", TestCase(id="t"),
-                         runner=lambda c, **k: subprocess.CompletedProcess(c, 0, b"", b""))
+                         runner=lambda c, **k: ran(c))
     assert r.status == ExecStatus.infra_error and "slot" in r.stderr
 
 
@@ -58,7 +57,7 @@ def test_execute_api_batch_mode_mocked(client, monkeypatch):
 
 def test_execute_api_legacy_shape_unchanged(client, monkeypatch):
     monkeypatch.setattr(sandbox, "DEFAULT_RUNNER",
-                        lambda c, **k: subprocess.CompletedProcess(c, 0, b"HELLO\n", b""))
+                        lambda c, **k: ran(c, out=b"HELLO\n"))
     r = client.post("/api/execute", json={"language": "python", "source": "x",
                                           "test_cases": [{"id": "a", "stdin": "W"}]})
     j = r.json()

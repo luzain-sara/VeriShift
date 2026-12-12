@@ -56,14 +56,14 @@ export function ExecutionPanel({ cobolSource, pythonSource, testCases, onTestCas
           Mode{" "}
           <select aria-label="execution mode" value={mode} onChange={(e) => setMode(e.target.value as "isolated" | "batch")}>
             <option value="isolated">isolated (container per case)</option>
-            <option value="batch">batch (one container; weaker isolation)</option>
+            <option value="batch">batch (compile once, container per case)</option>
           </select>
         </label>
         <button onClick={run} disabled={busy || testCases.length === 0}>{busy ? "Running…" : "Run COBOL + Python"}</button>
       </div>
       {mode === "batch" && (
-        <p className="muted small">Batch mode compiles once and runs all cases in one container. It is faster but not
-          equivalent to per-case container isolation.</p>
+        <p className="muted small">Batch mode compiles COBOL once, then executes each test case in its own
+          isolated container.</p>
       )}
       {error && <p role="alert" className="error">{error}</p>}
       {cobol?.compile && cobol.compile.status !== "ok" && cobol.compile.status !== "not_applicable" && (

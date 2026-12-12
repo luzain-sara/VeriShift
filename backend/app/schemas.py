@@ -39,8 +39,8 @@ class ExecuteRequest(BaseModel):
     test_cases: list[TestCase] = Field(..., min_length=1, max_length=500)
     timeout_seconds: Optional[float] = Field(default=None, gt=0, le=60)
     # v1: "isolated" (default) = one fresh container per test case.
-    # "batch" = compile once, run all cases sequentially in ONE container.
-    # Batch is NOT equivalent to per-case isolation (cases share /tmp and process space over time).
+    # Batch mode compiles COBOL once, then executes each test case in its own
+    # isolated container.
     mode: Literal["isolated", "batch"] = "isolated"
 
 

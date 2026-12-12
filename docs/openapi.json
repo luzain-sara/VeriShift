@@ -30,7 +30,7 @@
           "execute"
         ],
         "summary": "Execute",
-        "description": "Run COBOL or Python source against test cases inside the Docker sandbox.\n\nmode=\"isolated\" (default): one fresh container per test case.\nmode=\"batch\": compile once, run all cases in one container. Faster, but\nNOT equivalent to per-case isolation (cases share the container's /tmp).",
+        "description": "Run COBOL or Python source against test cases inside the Docker sandbox.\n\nmode=\"isolated\" (default): one fresh container per test case.\nmode=\"batch\": compile COBOL once, then execute each test case in its own\nisolated container.",
         "operationId": "execute_api_execute_post",
         "requestBody": {
           "content": {

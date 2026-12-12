@@ -25,7 +25,7 @@
 | `--cpus 1` | CPU limit |
 | `--pids-limit 64` | stops fork bombs |
 | `--user 10001:10001` | non-root user (images also create the `runner` user with that UID) |
-| `-v <tempdir>:/work:rw` | per-execution host temp directory (source, inputs, outputs) |
+| `-v <tempdir>:/work:rw` | per-case host temp directory (inputs, outputs). The source is mounted read-only at `/src`; in COBOL batch mode the compiled program is mounted read-only at `/build` |
 | no `-e` / `--env` | **no host environment variables enter the container, so no API keys** |
 
 Images (`sandbox/*/Dockerfile`):
@@ -37,7 +37,7 @@ Python runs as `python -I -S`, so it ignores the user site directory and environ
 ## Limits (`backend/app/config.py`; override with `VERISHIFT_*` environment variables)
 | Setting | Default | Enforced where |
 |---|---|---|
-| `timeout_seconds` | 10 s per case | Isolated: the host `subprocess` times out, then the container is stopped. Batch: in-container `timeout -s KILL`, exit 124. |
+| `timeout_seconds` | 10 s per case | Both modes: the host `subprocess` times out, then the container is stopped. An in-container `timeout`, 5 s longer, is only a safety net. |
 | `compile_timeout_seconds` | 60 s | batch-mode COBOL compile |
 | `max_output_bytes` | 1 000 000 | stdout, stderr, the compiler output and *each* output file |
 | `max_output_files` | 16 | declared `output_files` per case; more gives `infra_error` before Docker runs |
@@ -52,7 +52,7 @@ Python runs as `python -I -S`, so it ignores the user site directory and environ
 - **Isolated mode.** Output is limited inside the container, so the backend never buffers more than the limit plus 1 byte per stream.
   - stdout goes through `| head -c LIMIT+1`. A program that keeps writing receives SIGPIPE, and its result is marked `truncated`.
   - stderr and compiler errors are written to the size-limited `/tmp` first, then passed through `head -c`.
-- **Batch mode.** Each case's stdout and stderr go to `/tmp`, then `head -c` copies them into the per-case `meta` directory.
+- **Batch mode.** Each case's output is limited in the same way as in isolated mode.
 - **Output files** are read on the host with a fixed byte limit (`f.read(limit+1)`); a file is never read whole.
   The per-case total is enforced across files in the order they were declared. A file over the limit is cut short; once the budget is used up, later files come back empty. Either way the result is marked `truncated`.
 - **Truncation can never count as a pass.** `CaseComparison` refuses `verdict: "match"` when either side is truncated, timed out,
@@ -61,7 +61,7 @@ Python runs as `python -I -S`, so it ignores the user site directory and environ
 ### Timeouts and cleanup
 - Containers run inside `_run_container`, which **holds the concurrency slot until a timed-out container has been stopped**.
   It runs `docker kill`, and if that fails or hangs, `docker rm -f`. Cleanup errors are caught and never hide the original result.
-- If a batch exceeds `compile + n × case + 10 s`, the container is stopped and every unfinished case gets `timeout`.
+- In batch mode the compile and each case have their own deadline. A case that times out stops only its own container; later cases still run.
 - The per-execution temp directory comes from `_workdir()` and is always removed, including on a timeout or an unexpected exception
   (both tested). If removal fails (for example a Windows file lock), it is **logged** as a warning, never silently ignored.
 - File names in `files` and `output_files` must be plain names; absolute paths and `..` are rejected before Docker runs.
@@ -69,13 +69,12 @@ Python runs as `python -I -S`, so it ignores the user site directory and environ
 
 ## Isolated vs batch
 - **Isolated** (the default) gives every test case a fresh container.
-- **Batch** compiles once and runs all cases one after another in **one** container with the same flags. Each case starts in its own working directory,
-  but cases **share the container's `/tmp` and lifetime**, so one case could leave state that a later case sees.
-  Batch mode is **not equivalent** to per-case isolation. Use it for speed with deterministic programs (for example many cases against one mutant).
+- **Batch:** Batch mode compiles COBOL once, then executes each test case in its own isolated container.
+  The containers use the same flags as isolated mode. It saves compile time for COBOL; for Python there is nothing to compile, so it is not faster.
   Each mutant should still get its own batch.
 
 ## Residual risks and open items
-1. **Not validated on real Docker.** None of the following has been observed working yet: the in-container `head -c` limits, the `timeout` exit codes (124 assumed),
+1. **Not validated on real Docker.** None of the following has been observed working yet: the in-container `head -c` limits, the in-container `timeout` safety net,
    bind-mount write access for UID 10001 on Docker Desktop for Windows, `cobc` availability, and `date +%s%N`.
 2. **Host disk exhaustion through `/work` (OPEN, not mitigated).** `/work` is a writable bind mount of a host temp directory.
    During its time limit a program can write files of any size there, for example `open('/work/x','wb')` in a loop.
@@ -83,7 +82,12 @@ Python runs as `python -I -S`, so it ignores the user site directory and environ
    Docker's `--storage-opt size=` does not apply to bind mounts, and the 64 MB limit on `/tmp` does not cover `/work`.
    See "Disk-exhaustion mitigation (designed, not implemented)" below.
 3. A COBOL compile in **isolated** mode counts against the per-case timeout.
-4. Infrastructure failures are partly detected by matching docker CLI error text (`Unable to find image`, `Cannot connect to the Docker daemon`) as well as exit code 125.
+4. Infrastructure failures are told apart from program failures by execution markers, not by exit codes or error text (both modes):
+   - A unique start marker on stderr confirms that the container started execution. If it is missing, the program never ran: `infra_error`.
+   - A finish marker confirms that the in-container script completed normally. The program's exit code is then preserved as it is, even if it is 125.
+   - If only the finish marker is missing, Docker availability is checked directly (`docker info`): unavailable means `infra_error`, otherwise it is a program failure.
+   - Remaining gap: if Docker restarts mid-run and is available again before that check, the result can still look like a program failure.
+   - Reaching the host deadline is always reported as `timeout`, whichever markers are present.
 5. `docker` must be on PATH for the backend user. Anyone who can reach the Docker daemon has root-equivalent access to the host,
    so the backend itself must not be exposed beyond localhost. CORS currently allows only `http://localhost:5173`, and the API has **no authentication**.
 6. The concurrency semaphore is per process. Running several uvicorn workers multiplies the limit.
@@ -100,7 +104,7 @@ directory is deleted afterwards. That limits the damage but does not prevent a f
 2. Input: the host builds an in-memory tar of `program.*`, the input files and `meta/<case>/stdin`, and passes it to `docker run -i`
    as stdin. The script starts with `tar -x -C /work`. In isolated mode the program's stdin then comes from the extracted `stdin` file,
    not the container's stdin.
-3. Output: the script redirects the program's stdout and stderr to files in `/work/meta/<case>/` (through `head -c`, as batch mode already does).
+3. Output: the script redirects the program's stdout and stderr to files in `/work/meta/<case>/` (through `head -c`).
    For each declared output file it runs `head -c LIMIT+1 file > /work/out/<case>/<name>`.
    Finally it runs `tar -c -C /work meta out | head -c TOTAL_LIMIT`, so the container's own stdout is a single bounded tar stream.
 4. The host reads at most `TOTAL_LIMIT` bytes (n_cases × (2 × max_output_bytes + max_output_files_total_bytes) + overhead), unpacks
