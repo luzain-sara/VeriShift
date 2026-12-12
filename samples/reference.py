@@ -49,6 +49,7 @@ def process_record(line):
                 penalty = PENALTY_AMOUNT
 
         total = money(balance + interest + penalty)
+        total = total % Decimal("1000000000.00")
 
         return (
             f"RESULT|{loan_id}|SUCCESS|"
@@ -59,23 +60,23 @@ def process_record(line):
         return f"RESULT|{loan_id}|REJECTED|0.00|0.00|0.00"
 
 
+
 def main():
     count = 0
 
-    for line in sys.stdin:
-        line = line.strip()
+    for raw_line in sys.stdin:
+        print("ENTER RECORD: ID|BALANCE|RATE|DAYS")
 
-        if line == "END":
+        line = raw_line.rstrip("\r\n")
+
+        if line.rstrip(" ") == "END":
             break
-
-        if not line:
-            continue
 
         print(process_record(line))
         count += 1
 
     print("BATCH_COMPLETE")
-    print(f"RECORDS_PROCESSED|{count}")
+    print(f"RECORDS_PROCESSED|{count:04d}")
 
 
 if __name__ == "__main__":
