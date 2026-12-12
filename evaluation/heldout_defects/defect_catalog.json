@@ -1,0 +1,67 @@
+
+{
+  "project": "VeriShift",
+  "description": "Catalog of deliberately seeded, behaviour-changing defects used to evaluate semantic mutation testing.",
+  "defects": [
+    {
+      "defect_id": "D-001",
+      "file": "defect_01_penalty_boundary.py",
+      "rule_id": "R-004",
+      "mutation": "Changed days > 30 to days >= 30.",
+      "defect_type": "Boundary condition",
+      "test_input": "H001|10000.00|5.00|30",
+      "expected_correct_behavior": "No penalty at exactly 30 days.",
+      "defective_behavior": "Incorrectly applies a 500.00 penalty."
+    },
+    {
+      "defect_id": "D-002",
+      "file": "defect_02_penalty_amount.py",
+      "rule_id": "R-004",
+      "mutation": "Changed penalty amount from 500.00 to 300.00.",
+      "defect_type": "Incorrect constant",
+      "test_input": "H002|10000.00|5.00|31",
+      "expected_correct_behavior": "Applies a penalty of 500.00.",
+      "defective_behavior": "Applies a penalty of 300.00."
+    },
+    {
+      "defect_id": "D-003",
+      "file": "defect_03_interest_calculation.py",
+      "rule_id": "R-003",
+      "mutation": "Changed interest divisor from 100 to 1000.",
+      "defect_type": "Calculation error",
+      "test_input": "H002|10000.00|5.00|31",
+      "expected_correct_behavior": "Calculates interest as 500.00.",
+      "defective_behavior": "Calculates interest as 50.00."
+    },
+    {
+      "defect_id": "D-004",
+      "file": "defect_04_rounding.py",
+      "rule_id": "R-003",
+      "mutation": "Changed ROUND_HALF_UP to ROUND_DOWN.",
+      "defect_type": "Rounding error",
+      "test_input": "H013|100.10|5.00|10",
+      "expected_correct_behavior": "Rounds interest of 5.005 to 5.01.",
+      "defective_behavior": "Rounds interest down to 5.00."
+    },
+    {
+      "defect_id": "D-005",
+      "file": "defect_05_validation.py",
+      "rule_id": "R-002",
+      "mutation": "Removed the negative-balance validation.",
+      "defect_type": "Input validation error",
+      "test_input": "H011|-1.00|5.00|31",
+      "expected_correct_behavior": "Rejects a negative balance.",
+      "defective_behavior": "Accepts a negative balance."
+    },
+    {
+      "defect_id": "D-006",
+      "file": "defect_06_skipped_records.py",
+      "rule_id": "R-006",
+      "mutation": "Skips records with a zero balance.",
+      "defect_type": "Record processing error",
+      "test_input": "H007|0.00|10.00|60",
+      "expected_correct_behavior": "Processes the zero-balance record.",
+      "defective_behavior": "Silently skips the record."
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+
+{
+  "project": "VeriShift",
+  "evaluation_type": "Seeded Mutation Testing",
+  "test_suites": {
+    "initial_tests": 10,
+    "reference_tests": 20,
+    "heldout_tests": 12,
+    "total_tests": 42
+  },
+  "behavioral_validation": {
+    "reference_tests_matched": 20,
+    "heldout_tests_matched": 12,
+    "initial_tests_matched": 10
+  },
+  "mutation_results": {
+    "total_seeded_defects": 6,
+    "detected_defects": 6,
+    "survived_defects": 0,
+    "detection_rate_percent": 100.0,
+    "detected_ids": [
+      "D-001",
+      "D-002",
+      "D-003",
+      "D-004",
+      "D-005",
+      "D-006"
+    ]
+  },
+  "interpretation": "All six deliberately seeded, behaviour-changing defects were detected by at least one of the three test suites. This result applies only to the evaluated defects and datasets."
+}

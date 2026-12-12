@@ -1,0 +1,80 @@
+
+{
+  "suite_name": "VeriShift Held-Out Evaluation Tests",
+  "description": "Independent test inputs reserved for evaluating detection of independently seeded semantic defects.",
+  "restricted_use": "Evaluation only. Do not expose to mutation-guided test generation.",
+  "tests": [
+    {
+      "test_id": "H-001",
+      "input": "H001|10000.00|5.00|30",
+      "target_rules": ["R-003"],
+      "purpose": "Exact penalty threshold"
+    },
+    {
+      "test_id": "H-002",
+      "input": "H002|10000.00|5.00|31",
+      "target_rules": ["R-003"],
+      "purpose": "Immediately above penalty threshold"
+    },
+    {
+      "test_id": "H-003",
+      "input": "H003|10000.00|5.00|29",
+      "target_rules": ["R-003"],
+      "purpose": "Immediately below penalty threshold"
+    },
+    {
+      "test_id": "H-004",
+      "input": "H004|100.00|5.00|31",
+      "target_rules": ["R-002", "R-003"],
+      "purpose": "Small balance with penalty"
+    },
+    {
+      "test_id": "H-005",
+      "input": "H005|999.99|7.50|30",
+      "target_rules": ["R-002", "R-003"],
+      "purpose": "Precision and threshold"
+    },
+    {
+      "test_id": "H-006",
+      "input": "H006|10000.05|5.00|10",
+      "target_rules": ["R-002"],
+      "purpose": "Fractional interest calculation"
+    },
+    {
+      "test_id": "H-007",
+      "input": "H007|0.00|10.00|60",
+      "target_rules": ["R-004"],
+      "purpose": "Zero balance with overdue days"
+    },
+    {
+      "test_id": "H-008",
+      "input": "H008|100000.00|0.00|31",
+      "target_rules": ["R-002", "R-003"],
+      "purpose": "Zero interest with penalty"
+    },
+    {
+      "test_id": "H-009",
+      "input": "H009|1000.00|100.00|31",
+      "target_rules": ["R-002", "R-003"],
+      "purpose": "Maximum supported interest rate"
+    },
+    {
+      "test_id": "H-010",
+      "input": "H010|1000.00|101.00|31",
+      "target_rules": ["R-001"],
+      "purpose": "Interest rate above supported domain"
+    },
+    {
+      "test_id": "H-011",
+      "input": "H011|-1.00|5.00|31",
+      "target_rules": ["R-001"],
+      "purpose": "Negative balance"
+    },
+    {
+      "test_id": "H-012",
+      "input": "H012|1000.00|-1.00|31",
+      "target_rules": ["R-001"],
+      "purpose": "Negative interest rate"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+
+{
+  "suite_name": "VeriShift Independent Reference Tests",
+  "description": "Independent validation cases covering normal, boundary, zero, large, invalid and financial precision scenarios.",
+  "tests": [
+    {"test_id": "R-TEST-001", "input": "R001|10000.00|5.00|10", "origin": "reference"},
+    {"test_id": "R-TEST-002", "input": "R002|10000.00|5.00|30", "origin": "reference"},
+    {"test_id": "R-TEST-003", "input": "R003|10000.00|5.00|31", "origin": "reference"},
+    {"test_id": "R-TEST-004", "input": "R004|10000.00|5.00|0", "origin": "reference"},
+    {"test_id": "R-TEST-005", "input": "R005|0.00|5.00|60", "origin": "reference"},
+    {"test_id": "R-TEST-006", "input": "R006|0.00|0.00|0", "origin": "reference"},
+    {"test_id": "R-TEST-007", "input": "R007|1000.00|0.00|45", "origin": "reference"},
+    {"test_id": "R-TEST-008", "input": "R008|1000.00|100.00|30", "origin": "reference"},
+    {"test_id": "R-TEST-009", "input": "R009|1000.00|100.00|31", "origin": "reference"},
+    {"test_id": "R-TEST-010", "input": "R010|10000.00|5.25|15", "origin": "reference"},
+    {"test_id": "R-TEST-011", "input": "R011|1234.56|7.25|20", "origin": "reference"},
+    {"test_id": "R-TEST-012", "input": "R012|100.05|5.00|31", "origin": "reference"},
+    {"test_id": "R-TEST-013", "input": "R013|500000000.00|10.00|10", "origin": "reference"},
+    {"test_id": "R-TEST-014", "input": "R014|-100.00|5.00|10", "origin": "reference"},
+    {"test_id": "R-TEST-015", "input": "R015|1000.00|-5.00|10", "origin": "reference"},
+    {"test_id": "R-TEST-016", "input": "R016|1000.00|101.00|10", "origin": "reference"},
+    {"test_id": "R-TEST-017", "input": "R017|1000.00|5.00|-1", "origin": "reference"},
+    {"test_id": "R-TEST-018", "input": "R018|1000.00|5.00|9999", "origin": "reference"},
+    {"test_id": "R-TEST-019", "input": "R019|999999999.99|0.00|0", "origin": "reference"},
+    {"test_id": "R-TEST-020", "input": "R020|1000.00|5.00|30", "origin": "reference"}
+  ]
+}

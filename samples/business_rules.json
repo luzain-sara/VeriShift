@@ -1,0 +1,74 @@
+
+{
+  "project": "VeriShift",
+  "source_file": "samples/loan_processing.cob",
+  "description": "Business rules extracted from the synthetic COBOL loan processing program.",
+  "rules": [
+    {
+      "rule_id": "R-001",
+      "name": "Input Record Validation",
+      "description": "Each input record must contain a non-empty loan ID and valid numeric balance, interest rate, and overdue days.",
+      "source_lines": [48, 60, 62, 78],
+      "variables": ["WS-LOAN-ID", "WS-BALANCE-TEXT", "WS-RATE-TEXT", "WS-DAYS-TEXT", "WS-VALID"],
+      "condition": "Loan ID is non-empty and all three numeric fields pass TEST-NUMVAL.",
+      "expected_behavior": "Reject records with missing loan IDs or non-numeric fields.",
+      "valid_domain": "Loan ID up to 10 characters; balance, rate, and days must be numeric.",
+      "boundaries": ["Empty loan ID", "Missing fields", "Non-numeric balance", "Non-numeric rate", "Non-numeric days"]
+    },
+    {
+      "rule_id": "R-002",
+      "name": "Numeric Range Validation",
+      "description": "Balance, interest rate, and overdue days must satisfy the program's permitted ranges.",
+      "source_lines": [80, 96],
+      "variables": ["WS-OUTSTANDING", "WS-INTEREST-RATE", "WS-DAYS-OVERDUE", "WS-VALID"],
+      "condition": "Balance >= 0 AND interest rate >= 0 AND interest rate <= 100 AND overdue days >= 0.",
+      "expected_behavior": "Reject records with negative balances, negative rates, rates above 100, or negative overdue days.",
+      "valid_domain": "Balance 0 to 999999999.99; rate 0 to 100; overdue days 0 to 9999.",
+      "boundaries": ["Balance = 0", "Balance < 0", "Rate = 0", "Rate = 100", "Rate > 100", "Days = 0", "Days < 0", "Days = 9999"]
+    },
+    {
+      "rule_id": "R-003",
+      "name": "Interest Calculation",
+      "description": "Calculate interest as outstanding balance multiplied by the interest rate and divided by 100.",
+      "source_lines": [113, 116],
+      "variables": ["WS-OUTSTANDING", "WS-INTEREST-RATE", "WS-INTEREST"],
+      "condition": "Outstanding balance > 0.",
+      "expected_behavior": "Interest = balance * rate / 100, rounded to two decimal places. A zero balance produces zero interest.",
+      "valid_domain": "Balance >= 0; interest rate from 0 to 100.",
+      "boundaries": ["Zero balance", "Zero interest rate", "Fractional interest result", "Maximum permitted rate"]
+    },
+    {
+      "rule_id": "R-004",
+      "name": "Overdue Penalty",
+      "description": "Apply a fixed penalty of 500.00 when a positive outstanding balance is more than 30 days overdue.",
+      "source_lines": [113, 120],
+      "variables": ["WS-OUTSTANDING", "WS-DAYS-OVERDUE", "WS-PENALTY"],
+      "condition": "Outstanding balance > 0 AND overdue days > 30.",
+      "expected_behavior": "Set penalty to 500.00 when overdue days exceed 30; otherwise penalty remains zero.",
+      "valid_domain": "Overdue days from 0 to 9999.",
+      "boundaries": ["29 days", "30 days", "31 days", "Zero balance with more than 30 overdue days"]
+    },
+    {
+      "rule_id": "R-005",
+      "name": "Total Due Calculation",
+      "description": "Calculate the total amount due by adding outstanding balance, interest, and penalty.",
+      "source_lines": [109, 111, 122, 123],
+      "variables": ["WS-OUTSTANDING", "WS-INTEREST", "WS-PENALTY", "WS-TOTAL-DUE"],
+      "condition": "Record passes validation.",
+      "expected_behavior": "Total due = outstanding balance + interest + penalty, rounded to two decimal places.",
+      "valid_domain": "Valid balance, interest rate, and overdue days.",
+      "boundaries": ["Zero balance", "No penalty", "Penalty applied", "Fractional interest"]
+    },
+    {
+      "rule_id": "R-006",
+      "name": "Batch Record Processing",
+      "description": "Process input records until the END marker and count each processed record.",
+      "source_lines": [33, 41, 43, 44, 106],
+      "variables": ["WS-INPUT-LINE", "WS-RECORD-COUNT"],
+      "condition": "Input line is not END.",
+      "expected_behavior": "Process each submitted record, increment the record count, and display batch completion after END.",
+      "valid_domain": "One or more input records followed by END.",
+      "boundaries": ["Single record", "Multiple records", "Rejected record in batch", "END marker"]
+    }
+  ]
+}
