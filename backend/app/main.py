@@ -4,13 +4,19 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import init_db
+from .pipeline_runtime import start_pipeline
 from .routers import execute, health, runs
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    yield
+    pipeline = start_pipeline()
+    try:
+        yield
+    finally:
+        if pipeline:
+            pipeline.stop()
 
 
 app = FastAPI(title="VeriShift API", version="0.1.0", lifespan=lifespan)

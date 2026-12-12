@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { isV1, type EvidenceReport, type EvidenceView, type ReviewDecision, type Review, type Run, type TestCase } from "../api/types";
 import { StatusBadge } from "../components/Badges";
@@ -14,6 +14,10 @@ import { VerificationDashboard } from "../components/VerificationDashboard";
 type Tab = "workspace" | "verification" | "mutation" | "review";
 export const POLL_MS = 1500;
 
+/** Waiting for, or being processed by, the pipeline: the backend will change this run by itself. */
+const isActive = (r: Pick<Run, "status" | "progress"> | null) =>
+  r?.status === "running" || (r?.status === "pending" && r.progress?.stage === "queued");
+
 export function RunWorkspace({ runId }: { runId: number }) {
   const [run, setRun] = useState<Run | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -24,29 +28,36 @@ export function RunWorkspace({ runId }: { runId: number }) {
   const [editor, setEditor] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const loadedPython = useRef("");
 
   const load = useCallback(async () => {
     try {
       const [r, rv, ev] = await Promise.all([api.getRun(runId), api.listReviews(runId), api.evidence(runId)]);
       setRun(r); setReviews(rv); setEvidence(ev);
-      setPython(r.python_source ?? ""); setTestCases(r.test_cases ?? []);
+      // Polling can reload while the user types: only replace text they have not changed.
+      const previous = loadedPython.current;
+      const next = r.python_source ?? "";
+      loadedPython.current = next;
+      setPython((p) => (p === previous ? next : p));
+      setTestCases(r.test_cases ?? []);
     } catch (e) { setError(String(e)); }
   }, [runId]);
 
   useEffect(() => { load(); }, [load]);
 
-  // Poll lightweight progress while the pipeline is running; reload everything when it stops.
+  // Poll lightweight progress while the run is queued or running; reload everything when it stops.
+  const active = isActive(run);
   useEffect(() => {
-    if (run?.status !== "running") return;
+    if (!active) return;
     const t = setInterval(async () => {
       try {
         const p = await api.progress(runId);
-        if (p.status !== "running") load();
-        else setRun((r) => (r ? { ...r, progress: p.progress } : r));
+        if (!isActive(p)) load();
+        else setRun((r) => (r ? { ...r, status: p.status, progress: p.progress } : r));
       } catch { /* transient; next tick retries */ }
     }, POLL_MS);
     return () => clearInterval(t);
-  }, [run?.status, runId, load]);
+  }, [active, runId, load]);
 
   if (error) return <p role="alert" className="error">{error}</p>;
   if (!run) return <p className="muted">Loading run…</p>;

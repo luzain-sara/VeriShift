@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { RunWorkspace } from "../pages/RunWorkspace";
+import { POLL_MS, RunWorkspace } from "../pages/RunWorkspace";
 import { RunsList } from "../pages/RunsList";
 import { mockFetch } from "./fetchMock";
 import { evidenceView, makeRun } from "./fixtures";
@@ -39,6 +39,54 @@ describe("RunWorkspace (mocked API)", () => {
     await u.click(screen.getByRole("tab", { name: "evidence & review" }));
     expect(screen.getByText("Accept")).toBeDisabled();
   });
+});
+
+describe("RunWorkspace polling (mocked API)", () => {
+  const progress = (stage: string) => ({ stage, completed: null, total: null, message: "", updated_at: null });
+  const queued = makeRun({ status: "pending", python_source: "old = 1\n", evidence: null, progress: progress("queued") });
+  const wait = { timeout: POLL_MS * 3 };
+
+  /** Serves whatever `state` currently holds, so a test can move the run forward. */
+  function serve(state: { run: ReturnType<typeof makeRun> }) {
+    return mockFetch({
+      "GET /api/runs/1": () => ({ json: state.run }),
+      "GET /api/runs/1/reviews": [],
+      "GET /api/runs/1/evidence": evidenceView(),
+      "GET /api/runs/1/progress": () => ({ json: { run_id: 1, status: state.run.status, progress: state.run.progress } }),
+    });
+  }
+
+  it("follows a queued run through running to completed, then loads the result", async () => {
+    const state = { run: queued };
+    serve(state);
+    render(<RunWorkspace runId={1} />);
+    expect(await screen.findByText("queued")).toBeInTheDocument();
+    state.run = { ...queued, status: "running", progress: progress("translating") };
+    expect(await screen.findByText("translating", undefined, wait)).toBeInTheDocument();
+    expect(screen.getByText("Save candidate edit")).toBeDisabled();
+    state.run = { ...queued, status: "completed", python_source: "new = 2\n", progress: progress("awaiting_review") };
+    expect(await screen.findByText("awaiting_review", undefined, wait)).toBeInTheDocument();
+    expect(screen.getAllByTestId("monaco")[1]).toHaveValue("new = 2\n");
+  }, 15_000);
+
+  it("keeps unsaved edits when the run finishes", async () => {
+    const state = { run: queued };
+    serve(state);
+    const u = userEvent.setup();
+    render(<RunWorkspace runId={1} />);
+    await u.type((await screen.findAllByTestId("monaco"))[1], "# mine");
+    state.run = { ...queued, status: "completed", progress: progress("awaiting_review") };
+    expect(await screen.findByText("awaiting_review", undefined, wait)).toBeInTheDocument();
+    expect((screen.getAllByTestId("monaco")[1] as HTMLTextAreaElement).value).toContain("# mine");
+  }, 15_000);
+
+  it("does not poll a pending run that is not queued", async () => {
+    const calls = serve({ run: { ...queued, progress: null } });
+    render(<RunWorkspace runId={1} />);
+    await screen.findByText("No pipeline progress reported yet.");
+    await new Promise((r) => setTimeout(r, POLL_MS + 300));
+    expect(calls.filter((c) => c.path.endsWith("/progress"))).toHaveLength(0);
+  }, 15_000);
 });
 
 describe("CodeEditor", () => {

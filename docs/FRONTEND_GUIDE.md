@@ -54,7 +54,7 @@ Routing is hash-based: `#/`, `#/runs/:id`, `#/sample`.
 ## Behaviour
 - **Candidate edit:** you can edit the Python in Monaco, then **Save candidate edit** with your name calls `POST /api/runs/{id}/candidate`. The message
   says whether reverification was queued or that **no pipeline is registered**. While the run is `running`, the editor is read-only and saving is disabled.
-- **Progress:** while `status == "running"` the page polls `/progress` every 1.5 s (`POLL_MS`), and reloads the whole run when it stops.
+- **Progress:** while the run is `running`, or `pending` with stage `queued`, the page polls `/progress` every 1.5 s (`POLL_MS`), and reloads the whole run when it stops. Unsaved candidate edits are kept.
 - **Review:**
   - Accept → `approve`.
   - Accept is disabled when `/evidence` reports `stale`; the server also refuses with 409.

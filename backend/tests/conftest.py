@@ -2,6 +2,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 
+@pytest.fixture(autouse=True)
+def _no_live_gemini(monkeypatch):
+    """The app starts the pipeline when these are set; tests must never reach real Gemini."""
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+
+
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     from app.config import settings
@@ -17,7 +24,7 @@ def client(tmp_path, monkeypatch):
 #   no_docker   : no execution at all (models, SQLite, API, docs)
 REAL = {"test_docker_integration.py"}
 MOCK = {"test_sandbox.py", "test_batch.py", "test_limits.py", "test_hardening.py",
-        "test_sandbox_security.py"}
+        "test_sandbox_security.py", "test_pipeline_executor.py", "test_pipeline_runtime.py"}
 
 
 def pytest_configure(config):

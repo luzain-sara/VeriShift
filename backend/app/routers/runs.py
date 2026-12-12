@@ -1,7 +1,7 @@
 import hashlib
 import json
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Callable, Optional
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from fastapi.responses import JSONResponse
@@ -57,7 +57,7 @@ def _invalidate(conn, run_id: int, message: str) -> None:
 
 
 @router.post("", response_model=Run, status_code=201)
-def create_run(body: RunCreate):
+def create_run(body: RunCreate, background: BackgroundTasks):
     d = body.model_dump(mode="json")
     with db.connect() as c:
         cur = c.execute(
@@ -67,7 +67,11 @@ def create_run(body: RunCreate):
              *(json.dumps(d[k]) if d[k] is not None else None
                for k in ("business_rules", "test_cases", "unsupported_constructs")),
              db.now()))
-        return _get(c, cur.lastrowid)
+        run_id = cur.lastrowid
+        # Background tasks run after the response, so the run is committed before the pipeline reads it.
+        if body.test_cases and pipeline_hooks.request_initial(run_id, background) == "queued":
+            _set(c, run_id, {"progress": _queued("Waiting for the verification pipeline")})
+        return _get(c, run_id)
 
 
 @router.get("", response_model=list[Run])
@@ -82,14 +86,11 @@ def get_run(run_id: int):
         return _get(c, run_id)
 
 
-@router.patch("/{run_id}", response_model=Run)
-def update_results(run_id: int, body: RunResultsUpdate, background: BackgroundTasks):
-    """Store pipeline output. v1 reports (schema_version "1") are validated strictly.
-
-    If python_source changes while the run is NOT running and the same request does
-    not carry new reports, the old reports are stale: they are cleared, the run goes
-    back to pending, and reverification is requested.
-    """
+def apply_update(run_id: int, body: RunResultsUpdate,
+                 guard: Optional[Callable[[dict], None]] = None) -> tuple[dict, bool]:
+    """The one code path that stores results, for PATCH and for the pipeline's RunStore.
+    `guard` may refuse the write by raising; it sees the stored run inside the transaction.
+    Returns the stored run, and whether a candidate edit made its reports stale."""
     fields = body.model_dump(mode="json", exclude_unset=True)
     for k in REPORT_KEYS:
         if k in fields:
@@ -101,7 +102,10 @@ def update_results(run_id: int, body: RunResultsUpdate, background: BackgroundTa
         fields["progress"]["updated_at"] = db.now()
 
     with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")  # check and write under one lock; the pipeline writes too
         cur = _get(c, run_id)
+        if guard:
+            guard(cur)
         old = RunStatus(cur["status"])
         if "status" in fields:
             new = RunStatus(fields["status"])
@@ -112,7 +116,18 @@ def update_results(run_id: int, body: RunResultsUpdate, background: BackgroundTa
         _set(c, run_id, fields)
         if edited:
             _invalidate(c, run_id, "Python candidate changed; previous reports cleared")
-        result = _get(c, run_id)
+        return _get(c, run_id), edited
+
+
+@router.patch("/{run_id}", response_model=Run)
+def update_results(run_id: int, body: RunResultsUpdate, background: BackgroundTasks):
+    """Store pipeline output. v1 reports (schema_version "1") are validated strictly.
+
+    If python_source changes while the run is NOT running and the same request does
+    not carry new reports, the old reports are stale: they are cleared, the run goes
+    back to pending, and reverification is requested.
+    """
+    result, edited = apply_update(run_id, body)
     if edited:
         pipeline_hooks.request_reverify(run_id, background)
     return result
@@ -123,6 +138,7 @@ def edit_candidate(run_id: int, body: CandidateEdit, background: BackgroundTasks
     """Human Edit action: replace the Python candidate, clear stale evidence,
     record the edit as a needs_changes review, and request reverification."""
     with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")  # the pipeline must not claim the run between check and write
         cur = _get(c, run_id)
         if cur["status"] == RunStatus.running.value:
             raise HTTPException(409, "cannot edit the candidate while the run is running")

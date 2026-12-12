@@ -67,8 +67,8 @@ register_reverify(reverify)   # e.g. at import of your package; ensure app/main.
 - Called with `run_id` as a FastAPI **background task** after a human edits the candidate (`POST /candidate`),
   or after a `PATCH` that changes `python_source` while the run is not running.
 - If no handler is registered, the API returns `"reverification": "no_pipeline_registered"` and the UI says so.
-- **Coordination needed:** decide where registration happens. Proposal: `app/main.py` does `import app.pipeline` inside a `try`,
-  so the backend still starts without your package.
+- Registration happens in `app/pipeline_runtime/`, started by `app/main.py` (see API_INTEGRATION.md, section 4).
+  It connects `PipelineService` to `SqliteRunStore` (`store.py`), `SandboxExecutor` (`executor.py`) and a single worker thread (`worker.py`).
 
 ### 4. Writing results
 Use `PATCH /api/runs/{id}` over HTTP, or the same fields through `app.db` in-process. The order:
