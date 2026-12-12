@@ -1,7 +1,42 @@
+# Python environments
 .venv/
+venv/
+env/
+
+# Python cache
 __pycache__/
-backend/data/
-node_modules/
-.env
-frontend/dist/
+*.py[cod]
 .pytest_cache/
+.ruff_cache/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Frontend
+node_modules/
+frontend/dist/
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
+
+# Local databases
+backend/data/
+*.db
+*.sqlite3
+
+# Temporary files
+*.log
+tmp/
+temp/
+.DS_Store
+Thumbs.db
+
+# Local integration artifacts and isolated development environments
+.integration/
+.venv-foundation/
+.python-foundation/

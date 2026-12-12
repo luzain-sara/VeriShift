@@ -1,0 +1,2 @@
+-r requirements-foundation.txt
+google-genai==1.55.0

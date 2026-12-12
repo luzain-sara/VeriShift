@@ -1,0 +1,199 @@
+"""Bounded core coordinator. No startup registration or host execution."""
+from __future__ import annotations
+
+from threading import Lock
+
+from app.reports import ComparisonPolicy, EvidenceReport
+from app.schemas import RunResultsUpdate
+from .contracts import Budget, BudgetExceeded, Executor, GeminiGateway, ProtocolSpec, RuleContract, RunStore, source_sha256
+from .gaps import strengthen
+from .intelligence import modernize
+from .mutation import mutate, retest_mutations
+from .verification import verify
+from .review import SUITE_BINDING, test_suite_sha256
+
+# One process-wide coordinator lock avoids concurrent writes through the minimal RunStore.
+# Distributed workers must use a durable atomic claim in the production RunStore adapter.
+_PIPELINE_LOCK = Lock()
+
+
+class PipelineConflict(RuntimeError):
+    pass
+
+
+class PipelineFailure(RuntimeError):
+    pass
+
+
+def _rules(metadata, cobol, candidate):
+    rules = []
+    digest = source_sha256(candidate)
+    for item in metadata or []:
+        data = dict(item)
+        mapped_candidate = data.pop('candidate_sha256', None)
+        if mapped_candidate != digest:
+            data['python_lines'] = []
+            data['uncertainties'] = [*data.get('uncertainties', []),
+                                     'Python mapping not bound to the current candidate; mapping cleared.']
+        data.setdefault('condition', 'Not supplied by existing metadata')
+        data.setdefault('expected_behavior', data.get('description', 'Not supplied'))
+        rule = RuleContract.model_validate(data)
+        rule.validate_sources(cobol, candidate)
+        rules.append(rule)
+    if len({r.id for r in rules}) != len(rules):
+        raise ValueError('duplicate rule IDs')
+    return rules
+
+
+def run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
+                 execute: Executor, budget: Budget) -> EvidenceReport:
+    """Automatic dispatch retained for callers of the original coordinator interface."""
+    return _run_pipeline(run_id, store=store, gemini=gemini, execute=execute, budget=budget, mode='auto')
+
+
+def initial_modernization(run_id: int, *, store: RunStore, gemini: GeminiGateway,
+                          execute: Executor, budget: Budget) -> EvidenceReport:
+    """Start a persisted run that has no Python candidate yet."""
+    return _run_pipeline(run_id, store=store, gemini=gemini, execute=execute, budget=budget, mode='initial')
+
+
+def reverify_candidate(run_id: int, *, store: RunStore, gemini: GeminiGateway,
+                       execute: Executor, budget: Budget) -> EvidenceReport:
+    """Verify the persisted actual candidate; never translate over a human edit."""
+    return _run_pipeline(run_id, store=store, gemini=gemini, execute=execute, budget=budget, mode='reverify')
+
+
+def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
+                  execute: Executor, budget: Budget, mode: str) -> EvidenceReport:
+    """Modernize if needed, verify, challenge, strengthen, rescore and publish v1 evidence.
+
+    Existing candidates (including human edits) are never retranslated or repaired implicitly.
+    Partial evidence is retained on budget failure. No execution mode is invented before results.
+    """
+    if not _PIPELINE_LOCK.acquire(blocking=False):
+        raise PipelineConflict('another pipeline is running in this process')
+    claimed = False
+    baseline = None
+    mutations = None
+    gap = None
+    limitations = []
+    candidate = None
+    cases = []
+    stage = 'starting'
+    try:
+        original = store.get(run_id).model_copy(deep=True)
+        if original.status == 'running':
+            raise PipelineConflict('run is already running')
+        cobol = original.cobol_source
+        candidate = original.python_source
+        if mode == 'initial' and candidate is not None:
+            raise PipelineConflict('initial modernization requires no existing Python candidate')
+        if mode == 'reverify' and (candidate is None or not candidate.strip()):
+            raise PipelineConflict('candidate reverification requires an existing nonempty Python candidate')
+        expected_candidate = candidate
+
+        def write(**fields):
+            nonlocal expected_candidate
+            current = store.get(run_id)
+            if current.cobol_source != cobol or current.python_source != expected_candidate:
+                raise PipelineConflict('source changed during pipeline; stale results were not published')
+            store.update(run_id, RunResultsUpdate(**fields))
+            if 'python_source' in fields:
+                expected_candidate = fields['python_source']
+
+        def progress(name):
+            nonlocal stage
+            stage = name
+            budget.remaining_seconds()
+            write(progress={'stage': name})
+
+        def publish(status, report_cases):
+            if baseline is None:
+                raise RuntimeError('no execution evidence available')
+            evidence = EvidenceReport(run_id=run_id, execution_mode=baseline.execution_mode,
+                candidate_sha256=source_sha256(candidate), verification=baseline,
+                mutation=mutations.report if mutations else None,
+                generated_tests=list(gap.generated_tests) if gap else [],
+                unsupported_constructs=original.unsupported_constructs or [],
+                limitations=list(dict.fromkeys(limitations)) + [SUITE_BINDING + test_suite_sha256(report_cases)])
+            # Round-trip strict public validation before making the complete result visible.
+            evidence = EvidenceReport.model_validate(evidence.model_dump(mode='json'))
+            write(status=status, test_cases=list(report_cases),
+                  verification=evidence.verification.model_dump(mode='json'),
+                  mutation=evidence.mutation.model_dump(mode='json') if evidence.mutation else None,
+                  evidence=evidence.model_dump(mode='json'),
+                  progress={'stage': 'awaiting_review' if status == 'completed' else 'incomplete',
+                            'message': 'Human review required; passing tests do not prove equivalence.'})
+            return evidence
+
+        write(status='running', verification=None, mutation=None, evidence=None, progress={'stage': stage})
+        claimed = True
+        cases = [case.model_copy(deep=True) for case in original.test_cases or []]
+        if not cases:
+            raise ValueError('run requires an explicit nonempty initial test suite')
+        protocol = ProtocolSpec()
+        policy = ComparisonPolicy()
+        if candidate is None:
+            progress('translating')
+            # Existing metadata may be a source-linked development hint, not the translation oracle.
+            hints = _rules(original.business_rules, cobol, '')
+            result = modernize(cobol, protocol, hints, gemini=gemini, budget=budget)
+            candidate, rules = result.candidate, list(result.rules)
+            limitations.extend(result.uncertainties)
+            original.unsupported_constructs = [item.model_dump(mode='json') for item in result.unsupported_constructs]
+            write(python_source=candidate,
+                  business_rules=[r.model_dump(mode='json') | {'candidate_sha256': source_sha256(candidate)} for r in rules],
+                  unsupported_constructs=original.unsupported_constructs)
+        else:
+            rules = _rules(original.business_rules, cobol, candidate)
+        limitations.extend(note for rule in rules for note in rule.uncertainties)
+        limitations.extend(protocol.uncertainties)
+        progress('comparing')
+        baseline = verify(cobol, candidate, cases, execute=execute, policy=policy, budget=budget)
+        if baseline.execution_mode == 'mock':
+            limitations.append('MOCK execution evidence; no real COBOL or Python sandbox execution is established.')
+        if baseline.errored:
+            limitations.append('Baseline execution incomplete; mutation analysis was not attempted.')
+            return publish('failed', cases)
+        if baseline.mismatched:
+            limitations.append('Actual candidate differs from COBOL; mutation scoring requires a matching baseline.')
+            return publish('completed', cases)
+        progress('mutation_testing')
+        mutations = mutate(candidate, rules, cases, baseline=baseline, execute=execute, policy=policy, budget=budget)
+        limitations.extend(mutations.unresolved)
+        if mutations.report.survived:
+            progress('generating_tests')
+            gap = strengthen(cobol, candidate, mutations, cases, rules, protocol,
+                             gemini=gemini, execute=execute, policy=policy, budget=budget)
+            limitations.extend(gap.remaining_gaps)
+            if list(gap.cases) != cases:
+                progress('reverifying')
+                checked = verify(cobol, candidate, list(gap.cases), execute=execute, policy=policy, budget=budget)
+                if checked.execution_mode != baseline.execution_mode:
+                    raise ValueError('final verification provenance differs')
+                baseline = checked
+                cases = list(gap.cases)
+                if not baseline.errored and not baseline.mismatched:
+                    previous_mutations, mutations = mutations, None
+                    progress('rescoring_mutations')
+                    mutations = retest_mutations(candidate, previous_mutations, cases, baseline=baseline,
+                                                  execute=execute, policy=policy, budget=budget)
+                    limitations.extend(mutations.unresolved)
+                else:
+                    mutations = None
+                    limitations.append('Final candidate verification did not match; previous mutation scores omitted.')
+        return publish('failed' if baseline.errored else 'completed', cases)
+    except PipelineConflict:
+        raise
+    except Exception as error:
+        # Persist class names only: provider/store exceptions can contain secrets or generated text.
+        if claimed:
+            limitations.append(f'Pipeline stopped at {stage} ({type(error).__name__}); analysis incomplete.')
+            if baseline is not None:
+                return publish('failed', cases)
+            write(status='failed', progress={'stage': stage, 'message': f'Pipeline stopped ({type(error).__name__}).'})
+        if isinstance(error, BudgetExceeded):
+            raise BudgetExceeded("Pipeline budget exhausted before verifiable results.") from None
+        raise PipelineFailure(f"Pipeline stopped ({type(error).__name__}).") from None
+    finally:
+        _PIPELINE_LOCK.release()
