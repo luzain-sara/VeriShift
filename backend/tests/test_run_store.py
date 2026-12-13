@@ -74,12 +74,21 @@ def test_writes_from_many_threads(client, rid):
     assert not errors and store.get(rid).progress.stage.startswith("s")
 
 
+def bypass(rid, column, value):
+    """A write that did not go through the API (e.g. straight to SQLite)."""
+    from app import db
+    with db.connect() as c:
+        c.execute(f"UPDATE runs SET {column} = ? WHERE id = ?", (value, rid))
+
+
 def test_a_job_cannot_write_over_python_that_someone_replaced(client, rid):
     job = SqliteRunStore()
     job.begin(rid)
     job.update(rid, RunResultsUpdate(status="running"))
     job.update(rid, RunResultsUpdate(python_source="by_the_job = 1\n"))  # its own change is fine
-    client.patch(f"/api/runs/{rid}", json={"python_source": "by_a_person = 1\n"})
+    # The API refuses this while running; the guard is the safety net for any write that gets past it.
+    assert client.patch(f"/api/runs/{rid}", json={"python_source": "by_a_person = 1\n"}).status_code == 409
+    bypass(rid, "python_source", "by_a_person = 1\n")
     with pytest.raises(PipelineConflict):
         job.update(rid, RunResultsUpdate(status="completed", evidence=sample_evidence(rid)))
     run = store.get(rid)
@@ -95,7 +104,8 @@ def test_a_job_cannot_write_over_test_cases_that_someone_replaced(client, rid):
     job.update(rid, RunResultsUpdate(status="running"))
     mine = [{"id": "a", "stdin": "1\n"}, {"id": "g", "stdin": "2\n", "origin": "generated"}]
     job.update(rid, RunResultsUpdate(test_cases=mine))  # the job's own suite change is fine
-    client.patch(f"/api/runs/{rid}", json={"test_cases": [{"id": "human", "stdin": "3\n"}]})
+    assert client.patch(f"/api/runs/{rid}", json={"test_cases": [{"id": "x"}]}).status_code == 409
+    bypass(rid, "test_cases", '[{"id": "human", "stdin": "3\\n"}]')
     with pytest.raises(PipelineConflict):
         job.update(rid, RunResultsUpdate(status="completed", test_cases=mine))
     assert [c.id for c in store.get(rid).test_cases] == ["human"]

@@ -72,7 +72,7 @@ export function ExecutionPanel({ cobolSource, pythonSource, testCases, onTestCas
       </div>
       <p className="muted small">{locked
         ? "Test cases cannot be changed while the run is waiting or in progress."
-        : "Adding a case does not verify the run again. It is used the next time the candidate is verified."}</p>
+        : "Adding a case clears the current results and verifies the run again with all test cases. Earlier decisions stop being current."}</p>
       {mode === "batch" && (
         <p className="muted small">Batch mode compiles COBOL once, then executes each test case in its own
           isolated container.</p>

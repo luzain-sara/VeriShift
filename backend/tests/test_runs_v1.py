@@ -2,6 +2,8 @@
 typed report validation, export. SQLite + API; no execution."""
 import pytest
 from app import pipeline_hooks
+from app.pipeline_runtime.store import SqliteRunStore
+from app.schemas import RunResultsUpdate
 from app.samples.sample_reports import SAMPLE_COBOL, SAMPLE_PYTHON, sample_evidence
 
 
@@ -76,10 +78,12 @@ def test_patch_source_change_invalidates_when_not_running(client):
     assert r["evidence"] is None and r["status"] == "pending" and r["progress"]["stage"] == "queued"
 
 
-def test_pipeline_may_replace_source_while_running(client):
+def test_only_the_pipeline_may_replace_source_while_running(client):
     rid = mk(client)
     client.patch(f"/api/runs/{rid}", json={"status": "running", "evidence": sample_evidence(rid)})
-    r = client.patch(f"/api/runs/{rid}", json={"python_source": "print(3)\n"}).json()
+    assert client.patch(f"/api/runs/{rid}", json={"python_source": "print(3)\n"}).status_code == 409
+    SqliteRunStore().update(rid, RunResultsUpdate(python_source="print(3)\n"))  # the pipeline's own write
+    r = client.get(f"/api/runs/{rid}").json()
     assert r["status"] == "running" and r["evidence"] is not None
     # ...and the evidence view flags it as stale for the new candidate
     assert client.get(f"/api/runs/{rid}/evidence").json()["stale"] is True
@@ -114,11 +118,13 @@ def test_candidate_edit_rejected_while_running(client):
 def test_export(client):
     rid = mk(client)
     client.patch(f"/api/runs/{rid}", json={"status": "completed", "evidence": sample_evidence(rid)})
-    client.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "approve"})
+    # Sample evidence is not bound to this run's suite, so it is not ready for review: approve is refused.
+    assert client.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "approve"}).status_code == 409
+    client.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "reject"})
     r = client.get(f"/api/runs/{rid}/export")
     assert "attachment" in r.headers["content-disposition"]
     j = r.json()
-    assert j["latest_human_decision"] == "approve" and "mock" in j["notice"]
+    assert j["latest_human_decision"] == "reject" and "mock" in j["notice"]
     assert j["run"]["evidence"]["final_decision"] is None
 
 
@@ -140,5 +146,5 @@ def test_evidence_for_other_candidate_is_stale_immediately(client):
 def test_stale_flag_survives_in_export(client):
     rid = mk(client)
     client.patch(f"/api/runs/{rid}", json={"status": "running", "evidence": sample_evidence(rid)})
-    client.patch(f"/api/runs/{rid}", json={"python_source": "x = 1\n"})
+    SqliteRunStore().update(rid, RunResultsUpdate(python_source="x = 1\n"))  # the pipeline's own write
     assert client.get(f"/api/runs/{rid}/export").json()["evidence_view"]["stale"] is True

@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 
 from app import pipeline_hooks
+from app.pipeline_runtime.store import SqliteRunStore
+from app.schemas import RunResultsUpdate
 from app.executor import sandbox
 from app.main import app
 from app.samples.sample_reports import SAMPLE_COBOL, SAMPLE_PYTHON, sample_evidence
@@ -100,7 +102,7 @@ def test_each_report_kind_goes_stale_on_candidate_change(client, kind):
     report = ev if kind == "evidence" else ev[kind]
     client.patch(f"/api/runs/{rid}", json={"status": "running", kind: report})
     assert client.get(f"/api/runs/{rid}/evidence").json()["stale"] is False
-    client.patch(f"/api/runs/{rid}", json={"python_source": SAMPLE_PYTHON + "# changed\n"})
+    SqliteRunStore().update(rid, RunResultsUpdate(python_source=SAMPLE_PYTHON + "# changed\n"))  # pipeline write
     v = client.get(f"/api/runs/{rid}/evidence").json()
     assert v["stale"] is True and v["stale_reasons"] == [f"{kind} was produced for a different candidate"]
 
@@ -127,10 +129,10 @@ def test_legacy_reports_without_hash_are_never_flagged(client):
 def test_approve_refused_for_stale_evidence_but_reject_allowed(client):
     rid = mk(client)
     client.patch(f"/api/runs/{rid}", json={"status": "running", "evidence": sample_evidence(rid)})
-    client.patch(f"/api/runs/{rid}", json={"python_source": "changed\n"})
+    SqliteRunStore().update(rid, RunResultsUpdate(python_source="changed\n"))  # pipeline write
     client.patch(f"/api/runs/{rid}", json={"status": "completed"})
     r = client.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "approve"})
-    assert r.status_code == 409 and "stale" in r.json()["detail"]
+    assert r.status_code == 409 and "different run or candidate" in r.json()["detail"]
     for d in ("reject", "needs_changes"):
         assert client.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": d,
                                                              "comment": "c"}).status_code == 201
@@ -143,9 +145,12 @@ def test_approve_refused_while_running(client):
                        json={"reviewer": "r", "decision": "approve"}).status_code == 409
 
 
-def test_approve_allowed_for_current_evidence_and_legacy_runs(client):
+def test_approve_refused_for_unbound_sample_evidence_and_legacy_runs(client):
+    # Ready evidence is accepted: see test_api_rules.py. Sample evidence lacks the suite binding.
     rid = mk(client)
     client.patch(f"/api/runs/{rid}", json={"status": "completed", "evidence": sample_evidence(rid)})
-    assert client.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "approve"}).status_code == 201
+    r = client.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "approve"})
+    assert r.status_code == 409 and "fingerprint" in r.json()["detail"]
     legacy = client.post("/api/runs", json={"name": "l", "cobol_source": "X"}).json()["id"]
-    assert client.post(f"/api/runs/{legacy}/reviews", json={"reviewer": "r", "decision": "approve"}).status_code == 201
+    client.patch(f"/api/runs/{legacy}", json={"status": "completed"})
+    assert client.post(f"/api/runs/{legacy}/reviews", json={"reviewer": "r", "decision": "approve"}).status_code == 409

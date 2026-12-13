@@ -143,13 +143,21 @@ Rules:
     A failure returns 422 `"invalid verification report: ..."`.
   - Without `schema_version` the payload is stored unchanged (legacy).
   - Any other `schema_version` value returns 422.
-- **Python edits that make the reports stale.** Suppose `python_source` changes **and** the run is not `running` **and** the same request
-  carries no `verification`, `mutation` or `evidence`. Then the server:
+- **Input edits while running are refused.** Changing `python_source` or `test_cases` while the run is `running` returns 409
+  `"cannot change the Python candidate or test cases while the run is running; wait for it to finish"`. Sending the stored value
+  again is not a change. The in-process pipeline writes through its own store, which this check does not apply to.
+- **Input edits that make the reports stale.** Suppose `python_source` or `test_cases` changes (compared by content) **and** the
+  run is not `running` **and** the same request carries no `verification`, `mutation` or `evidence`. Then the server:
   - clears all three reports,
   - sets `status = "pending"` and `progress = {"stage": "queued", ...}`,
-  - calls the registered reverification hooks.
-
-  When the run *is* `running` (the pipeline doing repair), the new source is just stored, and `/evidence` reports staleness instead.
+  - adds a review row `{reviewer: "verishift", decision: "needs_changes", target: "system:inputs-changed"}`, after which earlier
+    decisions are no longer current (see the export's `latest_human_decision`),
+  - calls the registered reverification hooks. A run without Python is translated first, so adding test cases to a run created
+    without them starts it.
+- **Validation (422).** `status: null`; `python_source` over 500,000 characters; more than 500 test cases or duplicate test case ids.
+  `POST /api/runs` also rejects an empty or blank `name` (max 200 characters) and empty or blank `cobol_source` (max 500,000).
+  Rows stored before these rules are still returned unchanged.
+- **Run ids** outside 1 … 2^63−1 return 422 on every `/api/runs/{id}` route.
 
 ### `POST /api/runs/{id}/candidate` → 200 | 404 | 409 | 422
 A human edit, which is the UI's **Edit** action.
@@ -200,6 +208,8 @@ The response has the header `Content-Disposition: attachment; filename="verishif
   "latest_human_decision": "approve"    // or null
 }
 ```
+`latest_human_decision` is the latest decision made since the inputs last changed (the last `system:inputs-changed` review),
+or null if there is none. Earlier decisions stay in `reviews`.
 
 ### Reviews
 - `POST /api/runs/{id}/reviews` → 201 `Review` | 404 | **409** | 422
@@ -207,12 +217,17 @@ The response has the header `Content-Disposition: attachment; filename="verishif
   {"reviewer": "name (1..100)", "decision": "approve", "comment": "", "target": "candidate"}
   ```
   `decision` is `"approve"`, `"reject"` or `"needs_changes"`. `target` is optional, by convention `"candidate"`, `"rule:R3"`, `"test:TC12"` or `"mutant:M7"`.
-  **Approve guard (since freeze review):** `decision: "approve"` is refused with **409** when
-  - the run is `running` (`"cannot approve while the run is running"`), or
-  - any stored report's `candidate_sha256` differs from the current Python (`"cannot approve stale evidence: ... Reverify the current candidate first."`).
+  **Approve guard:** `decision: "approve"` is accepted only when the run is `completed` **and**
+  `app.pipeline.review.build_review_report(run)["ready_for_human_review"]` is true. Otherwise it is refused with **409**
+  `"cannot approve: the run is not ready for review (<reasons>)"`, where the reasons are the run status or the review report's
+  issues. The check and the insert happen in one `BEGIN IMMEDIATE` transaction. Never-verified, failed, legacy (unversioned) and
+  stale runs cannot be approved.
 
-  `reject` and `needs_changes` are always accepted. Runs whose reports have no `candidate_sha256` (legacy), and runs with no reports,
-  can still be approved, because staleness cannot be detected there.
+  **Mock results:** evidence with `execution_mode: "mock"` can be approved when it is otherwise ready. It is not hidden: the
+  review report's notice and the export's `notice` say it was not real sandbox execution, and the UI labels the button
+  "Accept mock result".
+
+  `reject` and `needs_changes` are always accepted. The `target` prefix `system:` is reserved for the server (422).
 - `GET /api/runs/{id}/reviews` → 200 `Review[]`, oldest first.
 
 `Review = {id, run_id, reviewer, decision, comment, target, created_at}`
@@ -220,7 +235,7 @@ The response has the header `Content-Disposition: attachment; filename="verishif
 How the UI buttons map to decisions:
 | Button | Decision |
 |---|---|
-| Accept | `approve` (disabled in the UI when evidence is stale; the server enforces it too) |
+| Accept | `approve` (disabled with a reason in the UI unless the run looks ready; the server decides, and a 409 is shown as an error) |
 | Reject | `reject` (comment required) |
 | Edit | `POST /candidate`, which records `needs_changes` |
 
@@ -236,11 +251,12 @@ register_reverify(lambda run_id: ...)   # called as a FastAPI background task af
 backend's environment and `backend/requirements-core.txt` is installed. Otherwise it logs a warning and no pipeline is registered.
 
 - **New run with test cases:** `POST /api/runs` queues it, and the response has `progress.stage = "queued"`. With `python_source: null`
-  the COBOL is translated by Gemini first; with a candidate, that candidate is verified. Runs without test cases are only stored; adding cases later does not start them, and saving a candidate on such a run marks it `failed` with a message saying so.
+  the COBOL is translated by Gemini first; with a candidate, that candidate is verified. Runs without test cases are only stored. Adding test cases with PATCH queues them; saving a candidate on a run that still has no test cases marks it `failed` with a message saying so.
 - **One job at a time.** Jobs run in order on one worker thread. Several requests for the same waiting run become one job.
 - **One backend process per database.** Several processes would each recover and run the same jobs.
-- **PATCH of `python_source` or `test_cases` during a run:** the running job's results are discarded at its next write, the run returns to
-  `queued`, and it is verified again with the new inputs. The person's edit is never overwritten.
+- **Inputs changed during a run:** the API refuses such a PATCH (409). As a safety net, if the inputs change anyway (for example a
+  write straight to the database, or an edit in the instant before the pipeline marks the run `running`), the running job's
+  results are discarded at its next write, the run returns to `queued`, and it is verified again with the new inputs.
 - **Restart:** runs left `running` are marked `failed`; runs still `queued` are queued again. If the pipeline is not configured, queued runs are
   marked `failed` with a message saying so. Edit the candidate to queue a failed run again.
 

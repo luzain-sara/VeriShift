@@ -100,7 +100,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RunCreate"
+                "$ref": "#/components/schemas/NewRun"
               }
             }
           },
@@ -144,6 +144,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
               "title": "Run Id"
             }
           }
@@ -176,7 +178,7 @@
           "runs"
         ],
         "summary": "Update Results",
-        "description": "Store pipeline output. v1 reports (schema_version \"1\") are validated strictly.\n\nIf python_source changes while the run is NOT running and the same request does\nnot carry new reports, the old reports are stale: they are cleared, the run goes\nback to pending, and reverification is requested.",
+        "description": "Store results. v1 reports (schema_version \"1\") are validated strictly.\n\npython_source or test_cases cannot be changed while the run is running (409). When either\nchanges on a run that is not running, and the same request does not carry new reports, the\nold reports are stale: they are cleared, earlier review decisions stop being current, the run\ngoes back to pending, and verification is requested (translation first if there is no Python).",
         "operationId": "update_results_api_runs__run_id__patch",
         "parameters": [
           {
@@ -185,6 +187,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
               "title": "Run Id"
             }
           }
@@ -194,7 +198,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RunResultsUpdate"
+                "$ref": "#/components/schemas/ResultsPatch"
               }
             }
           }
@@ -238,6 +242,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
               "title": "Run Id"
             }
           }
@@ -288,6 +294,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
               "title": "Run Id"
             }
           }
@@ -328,6 +336,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
               "title": "Run Id"
             }
           }
@@ -369,6 +379,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
               "title": "Run Id"
             }
           }
@@ -401,7 +413,7 @@
           "runs"
         ],
         "summary": "Add Review",
-        "description": "Record a human decision. An `approve` is refused (409) while the run is running or\nwhen any stored report was produced for a different candidate (stale evidence).\nreject / needs_changes are always accepted.",
+        "description": "Record a human decision. An `approve` is refused (409) unless the run is completed and\npipeline.review.build_review_report says it is ready for human review; the check and the\ninsert share one transaction. reject / needs_changes are always accepted.",
         "operationId": "add_review_api_runs__run_id__reviews_post",
         "parameters": [
           {
@@ -410,6 +422,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
               "title": "Run Id"
             }
           }
@@ -419,7 +433,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReviewCreate"
+                "$ref": "#/components/schemas/ReviewInput"
               }
             }
           }
@@ -460,6 +474,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
               "title": "Run Id"
             }
           }
@@ -737,6 +753,80 @@
         ],
         "title": "Language"
       },
+      "NewRun": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "cobol_source": {
+            "type": "string",
+            "title": "Cobol Source"
+          },
+          "python_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Python Source"
+          },
+          "business_rules": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Rules"
+          },
+          "test_cases": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TestCase"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Cases"
+          },
+          "unsupported_constructs": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unsupported Constructs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "cobol_source"
+        ],
+        "title": "NewRun",
+        "description": "POST /api/runs input. The rules live here, not on RunCreate, because Run inherits RunCreate\nand stored rows that predate them must stay readable."
+      },
       "Progress": {
         "properties": {
           "stage": {
@@ -794,6 +884,124 @@
         "title": "Progress",
         "description": "Pipeline progress. `stage` is a label set by the pipeline; the API does not interpret it."
       },
+      "ResultsPatch": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "python_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Python Source"
+          },
+          "business_rules": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Rules"
+          },
+          "verification": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification"
+          },
+          "mutation": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mutation"
+          },
+          "test_cases": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TestCase"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Cases"
+          },
+          "unsupported_constructs": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unsupported Constructs"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Progress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          }
+        },
+        "type": "object",
+        "title": "ResultsPatch",
+        "description": "PATCH /api/runs/{id} input: the same fields, checked like a new run."
+      },
       "Review": {
         "properties": {
           "reviewer": {
@@ -845,7 +1053,16 @@
         ],
         "title": "Review"
       },
-      "ReviewCreate": {
+      "ReviewDecision": {
+        "type": "string",
+        "enum": [
+          "approve",
+          "reject",
+          "needs_changes"
+        ],
+        "title": "ReviewDecision"
+      },
+      "ReviewInput": {
         "properties": {
           "reviewer": {
             "type": "string",
@@ -878,16 +1095,7 @@
           "reviewer",
           "decision"
         ],
-        "title": "ReviewCreate"
-      },
-      "ReviewDecision": {
-        "type": "string",
-        "enum": [
-          "approve",
-          "reject",
-          "needs_changes"
-        ],
-        "title": "ReviewDecision"
+        "title": "ReviewInput"
       },
       "Run": {
         "properties": {
@@ -1022,196 +1230,6 @@
           "created_at"
         ],
         "title": "Run"
-      },
-      "RunCreate": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "cobol_source": {
-            "type": "string",
-            "title": "Cobol Source"
-          },
-          "python_source": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Python Source"
-          },
-          "business_rules": {
-            "anyOf": [
-              {
-                "items": {
-                  "additionalProperties": true,
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Business Rules"
-          },
-          "test_cases": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/TestCase"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Test Cases"
-          },
-          "unsupported_constructs": {
-            "anyOf": [
-              {
-                "items": {
-                  "additionalProperties": true,
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Unsupported Constructs"
-          }
-        },
-        "type": "object",
-        "required": [
-          "name",
-          "cobol_source"
-        ],
-        "title": "RunCreate"
-      },
-      "RunResultsUpdate": {
-        "properties": {
-          "status": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RunStatus"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "python_source": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Python Source"
-          },
-          "business_rules": {
-            "anyOf": [
-              {
-                "items": {
-                  "additionalProperties": true,
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Business Rules"
-          },
-          "verification": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Verification"
-          },
-          "mutation": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mutation"
-          },
-          "test_cases": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/TestCase"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Test Cases"
-          },
-          "unsupported_constructs": {
-            "anyOf": [
-              {
-                "items": {
-                  "additionalProperties": true,
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Unsupported Constructs"
-          },
-          "progress": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Progress"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "evidence": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Evidence"
-          }
-        },
-        "type": "object",
-        "title": "RunResultsUpdate"
       },
       "RunStatus": {
         "type": "string",

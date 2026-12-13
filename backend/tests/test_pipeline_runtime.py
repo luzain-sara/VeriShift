@@ -128,14 +128,22 @@ def test_empty_candidate_fails_clearly(api, gemini):
     assert run["status"] == "failed" and "empty" in run["progress"]["message"] and not gemini.requests
 
 
+def bypass(rid, column, value):
+    """A write straight to SQLite, as if it had got past the API's running check."""
+    from app import db
+    with db.connect() as c:
+        c.execute(f"UPDATE runs SET {column} = ? WHERE id = ?", (value, rid))
+
+
 @pytest.mark.parametrize("moment", ["translating", "executing"])
-def test_python_patched_during_a_run_is_verified_instead_of_the_old_code(api, gemini, monkeypatch, moment):
+def test_python_replaced_during_a_run_is_verified_instead_of_the_old_code(api, gemini, monkeypatch, moment):
     mine = candidate_source(30) + "# patched during the run\n"
     ids, patched = [], []
 
     def patch_once():
         if not patched:
-            patched.append(api.patch(f"/api/runs/{ids[0]}", json={"python_source": mine}).json()["status"])
+            patched.append(api.patch(f"/api/runs/{ids[0]}", json={"python_source": mine}).status_code)
+            bypass(ids[0], "python_source", mine)  # the safety net is for writes that get past the API
 
     if moment == "translating":
         generate = gemini.models.generate_content
@@ -151,7 +159,7 @@ def test_python_patched_during_a_run_is_verified_instead_of_the_old_code(api, ge
     ids.append(create(api)["id"])
     ready.set()
     run = wait(api, ids[0])
-    assert patched == ["running"]
+    assert patched == [409]
     assert run["status"] == "completed" and run["python_source"] == mine and gemini.requests == 1
     assert api.get(f"/api/runs/{ids[0]}/evidence").json()["stale"] is False
 
@@ -164,7 +172,7 @@ def test_missing_docker_fails_the_run_with_honest_evidence(api, monkeypatch):
     assert run["mutation"] is None
 
 
-def test_test_cases_patched_during_a_run_are_verified_not_overwritten(api, gemini, monkeypatch):
+def test_test_cases_replaced_during_a_run_are_verified_not_overwritten(api, gemini, monkeypatch):
     """The core refuses to publish over a changed suite; the worker must verify the new one."""
     ids, patched = [], []
     extra = {"id": "I-extra", "stdin": "L009|500.00|1.00|31\nEND\n", "origin": "manual"}
@@ -172,14 +180,15 @@ def test_test_cases_patched_during_a_run_are_verified_not_overwritten(api, gemin
     def docker(cmd, **kw):
         if cmd[1] == "run" and not patched:
             ready.wait(10)
-            patched.append(api.patch(f"/api/runs/{ids[0]}", json={"test_cases": CASES + [extra]}).json()["status"])
+            patched.append(api.patch(f"/api/runs/{ids[0]}", json={"test_cases": CASES + [extra]}).status_code)
+            bypass(ids[0], "test_cases", json.dumps(CASES + [extra]))
         return fake_docker(cmd, **kw)
     monkeypatch.setattr(sandbox, "DEFAULT_RUNNER", docker)
     ready = threading.Event()
     ids.append(create(api, python_source=candidate_source(30), business_rules=[RULE])["id"])
     ready.set()
     run = wait(api, ids[0])
-    assert patched == ["running"] and run["status"] == "completed"
+    assert patched == [409] and run["status"] == "completed"
     stored = {c["id"]: c for c in run["test_cases"]}
     assert stored["I-extra"]["stdin"] == extra["stdin"]  # the person's edit survived
     assert "I-extra" in {c["test_case_id"] for c in run["evidence"]["verification"]["cases"]}
@@ -328,7 +337,8 @@ def leftovers(c):
     ids = {s: new_run(c) for s in ("untouched", "running", "queued", "edited")}
     store.update(ids["running"], RunResultsUpdate(status="running", progress={"stage": "mutation_testing"}))
     store.update(ids["queued"], RunResultsUpdate(progress={"stage": "queued"}))
-    store.update(ids["edited"], RunResultsUpdate(python_source=candidate_source(30)))  # stage queued
+    assert c.patch(f"/api/runs/{ids['edited']}", json={"python_source": candidate_source(30)}).json()[
+        "progress"]["stage"] == "queued"
     return ids
 
 

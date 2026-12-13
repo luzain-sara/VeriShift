@@ -18,6 +18,9 @@ def test_run_lifecycle_and_reviews(client):
 
     r = client.post(f"/api/runs/{rid}/reviews",
                     json={"reviewer": "alice", "decision": "approve", "target": "rule:R1"})
+    assert r.status_code == 409  # no versioned evidence, so not ready for review
+    r = client.post(f"/api/runs/{rid}/reviews",
+                    json={"reviewer": "alice", "decision": "needs_changes", "target": "rule:R1"})
     assert r.status_code == 201
     assert len(client.get(f"/api/runs/{rid}/reviews").json()) == 1
     assert len(client.get("/api/runs").json()) == 1

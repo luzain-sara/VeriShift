@@ -87,9 +87,12 @@ export function RunWorkspace({ runId }: { runId: number }) {
   }
 
   async function saveTestCases(tc: TestCase[]) {
-    await api.updateRun(runId, { test_cases: tc });
-    setTestCases(tc); // only once the backend has it
-    setRun((r) => (r ? { ...r, test_cases: tc } : r));
+    const saved = await api.updateRun(runId, { test_cases: tc });
+    setTestCases(saved.test_cases ?? tc); // only once the backend has it
+    setRun(saved); // the server cleared the old results and queued verification
+    setNoPipeline(false);
+    setMsg("Test case saved. Previous results cleared; verification of all test cases queued.");
+    await load();
   }
 
   async function decide(decision: ReviewDecision, reviewer: string, comment: string) {

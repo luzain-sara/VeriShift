@@ -1,16 +1,17 @@
 import hashlib
 import json
 from datetime import datetime, timezone
-from typing import Callable, Optional
+from typing import Annotated, Callable, Optional
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Path
 from fastapi.responses import JSONResponse
-from pydantic import ValidationError
+from pydantic import ValidationError, field_validator
 
 from .. import db, pipeline_hooks
+from ..pipeline.review import build_review_report
 from ..reports import validate_versioned
 from ..schemas import (CandidateEdit, Review, ReviewCreate, ReviewDecision, Run, RunCreate,
-                       RunResultsUpdate, RunStatus)
+                       RunResultsUpdate, RunStatus, TestCase)
 
 router = APIRouter(prefix="/api/runs", tags=["runs"])
 
@@ -26,6 +27,76 @@ ALLOWED = {
     RunStatus.failed: {RunStatus.running, RunStatus.pending},
 }
 REPORT_KEYS = ("verification", "mutation", "evidence")
+INPUT_KEYS = ("python_source", "test_cases")
+MAX_SOURCE = 500_000  # the same limit as POST /api/execute
+MAX_CASES = 500
+# SQLite stores 64-bit integers; a larger id would raise OverflowError (a 500) instead of a 404.
+RunId = Annotated[int, Path(ge=1, le=2**63 - 1)]
+# Reviews with this target are written by the server when inputs change, never by people.
+SYSTEM_TARGET = "system:inputs-changed"
+
+
+def _check_cases(cases: Optional[list[TestCase]]) -> Optional[list[TestCase]]:
+    if cases is not None:
+        if len(cases) > MAX_CASES:
+            raise ValueError(f"at most {MAX_CASES} test cases")
+        ids = [c.id for c in cases]
+        dupes = sorted({i for i in ids if ids.count(i) > 1})
+        if dupes:
+            raise ValueError(f"duplicate test case ids: {', '.join(dupes)}")
+    return cases
+
+
+def _check_source(v: Optional[str]) -> Optional[str]:
+    if v is not None and len(v) > MAX_SOURCE:
+        raise ValueError(f"at most {MAX_SOURCE} characters")
+    return v
+
+
+class NewRun(RunCreate):
+    """POST /api/runs input. The rules live here, not on RunCreate, because Run inherits RunCreate
+    and stored rows that predate them must stay readable."""
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("name must not be empty")
+        if len(v) > 200:
+            raise ValueError("at most 200 characters")
+        return v
+
+    @field_validator("cobol_source")
+    @classmethod
+    def _cobol(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("COBOL source must not be empty")
+        return _check_source(v)
+
+    _python = field_validator("python_source")(classmethod(lambda cls, v: _check_source(v)))
+    _cases = field_validator("test_cases")(classmethod(lambda cls, v: _check_cases(v)))
+
+
+class ResultsPatch(RunResultsUpdate):
+    """PATCH /api/runs/{id} input: the same fields, checked like a new run."""
+    _python = field_validator("python_source")(classmethod(lambda cls, v: _check_source(v)))
+    _cases = field_validator("test_cases")(classmethod(lambda cls, v: _check_cases(v)))
+
+    @field_validator("status")
+    @classmethod
+    def _status(cls, v):
+        if v is None:
+            raise ValueError("status cannot be null; leave it out to keep the current status")
+        return v
+
+
+class ReviewInput(ReviewCreate):
+    @field_validator("target")
+    @classmethod
+    def _target(cls, v):
+        if v is not None and v.startswith("system:"):
+            raise ValueError("targets starting with 'system:' are reserved for the server")
+        return v
 
 
 def _sha(s: Optional[str]) -> Optional[str]:
@@ -56,8 +127,21 @@ def _invalidate(conn, run_id: int, message: str) -> None:
                         "status": RunStatus.pending.value, "progress": _queued(message)})
 
 
+def _mark_inputs_changed(conn, run_id: int, message: str) -> None:
+    """Earlier decisions were made about other inputs. Recorded as a review row so the history
+    shows where they stopped applying; the export's latest_human_decision starts again after it."""
+    conn.execute(
+        "INSERT INTO reviews (run_id, reviewer, decision, comment, target, created_at) "
+        "VALUES (?, 'verishift', 'needs_changes', ?, ?, ?)", (run_id, message, SYSTEM_TARGET, db.now()))
+
+
+def _suite(cases) -> Optional[list]:
+    """Test cases in one canonical JSON form, so stored and new lists compare by content."""
+    return None if cases is None else [TestCase.model_validate(c).model_dump(mode="json") for c in cases]
+
+
 @router.post("", response_model=Run, status_code=201)
-def create_run(body: RunCreate, background: BackgroundTasks):
+def create_run(body: NewRun, background: BackgroundTasks):
     d = body.model_dump(mode="json")
     with db.connect() as c:
         cur = c.execute(
@@ -81,16 +165,18 @@ def list_runs():
 
 
 @router.get("/{run_id}", response_model=Run)
-def get_run(run_id: int):
+def get_run(run_id: RunId):
     with db.connect() as c:
         return _get(c, run_id)
 
 
 def apply_update(run_id: int, body: RunResultsUpdate,
-                 guard: Optional[Callable[[dict], None]] = None) -> tuple[dict, bool]:
+                 guard: Optional[Callable[[dict], None]] = None, *, internal: bool = False) -> tuple[dict, bool]:
     """The one code path that stores results, for PATCH and for the pipeline's RunStore.
     `guard` may refuse the write by raising; it sees the stored run inside the transaction.
-    Returns the stored run, and whether a candidate edit made its reports stale."""
+    `internal` marks the pipeline's own writes: only external writes are refused while the run is
+    running, and only they make reports stale. Returns the stored run, and whether it must be
+    verified again."""
     fields = body.model_dump(mode="json", exclude_unset=True)
     for k in REPORT_KEYS:
         if k in fields:
@@ -111,21 +197,28 @@ def apply_update(run_id: int, body: RunResultsUpdate,
             new = RunStatus(fields["status"])
             if new != old and new not in ALLOWED[old]:
                 raise HTTPException(409, f"invalid status transition {old.value} -> {new.value}")
-        edited = ("python_source" in fields and fields["python_source"] != cur["python_source"]
-                  and old != RunStatus.running and not any(k in fields for k in REPORT_KEYS))
+        changed = [k for k in INPUT_KEYS if k in fields and (
+            _suite(fields[k]) != _suite(cur[k]) if k == "test_cases" else fields[k] != cur[k])]
+        if changed and not internal and old == RunStatus.running:
+            raise HTTPException(409, "cannot change the Python candidate or test cases while the run is running; "
+                                     "wait for it to finish")
+        edited = bool(changed) and not internal and not any(k in fields for k in REPORT_KEYS)
         _set(c, run_id, fields)
         if edited:
-            _invalidate(c, run_id, "Python candidate changed; previous reports cleared")
+            what = " and ".join({"python_source": "Python candidate", "test_cases": "test cases"}[k] for k in changed)
+            _invalidate(c, run_id, f"{what[0].upper()}{what[1:]} changed; previous reports cleared")
+            _mark_inputs_changed(c, run_id, f"{what[0].upper()}{what[1:]} changed; earlier decisions no longer apply")
         return _get(c, run_id), edited
 
 
 @router.patch("/{run_id}", response_model=Run)
-def update_results(run_id: int, body: RunResultsUpdate, background: BackgroundTasks):
-    """Store pipeline output. v1 reports (schema_version "1") are validated strictly.
+def update_results(run_id: RunId, body: ResultsPatch, background: BackgroundTasks):
+    """Store results. v1 reports (schema_version "1") are validated strictly.
 
-    If python_source changes while the run is NOT running and the same request does
-    not carry new reports, the old reports are stale: they are cleared, the run goes
-    back to pending, and reverification is requested.
+    python_source or test_cases cannot be changed while the run is running (409). When either
+    changes on a run that is not running, and the same request does not carry new reports, the
+    old reports are stale: they are cleared, earlier review decisions stop being current, the run
+    goes back to pending, and verification is requested (translation first if there is no Python).
     """
     result, edited = apply_update(run_id, body)
     if edited:
@@ -134,7 +227,7 @@ def update_results(run_id: int, body: RunResultsUpdate, background: BackgroundTa
 
 
 @router.post("/{run_id}/candidate")
-def edit_candidate(run_id: int, body: CandidateEdit, background: BackgroundTasks):
+def edit_candidate(run_id: RunId, body: CandidateEdit, background: BackgroundTasks):
     """Human Edit action: replace the Python candidate, clear stale evidence,
     record the edit as a needs_changes review, and request reverification."""
     with db.connect() as c:
@@ -154,7 +247,7 @@ def edit_candidate(run_id: int, body: CandidateEdit, background: BackgroundTasks
 
 
 @router.get("/{run_id}/progress")
-def get_progress(run_id: int):
+def get_progress(run_id: RunId):
     with db.connect() as c:
         r = _get(c, run_id)
     return {"run_id": run_id, "status": r["status"], "progress": r["progress"]}
@@ -175,13 +268,13 @@ def _evidence_view(r: dict) -> dict:
 
 
 @router.get("/{run_id}/evidence")
-def get_evidence(run_id: int):
+def get_evidence(run_id: RunId):
     with db.connect() as c:
         return _evidence_view(_get(c, run_id))
 
 
 @router.get("/{run_id}/export")
-def export_run(run_id: int):
+def export_run(run_id: RunId):
     """Downloadable JSON record: run, reports, staleness, and all human reviews."""
     with db.connect() as c:
         r = _get(c, run_id)
@@ -196,26 +289,41 @@ def export_run(run_id: int):
         "run": Run.model_validate(r).model_dump(mode="json"),
         "evidence_view": view,
         "reviews": reviews,
-        "latest_human_decision": reviews[-1]["decision"] if reviews else None,
+        # Only decisions made since the inputs last changed are current.
+        "latest_human_decision": _current_decision(reviews),
     }
     return JSONResponse(doc, headers={
         "Content-Disposition": f'attachment; filename="verishift-run-{run_id}.json"'})
 
 
+def _current_decision(reviews: list[dict]) -> Optional[str]:
+    latest = None
+    for x in reviews:
+        latest = None if x["target"] == SYSTEM_TARGET else x["decision"]
+    return latest
+
+
+def approval_blockers(r: dict) -> list[str]:
+    """Why an approve would be refused now; empty when it is allowed. Mock evidence is not
+    refused: the review report and the export both say it was not real sandbox execution."""
+    if r["status"] != RunStatus.completed.value:
+        return [f"the run is {r['status']}, not completed"]
+    report = build_review_report(Run.model_validate(r))
+    return [] if report["ready_for_human_review"] else (report["issues"] or ["evidence is not ready for review"])
+
+
 @router.post("/{run_id}/reviews", response_model=Review, status_code=201)
-def add_review(run_id: int, body: ReviewCreate):
-    """Record a human decision. An `approve` is refused (409) while the run is running or
-    when any stored report was produced for a different candidate (stale evidence).
-    reject / needs_changes are always accepted."""
+def add_review(run_id: RunId, body: ReviewInput):
+    """Record a human decision. An `approve` is refused (409) unless the run is completed and
+    pipeline.review.build_review_report says it is ready for human review; the check and the
+    insert share one transaction. reject / needs_changes are always accepted."""
     with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")  # the run cannot change between the check and the insert
         r = _get(c, run_id)
         if body.decision == ReviewDecision.approve:
-            if r["status"] == RunStatus.running.value:
-                raise HTTPException(409, "cannot approve while the run is running")
-            view = _evidence_view(r)
-            if view["stale"]:
-                raise HTTPException(409, "cannot approve stale evidence: " + "; ".join(view["stale_reasons"])
-                                    + ". Reverify the current candidate first.")
+            blockers = approval_blockers(r)
+            if blockers:
+                raise HTTPException(409, "cannot approve: the run is not ready for review (" + "; ".join(blockers) + ")")
         cur = c.execute(
             "INSERT INTO reviews (run_id, reviewer, decision, comment, target, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?)",
@@ -224,7 +332,7 @@ def add_review(run_id: int, body: ReviewCreate):
 
 
 @router.get("/{run_id}/reviews", response_model=list[Review])
-def list_reviews(run_id: int):
+def list_reviews(run_id: RunId):
     with db.connect() as c:
         _get(c, run_id)
         return [dict(r) for r in c.execute(

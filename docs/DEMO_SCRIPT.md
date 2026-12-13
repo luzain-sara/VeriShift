@@ -63,8 +63,8 @@ show the finished one. Creating a run uses Gemini requests.
 
 **Did this run on real Docker?**
 - Path A: "No. That page is made-up sample data."
-- Path B, not confirmed: "The sandbox's nine tests ran on real Docker. All passed on Windows; two failed on
-  Ubuntu under WSL 2. We haven't confirmed a full end-to-end run of the app."
+- Path B, not confirmed: "The sandbox's own tests run on real Docker. All 13 passed on Ubuntu in GitHub Actions.
+  We haven't confirmed a full end-to-end run of the app, and we haven't tested WSL 2."
 - Path B, confirmed: "Yes, this run did." Say this only if the badge says DOCKER **and** the team has confirmed the run.
 
 **Does passing prove the code is equivalent?**
@@ -84,10 +84,14 @@ could still behave differently. That's why a person reviews it."
 
 | Claim | Confirmed by | Date |
 |---|---|---|
-| The sandbox's nine tests ran on real Docker: 9 passed on Windows; 7 passed, 2 failed on Ubuntu under WSL 2 | Luzain, in `docs/PHASE_8A_COMPLETION.md` | Committed 2026-12-12 |
+| The sandbox's nine tests ran on real Docker: 9 passed on Windows; 7 passed, 2 failed on Ubuntu under WSL 2 (before the access-list fix) | Luzain, in `docs/PHASE_8A_COMPLETION.md` | Committed 2026-12-12 |
+| The sandbox's 13 real-Docker tests passed on Ubuntu 24.04 with none skipped (GitHub Actions run 49076376240, commit 13dec8c) | `.github/workflows/sandbox-real-docker.yml` | 2026-12-13 |
+| The sandbox passes on Ubuntu under WSL 2 after the fix | | |
 | COBOL and Python ran in real Docker through the combined app | | |
 | Gemini translated the COBOL in a run created from the UI | | |
 | One full run finished on the demo machine | | |
 
-The first row covers the sandbox on its own, so it doesn't clear any mark. The repository's notes also report one
+The sandbox rows cover the sandbox on its own, not the app end to end, so they don't clear any mark. On Linux,
+including WSL 2, the backend needs the `acl` package (`sudo apt-get install -y acl`); without it every run reports
+infra_error. The repository's notes also report one
 successful Gemini translation, but its output was never executed. Neither is a full run of the combined app.

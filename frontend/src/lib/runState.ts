@@ -34,6 +34,13 @@ export function verificationOf(r: Reports): VerificationReport | null {
   return ev?.verification ?? (isV1<VerificationReport>(r.verification) ? r.verification : null);
 }
 
+/** Test cases the stored results do not include, e.g. ones added after they were produced. */
+export function uncovered(run: Pick<Run, "test_cases">, v: VerificationReport | null): string[] {
+  if (!v?.cases?.length) return [];
+  const done = new Set(v.cases.map((c) => c.test_case_id));
+  return (run.test_cases ?? []).map((t) => t.id).filter((id) => !done.has(id));
+}
+
 const cases = (n: number) => `${n} test case${n === 1 ? "" : "s"}`;
 
 export interface Outcome { tone: "ok" | "warn" | "bad" | "neutral"; title: string; detail?: string }
@@ -47,6 +54,9 @@ export function outcome(run: Run, stale: boolean): Outcome {
     return run.status === "failed" ? { tone: "bad", title: "Failed, not verified" }
       : { tone: "warn", title: "Not verified", detail: "The run finished without comparing any outputs." };
   if (stale) return { tone: "warn", title: "Results are out of date", detail: "They belong to a different Python candidate." };
+  const missing = uncovered(run, v);
+  if (missing.length) return { tone: "warn", title: "Results do not cover every test case",
+    detail: `Not verified yet: ${missing.join(", ")}. The results below are for the earlier test cases only.` };
   const mock = v.execution_mode === "mock" ? "Mock results: no real program was executed. " : "";
   if (v.matched !== v.total || v.mismatched || v.errored) {
     const parts = [v.mismatched && `${v.mismatched} of ${cases(v.total)} differ${v.mismatched === 1 ? "s" : ""}`,
@@ -60,7 +70,8 @@ export function outcome(run: Run, stale: boolean): Outcome {
   return { tone: mock ? "warn" : "ok", title, detail: `${mock}This does not prove the programs are equivalent; a human must review it.` };
 }
 
-/** Why Accept is unavailable, or null when there is current evidence for the stored candidate. */
+/** Why Accept is unavailable, or null when it looks allowed. It mirrors the server, which accepts an approve only for a
+ *  completed run whose evidence is ready for review, and refuses anything else with 409 (shown as an error). */
 export function acceptBlocked(run: Run, view: EvidenceView | null, unsaved: boolean): string | null {
   if (run.status === "running") return "the run is still in progress.";
   if (!view) return "the evidence has not loaded.";
@@ -71,6 +82,8 @@ export function acceptBlocked(run: Run, view: EvidenceView | null, unsaved: bool
   const v = verificationOf(view);
   if (run.status !== "completed" || !v || v.total === 0) return "this candidate has not been verified.";
   if (v.candidate_sha256 !== view.candidate_sha256) return "the evidence is for a different candidate. Verify the current one first.";
+  const missing = uncovered(run, v);
+  if (missing.length) return `the results do not cover these test cases: ${missing.join(", ")}. Wait for them to be verified.`;
   return null;
 }
 
@@ -109,5 +122,5 @@ export function situation(run: Run, noPipeline: boolean): Situation {
   if (p) return { title: stageLabel(p.stage), explain: p.message, next: null };
   if (!hasCases) return { title: "Not started", explain: "This run has no test cases, so there is nothing to verify.", next: "copy" };
   return { title: "Not started", next: retry,
-           explain: "Either its test cases were added after it was created, or the backend has no verification pipeline configured." };
+           explain: "Nothing queued it. The backend may have no verification pipeline configured. Saving a candidate or a test case queues it again." };
 }

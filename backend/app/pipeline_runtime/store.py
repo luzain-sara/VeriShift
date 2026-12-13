@@ -32,7 +32,8 @@ class SqliteRunStore:
 
     def update(self, run_id: int, update: RunResultsUpdate) -> Run:
         mine = run_id == self._job
-        row, _ = runs.apply_update(run_id, update, guard=self._check_source if mine else None)
+        row, _ = runs.apply_update(run_id, update, guard=self._check_source if mine else None,
+                                  internal=True)
         if mine:
             self._claimed = True
             self._source, self._suite = row["python_source"], row["test_cases"]
