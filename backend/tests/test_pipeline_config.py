@@ -47,8 +47,11 @@ def start():
 
 
 def test_unset_keeps_the_pipeline_defaults(built):
-    budget = start().worker._service.budget_factory()
-    assert budget == Budget() and built == [{}]
+    budget, default = start().worker._service.budget_factory(), Budget()
+    # Not budget == default: Budget equality includes its start time, which differs between instances.
+    assert {f: getattr(budget, f) for f, _, _ in BUDGET.values()} == {
+        f: getattr(default, f) for f, _, _ in BUDGET.values()}
+    assert built == [{}]
 
 
 def test_every_variable_is_applied_and_each_job_gets_a_fresh_budget(built, monkeypatch):
