@@ -65,3 +65,45 @@ def test_root_filesystem_is_read_only_and_user_is_not_root():
     src = "import os\ntry:\n open('/etc/x','w')\n print('WRITABLE')\nexcept OSError:\n print('RO')\nprint(os.getuid())"
     r = sandbox.run_case(Language.python, src, TestCase(id="ro"))
     assert r.stdout.split() == ["RO", "10001"]
+
+
+def _leftovers():
+    import tempfile
+    return {p.name for p in Path(tempfile.gettempdir()).glob("verishift-*")}
+
+
+def test_program_can_update_and_append_to_an_input_file():
+    src = ("open('in.txt','a').write('appended\\n')\n"
+           "open('data.txt','r+').write('Z')\n")
+    case = TestCase(id="u", files={"in.txt": "first\n", "data.txt": "abc"}, output_files=["in.txt", "data.txt"])
+    r = sandbox.run_case(Language.python, src, case)
+    assert r.status == ExecStatus.ok, r.stderr
+    assert r.output_files == {"in.txt": "first\nappended\n", "data.txt": "Zbc"}
+
+
+def test_subfolders_the_program_creates_are_cleaned_up():
+    before = _leftovers()
+    src = ("import os\n"
+           "os.makedirs('sub/deep')\n"
+           "open('sub/deep/f.txt','w').write('x')\n"
+           "os.mkdir('locked', 0o700)\n"
+           "open('locked/g.txt','w').write('y')\n"
+           "os.chmod('locked', 0o500)\n"
+           "print('made')\n")
+    r = sandbox.run_case(Language.python, src, TestCase(id="d"))
+    assert r.status == ExecStatus.ok and r.stdout.strip() == "made", r.stderr
+    assert _leftovers() - before == set()
+
+
+def test_src_stays_read_only():
+    src = ("import os\n"
+           "try:\n    open('/src/x','w')\n    print('WROTE')\nexcept OSError:\n    print('ro')\n")
+    r = sandbox.run_case(Language.python, src, TestCase(id="s"))
+    assert r.status == ExecStatus.ok and r.stdout.strip() == "ro", r.stderr
+
+
+def test_unreadable_declared_output_is_reported_not_dropped():
+    src = "import os\nopen('OUT','w').write('x')\nos.chmod('OUT', 0)\n"
+    r = sandbox.run_case(Language.python, src, TestCase(id="o", output_files=["OUT"]))
+    assert r.status == ExecStatus.infra_error, (r.status, r.stderr)
+    assert "declared output file 'OUT' exists but could not be read" in r.stderr

@@ -15,6 +15,7 @@ import shlex
 import shutil
 import stat
 import subprocess
+import sys
 import threading
 import tempfile
 import time
@@ -31,17 +32,110 @@ from ..schemas import CompileResult, ExecResult, ExecStatus, Language, TestCase
 log = logging.getLogger("verishift.sandbox")
 
 
+# ---------------------------------------------------------------------------
+# Writable folders on Linux
+#
+# The container runs as SANDBOX_UID, but the backend creates its folders as itself. On
+# Linux the container could not write to them (Docker Desktop translates ownership, so
+# Windows and macOS are unaffected). Each writable folder therefore gets an access-list
+# entry for SANDBOX_UID only, and a default entry for the backend user, so the backend can
+# still read and delete the ordinary files and subfolders the program creates. The
+# folders sit inside a temporary parent only the backend user can open; no other host
+# user can reach them. /src and /build stay read-only.
+# ---------------------------------------------------------------------------
+
+SANDBOX_UID = 10001
+ACL_RUNNER: Callable[..., subprocess.CompletedProcess] = subprocess.run
+
+
+class SandboxSetupError(Exception):
+    """The backend could not prepare the sandbox; no program was run."""
+
+
+def _acl_needed(mode: str) -> bool:
+    return mode == "docker" and sys.platform.startswith("linux")
+
+
+def _find_setfacl() -> str | None:
+    return shutil.which("setfacl")
+
+
+def _grant_writable(directory: Path, files: list[str]) -> None:
+    """Let SANDBOX_UID write to `directory` and update or append to the input `files` in it.
+    Links are never followed (-P), and a link among the targets is refused outright."""
+    tool = _find_setfacl()
+    if tool is None:
+        raise SandboxSetupError(
+            "the sandbox user could not be given write access to its work folder, so nothing was run: "
+            "setfacl was not found. Install the 'acl' package on the backend host.")
+    targets = [directory, *(directory / f for f in files)]
+    if any(os.path.islink(t) for t in targets):
+        raise SandboxSetupError("refusing to change access on a link in the work folder; nothing was run")
+    steps = [["-P", "-m", f"u:{SANDBOX_UID}:rwx,d:u:{os.getuid()}:rwx", str(directory)]]
+    if files:
+        steps.append(["-P", "-m", f"u:{SANDBOX_UID}:rw", *map(str, targets[1:])])
+    for args in steps:
+        try:
+            r = ACL_RUNNER([tool, *args], capture_output=True, timeout=settings.kill_timeout_seconds)
+            detail = _trunc(r.stderr or b"").strip() or f"exit code {r.returncode}"
+            failed = r.returncode != 0
+        except Exception as e:  # noqa: BLE001 - reported as an infrastructure error below
+            detail, failed = str(e) or type(e).__name__, True
+        if failed:
+            raise SandboxSetupError(
+                "the sandbox user could not be given write access to its work folder, so nothing was run "
+                f"(setfacl: {detail}). The filesystem may not support access lists.")
+
+
+_CLEANUP_SCRIPT = "chmod -R u+rwX /work 2>/dev/null; find /work -mindepth 1 -delete"
+
+
+class _Workspace:
+    """A per-execution temp folder. Writable subfolders are registered through writable()."""
+
+    def __init__(self, language: Language, runner: Runner, mode: str) -> None:
+        self.root = Path(tempfile.mkdtemp(prefix="verishift-"))
+        self.language, self.runner, self.mode = language, runner, mode
+        self.granted: list[Path] = []
+
+    def writable(self, directory: Path, files: list[str] = ()) -> None:
+        if _acl_needed(self.mode):
+            _grant_writable(directory, list(files))
+            self.granted.append(directory)
+
+    def remove(self) -> None:
+        """A cleanup failure is logged (never silently ignored) but does not discard an
+        already-computed result. What the backend cannot delete (the program can lock its own
+        files) is emptied by a container running as SANDBOX_UID, with the usual restrictions."""
+        shutil.rmtree(self.root, ignore_errors=True)
+        if self.root.exists():
+            for d in self.granted:
+                if d.exists():
+                    self._empty_in_container(d)
+            shutil.rmtree(self.root, onerror=lambda f, p, e: log.warning("cleanup failed for %s: %s", p, e[1]))
+        if self.root.exists():
+            log.warning("temporary sandbox directory left behind: %s", self.root)
+
+    def _empty_in_container(self, directory: Path) -> None:
+        name = f"verishift-{uuid.uuid4().hex[:12]}"
+        cmd = build_docker_cmd(self.language, directory, name)
+        cmd[-1] = _CLEANUP_SCRIPT
+        try:  # no concurrency slot: a batch still holds its own while it cleans up
+            proc = self.runner(cmd, input=b"", capture_output=True, timeout=settings.kill_timeout_seconds)
+            if proc.returncode != 0:
+                log.warning("cleanup container for %s failed: exit code %s", directory, proc.returncode)
+        except Exception as e:  # noqa: BLE001
+            _stop_container(self.runner, name)
+            log.warning("cleanup container for %s failed: %s", directory, e)
+
+
 @contextmanager
-def _workdir():
-    """Per-execution temp directory, always removed afterwards. A cleanup failure is
-    logged (never silently ignored) but does not discard an already-computed result."""
-    path = Path(tempfile.mkdtemp(prefix="verishift-"))
+def _workdir(language: Language, runner: Runner, mode: str):
+    ws = _Workspace(language, runner, mode)
     try:
-        yield path
+        yield ws
     finally:
-        shutil.rmtree(path, onerror=lambda f, p, e: log.warning("cleanup failed for %s: %s", p, e[1]))
-        if path.exists():
-            log.warning("temporary sandbox directory left behind: %s", path)
+        ws.remove()
 
 
 # Injected for tests: signature mirrors subprocess.run.
@@ -147,50 +241,67 @@ def _is_plain_file(st: os.stat_result) -> bool:
     return stat.S_ISREG(st.st_mode) and not reparse
 
 
+class OutputUnreadable(Exception):
+    """A declared output file exists but was not read. Reported, never treated as unwritten."""
+
+
 def _read_output(directory: Path, name: str, limit: int) -> tuple[str, bool] | None:
     """Read at most `limit` bytes of directory/name; report truncation. Returns None when
-    the file is missing or unsafe. `directory` was writable by untrusted code, so links
-    are never followed and special files (FIFOs, devices) are never opened for reading."""
+    the file does not exist, and raises OutputUnreadable when it exists but is unsafe or
+    unreadable. `directory` was writable by untrusted code, so links are never followed
+    and special files (FIFOs, devices) are never opened for reading."""
     path = directory / name
     try:
         before = os.lstat(path)
     except FileNotFoundError:
         return None
     except OSError as e:
-        log.warning("output file %r ignored: %s", name, e)
-        return None
+        raise OutputUnreadable(f"{e.strerror or e}") from None
     try:
         if not _is_plain_file(before) or path.resolve(strict=True).parent != directory.resolve(strict=True):
-            log.warning("output file %r ignored: not a regular file inside the workspace", name)
-            return None
+            raise OutputUnreadable("not a regular file inside the work folder")
         flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0)
                  | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
         with os.fdopen(os.open(path, flags), "rb") as f:
             opened = os.fstat(f.fileno())
             if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(before, opened):
-                log.warning("output file %r ignored: it changed while being read", name)
-                return None
+                raise OutputUnreadable("it changed while being read")
             data = f.read(max(0, limit) + 1)
-    except (OSError, RuntimeError) as e:
-        log.warning("output file %r ignored: %s", name, e)
-        return None
+    except OSError as e:
+        raise OutputUnreadable(f"{e.strerror or e}") from None
+    except RuntimeError as e:  # e.g. a symlink loop while resolving
+        raise OutputUnreadable(str(e)) from None
     return data[:limit].decode("utf-8", errors="replace"), len(data) > limit
 
 
-def _collect_outputs(directory: Path, outs: list[str]) -> tuple[dict[str, str], bool]:
-    """Read declared output files with a per-file AND an aggregate byte limit."""
+def _collect_outputs(directory: Path, outs: list[str]) -> tuple[dict[str, str], bool, list[str]]:
+    """Read declared output files with a per-file AND an aggregate byte limit. Also returns
+    a message for each declared file that exists but could not be read."""
     budget = settings.max_output_files_total_bytes
-    files, truncated = {}, False
+    files, truncated, problems = {}, False, []
     for o in outs:
         limit = min(settings.max_output_bytes, budget)
-        read = _read_output(directory, o, limit)
+        try:
+            read = _read_output(directory, o, limit)
+        except OutputUnreadable as e:
+            log.warning("output file %r not read: %s", o, e)
+            problems.append(f"declared output file {o!r} exists but could not be read: {e}")
+            continue
         if read is None:
             continue
         files[o], t = read
         budget -= len(files[o].encode("utf-8", errors="replace")) if not t else limit
         budget = max(0, budget)
         truncated = truncated or t
-    return files, truncated
+    return files, truncated, problems
+
+
+def _with_problems(status: ExecStatus, stderr: str, problems: list[str]) -> tuple[ExecStatus, str]:
+    """An output that exists but could not be read makes the result incomplete."""
+    if not problems:
+        return status, stderr
+    note = "\n".join(f"[verishift] {p}" for p in problems)
+    return ExecStatus.infra_error, f"{stderr}\n{note}" if stderr else note
 
 
 def _check_case_limits(case: TestCase) -> None:
@@ -359,9 +470,15 @@ def run_case(language: Language, source: str, case: TestCase,
                           execution_mode=mode)
 
     name = f"verishift-{uuid.uuid4().hex[:12]}"
-    with _workdir() as root:
+    with _workdir(language, runner, mode) as ws:
+        root = ws.root
         src, work = _write_source(root, language, source), root / "work"
         _write_files(work, files)
+        try:
+            ws.writable(work, list(files))
+        except SandboxSetupError as e:
+            return ExecResult(test_case_id=case.id, status=ExecStatus.infra_error, stderr=str(e),
+                              execution_mode=mode)
         cmd = _with_ro_mount(build_docker_cmd(language, work, name), src, "/src")
         cmd[-1] = _guard_script(cmd[-1], name, timeout)
         start = time.monotonic()
@@ -393,8 +510,9 @@ def run_case(language: Language, source: str, case: TestCase,
             status = ExecStatus.ok
         else:
             status = ExecStatus.runtime_error
-        out_files, t_files = _collect_outputs(work, outs)
+        out_files, t_files, problems = _collect_outputs(work, outs)
         truncated = truncated or t_files
+        status, stderr = _with_problems(status, stderr, problems)
         return ExecResult(test_case_id=case.id, status=status, exit_code=rc,
                           stdout=stdout, stderr=stderr, output_files=out_files,
                           duration_ms=dur, truncated=truncated, execution_mode=mode)
@@ -485,11 +603,13 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
     results: list[ExecResult] = []
     comp = CompileResult(status="not_applicable")
     try:
-        with _slot(), _workdir() as root:
+        with _slot(), _workdir(language, runner, mode) as ws:
+            root = ws.root
             mounts = {"/src": _write_source(root, language, source)}
             if language == Language.cobol:
                 build = root / "build"
                 build.mkdir()
+                ws.writable(build)  # written by the compile step only; mounted read-only afterwards
                 proc, docker_failed, _, err, dur = run(
                     build, _COMPILE_SCRIPT.format(lim=lim), mounts, b"", compile_timeout)
                 if proc is None:
@@ -505,6 +625,7 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
             for i, (c, (files, outs)) in enumerate(zip(cases, prepared)):
                 work = root / "cases" / f"c{i:05d}"  # our own names; never user-controlled
                 _write_files(work, files)
+                ws.writable(work, list(files))
                 proc, docker_failed, out, err, dur = run(
                     work, script, mounts, c.stdin.encode("utf-8"), case_timeout, _BATCH_SETUP[language])
                 stdout, t1 = _cap(out)
@@ -521,12 +642,14 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
                     results += [ExecResult(test_case_id=r.id, status=ExecStatus.infra_error,
                                            stderr=stderr, execution_mode=mode) for r in cases[i:]]
                     break
-                out_files, t3 = _collect_outputs(work, outs)
+                out_files, t3, problems = _collect_outputs(work, outs)
+                status, stderr = _with_problems(
+                    ExecStatus.ok if proc.returncode == 0 else ExecStatus.runtime_error, stderr, problems)
                 results.append(ExecResult(
-                    test_case_id=c.id, status=ExecStatus.ok if proc.returncode == 0 else ExecStatus.runtime_error,
+                    test_case_id=c.id, status=status,
                     exit_code=proc.returncode, stdout=stdout, stderr=stderr, output_files=out_files,
                     duration_ms=dur, truncated=t1 or t2 or t3, execution_mode=mode))
-    except SandboxBusy as e:
+    except (SandboxBusy, SandboxSetupError) as e:
         return fail("infra_error", str(e))
     except FileNotFoundError as e:
         return fail("infra_error", f"docker not available: {e}")

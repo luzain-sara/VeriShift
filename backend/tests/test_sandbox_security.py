@@ -91,7 +91,9 @@ def test_output_symlink_to_host_file_not_followed(mode, tmp_path):
 def test_output_symlink_inside_workspace_also_rejected(tmp_path):
     (tmp_path / "real").write_text("x")
     link(tmp_path / "OUT", tmp_path / "real")
-    assert sandbox._collect_outputs(tmp_path, ["OUT"]) == ({}, False)
+    files, truncated, problems = sandbox._collect_outputs(tmp_path, ["OUT"])
+    assert (files, truncated) == ({}, False)
+    assert len(problems) == 1 and "'OUT' exists but could not be read" in problems[0]
 
 
 def test_output_directory_junction_or_fifo_rejected(tmp_path):
@@ -101,7 +103,9 @@ def test_output_directory_junction_or_fifo_rejected(tmp_path):
     names = ["DIR", "LINK"]
     if hasattr(os, "mkfifo"):  # opening a FIFO for reading would hang the backend
         os.mkfifo(work / "FIFO"); names.append("FIFO")
-    assert sandbox._collect_outputs(work, names) == ({}, False)
+    files, truncated, problems = sandbox._collect_outputs(work, names + ["MISSING"])
+    assert (files, truncated) == ({}, False)
+    assert len(problems) == len(names)  # each one reported; a missing file is simply not written
 
 
 def test_file_swapped_between_check_and_open_is_rejected(tmp_path, monkeypatch):
@@ -110,9 +114,9 @@ def test_file_swapped_between_check_and_open_is_rejected(tmp_path, monkeypatch):
     real_open = os.open
     monkeypatch.setattr(sandbox.os, "open",
                         lambda p, flags, *a, **k: real_open(tmp_path / "other", flags))
-    result = sandbox._read_output(tmp_path, "OUT", 100)
+    with pytest.raises(sandbox.OutputUnreadable, match="changed while being read"):
+        sandbox._read_output(tmp_path, "OUT", 100)
     monkeypatch.undo()
-    assert result is None
 
 
 # ---------- 3. timeouts are decided by the host clock, not by exit codes ----------

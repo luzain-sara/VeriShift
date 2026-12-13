@@ -1,0 +1,42 @@
+name: Sandbox (real Docker, Ubuntu)
+
+on:
+  push:
+    branches: [integration, rach-m3]
+  pull_request:
+    branches: [integration, rach-m3]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  real-docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EXPECTED_TESTS: "13"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install setfacl
+        run: sudo apt-get update && sudo apt-get install -y acl
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Build sandbox images
+        run: sh sandbox/build.sh
+      - name: Run the real-Docker tests
+        run: python -m pytest -q -rs backend/tests/test_docker_integration.py --junitxml=docker.xml
+      - name: Require every test to have run, none skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import os, sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse("docker.xml").getroot().iter("testcase"))
+          bad = {k: sum(1 for c in cases if c.find(k) is not None) for k in ("skipped", "failure", "error")}
+          want = int(os.environ["EXPECTED_TESTS"])
+          print(f"ran {len(cases)} (expected {want}); skipped={bad['skipped']} failed={bad['failure']} errors={bad['error']}")
+          sys.exit(0 if len(cases) == want and not any(bad.values()) else 1)
+          PY
