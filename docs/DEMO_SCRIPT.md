@@ -1,3 +1,25 @@
+> Release update: Phase 13 reproduced real Docker infrastructure tests and inspected
+> existing production run 4. Earlier UNCONFIRMED lines below are historical rehearsal
+> guidance, not the current evidence status. Use the read-only route below for the
+> release demonstration; do not create a new Gemini run without authorization.
+
+## Read-only production demonstration (release candidate)
+
+1. Start the backend and frontend using the root README; Docker must be reachable.
+2. Open `http://127.0.0.1:5173/#/` and show real run history. Use example data only
+   to populate the local form; do not click Create Run during a quota-free demo.
+3. Open `#/runs/4` for source/candidate comparison and actual verification gaps.
+4. Open `#/runs/4/evidence`: 10/10 executed matches, 33.3% mutation score (2/6 killed),
+   zero generated tests and 2/6 usable Python mappings. Explain surviving mutations.
+5. Export Evidence to inspect the stored record. Show Accept/Edit/Reject controls,
+   but do not submit decisions or edit this production candidate.
+6. Open `#/runs/3/evidence` to show a failed run and unavailable verification evidence.
+7. Keep the separate historical 0/6 to 4/6 strengthening replay and independent
+   benchmark distinct: the independent benchmark reproduced 2/6 to 4/6 detections (+33.33
+   percentage points) under its declared RESULT-record policy. See `docs/RELEASE_QA.md`.
+
+---
+
 # VeriShift demo script
 
 Two paths, about 5 minutes each. **Path A** needs no Docker or Gemini. **Path B** needs both.

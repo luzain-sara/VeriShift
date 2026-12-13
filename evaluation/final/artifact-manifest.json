@@ -1,0 +1,118 @@
+{
+  "algorithm": "SHA-256",
+  "excludes_self": true,
+  "artifacts": {
+    "inputs/HANDOFF.md": {
+      "sha256": "b0c1b881057465a3ee95197b148942f653ce498c1275e23d073d9ecb206ef182",
+      "bytes": 3649
+    },
+    "inputs/initial_suite.json": {
+      "sha256": "7652c89bd714d8dee39aacad5443baffa1b28a5c0f1bf885d1ee32a50a46533b",
+      "bytes": 2355
+    },
+    "inputs/strengthened_suite.json": {
+      "sha256": "88180a5094ae5f624dc4b08ce9e4ded4b78b1efb0f1d6d5a5e9cfc09cde24add",
+      "bytes": 3523
+    },
+    "manifest.json": {
+      "sha256": "20c55b871493bdcbb7d62abedfa292cb05fbe7f88beafaa16a49f331019c8f6a",
+      "bytes": 7072
+    },
+    "raw/heldout_dataset-cobol.json": {
+      "sha256": "b8b448b5d3d76f99e4bc3a616ee98e3fe4e49a033e9afb10f35bc1bc09cfbf2e",
+      "bytes": 7598
+    },
+    "raw/heldout_dataset-reference.json": {
+      "sha256": "5b72f6e1fe17d24fed99e6b520705803171192a4417b6db1745a7e2efc14108a",
+      "bytes": 7613
+    },
+    "raw/initial-cobol.json": {
+      "sha256": "ab44c91396055b44e9cb7abec5d14973dcd91498277d47b23e9c800ca90e9cf4",
+      "bytes": 6902
+    },
+    "raw/initial-D-001.json": {
+      "sha256": "2c8f9b8e4c1f6b2d37249f42dcfa74a80184adb962c9c848012fc4f2e09b3d9b",
+      "bytes": 6160
+    },
+    "raw/initial-D-002.json": {
+      "sha256": "1aa9d120ae951b1aab83b8a50422a7f4f9159414915999efec91bd151c4e5299",
+      "bytes": 6157
+    },
+    "raw/initial-D-003.json": {
+      "sha256": "d91f80d2eff8c5e00020826df8205a014c616d86e0a8afa9ab5ed60c0438b7b4",
+      "bytes": 6149
+    },
+    "raw/initial-D-004.json": {
+      "sha256": "98152edc2db2ee4b604e576c6f17e5da969f98449bbfffe13fb7c570c5a77df3",
+      "bytes": 6159
+    },
+    "raw/initial-D-005.json": {
+      "sha256": "4975f1f4615f61e4d2a380a236c6fcd67fac9c567a0051f3916ea7ff4e6ccd8e",
+      "bytes": 6161
+    },
+    "raw/initial-D-006.json": {
+      "sha256": "34f770e79c2b3d4b44f5b7baff21c2d7c5a61e71a97690d7b2f1c4a7399223f2",
+      "bytes": 6161
+    },
+    "raw/initial-reference.json": {
+      "sha256": "2fcd1174548b0afc06b1fde79e2fee52cac37c8ad39dc0965a37947e128c6dd9",
+      "bytes": 6915
+    },
+    "raw/reference_dataset-cobol.json": {
+      "sha256": "169308d1adf321b83a71412f5acf55dbd2f6c2cc4f1973d63a0051c1da2935a8",
+      "bytes": 12709
+    },
+    "raw/reference_dataset-reference.json": {
+      "sha256": "4bd55ef0c865d73dfd0446a16b6bd0faafc2ccb405e532ac4eb418ce874d4d2a",
+      "bytes": 12726
+    },
+    "raw/strengthened-cobol.json": {
+      "sha256": "b5686c81cbcbadaa7a6d7fbeb12abcf3725e7000f5371498dfae6fa9b808a27e",
+      "bytes": 9818
+    },
+    "raw/strengthened-D-001.json": {
+      "sha256": "38e8ddb1f068dc835e6a820fcd7069b942b0b306c4f4916cc08047a53f3b1139",
+      "bytes": 8780
+    },
+    "raw/strengthened-D-002.json": {
+      "sha256": "e9e1e9aa84bd09c13138ee185c5a63ba713d90c11ab19429e2bb519bc82ac812",
+      "bytes": 8781
+    },
+    "raw/strengthened-D-003.json": {
+      "sha256": "1dc4a824b4615c88f39d10febd92913223da37b2039eef64b20914bfc6fbcbb0",
+      "bytes": 8769
+    },
+    "raw/strengthened-D-004.json": {
+      "sha256": "ec1f3c54fccd8f0a2ba9897a242b423373e5d4e2b4d8c5d02cee6d596641f1ea",
+      "bytes": 8782
+    },
+    "raw/strengthened-D-005.json": {
+      "sha256": "d24f8566e449322c75b9769dfecda116cb2502d3ab856f24a1f0458a16e202f5",
+      "bytes": 8782
+    },
+    "raw/strengthened-D-006.json": {
+      "sha256": "0aa134c06f359b848819a16d27ec69d3405b7d27df43fd0de52110a0664499bb",
+      "bytes": 8704
+    },
+    "raw/strengthened-reference.json": {
+      "sha256": "19d27334a3f536e16d418cc81eb864bc17ce979da23ad00424d94e79ec669b12",
+      "bytes": 9832
+    },
+    "README.md": {
+      "sha256": "cfcc925efee07a537bfd802f537bb695bc90684552f6ac0aabb1d58d64909b90",
+      "bytes": 10748
+    },
+    "release-validation.json": {
+      "sha256": "fdae9bf7af8b9bcc7999054bbe7ee0a2318e16af4299c23d7718eb7707054736",
+      "bytes": 4956
+    },
+    "results.json": {
+      "sha256": "8196ce687ea77a5969694a02ee915a114ac711707b67b89b0468b2074b2ada2c",
+      "bytes": 96709
+    },
+    "status.json": {
+      "sha256": "0925693e0e6e8593519fc7fa1b14213b15852bba5b62f2b2d1dcbe6211e50dbd",
+      "bytes": 949
+    }
+  }
+}

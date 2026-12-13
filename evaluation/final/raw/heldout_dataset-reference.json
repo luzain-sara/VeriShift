@@ -1,0 +1,253 @@
+{
+  "execution_mode": "docker",
+  "compile": {
+    "status": "not_applicable",
+    "stderr": "",
+    "duration_ms": 0
+  },
+  "results": [
+    {
+      "test_case_id": "H-001",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|H001|SUCCESS|500.00|0.00|10500.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 1156,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "H-002",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|H002|SUCCESS|500.00|500.00|11000.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 1016,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "H-003",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|H003|SUCCESS|500.00|0.00|10500.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 1109,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "H-004",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|H004|SUCCESS|5.00|500.00|605.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 1108,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "H-005",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|H005|SUCCESS|75.00|0.00|1074.99\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 1016,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "H-006",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|H006|SUCCESS|500.00|0.00|10500.05\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 968,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "H-007",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|H007|SUCCESS|0.00|0.00|0.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 1093,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "H-008",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|H008|SUCCESS|0.00|500.00|100500.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 1016,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "H-009",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|H009|SUCCESS|1000.00|500.00|2500.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 1186,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "H-010",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|H010|REJECTED|0.00|0.00|0.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 1000,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "H-011",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|H011|REJECTED|0.00|0.00|0.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 1297,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "H-012",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|H012|REJECTED|0.00|0.00|0.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 1061,
+      "truncated": false,
+      "execution_mode": "docker"
+    }
+  ],
+  "inputs": [
+    {
+      "id": "H-001",
+      "stdin": "H001|10000.00|5.00|30\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "heldout",
+      "rule_ids": [],
+      "description": null
+    },
+    {
+      "id": "H-002",
+      "stdin": "H002|10000.00|5.00|31\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "heldout",
+      "rule_ids": [],
+      "description": null
+    },
+    {
+      "id": "H-003",
+      "stdin": "H003|10000.00|5.00|29\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "heldout",
+      "rule_ids": [],
+      "description": null
+    },
+    {
+      "id": "H-004",
+      "stdin": "H004|100.00|5.00|31\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "heldout",
+      "rule_ids": [],
+      "description": null
+    },
+    {
+      "id": "H-005",
+      "stdin": "H005|999.99|7.50|30\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "heldout",
+      "rule_ids": [],
+      "description": null
+    },
+    {
+      "id": "H-006",
+      "stdin": "H006|10000.05|5.00|10\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "heldout",
+      "rule_ids": [],
+      "description": null
+    },
+    {
+      "id": "H-007",
+      "stdin": "H007|0.00|10.00|60\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "heldout",
+      "rule_ids": [],
+      "description": null
+    },
+    {
+      "id": "H-008",
+      "stdin": "H008|100000.00|0.00|31\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "heldout",
+      "rule_ids": [],
+      "description": null
+    },
+    {
+      "id": "H-009",
+      "stdin": "H009|1000.00|100.00|31\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "heldout",
+      "rule_ids": [],
+      "description": null
+    },
+    {
+      "id": "H-010",
+      "stdin": "H010|1000.00|101.00|31\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "heldout",
+      "rule_ids": [],
+      "description": null
+    },
+    {
+      "id": "H-011",
+      "stdin": "H011|-1.00|5.00|31\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "heldout",
+      "rule_ids": [],
+      "description": null
+    },
+    {
+      "id": "H-012",
+      "stdin": "H012|1000.00|-1.00|31\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "heldout",
+      "rule_ids": [],
+      "description": null
+    }
+  ],
+  "source_sha256": "f170cb627255c9db0cca5d83daeb49e7552c57533f539c87a0e68346c4acb123"
+}

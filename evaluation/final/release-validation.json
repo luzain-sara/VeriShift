@@ -1,0 +1,189 @@
+{
+  "release_commit_before_uncommitted_qa": "ee1a57aa7327f90656bfd6d75abe22b68b4aa7ae",
+  "status": "ready_for_user_review_and_demo_release_checkpoint",
+  "backend_and_harness": {
+    "total": 851,
+    "passed": 846,
+    "skipped": 5,
+    "failed": 0,
+    "backend_passed": 827,
+    "harness_passed": 19,
+    "real_docker": [
+      {
+        "name": "test_cobol_hello",
+        "seconds": 1.485,
+        "outcome": "passed"
+      },
+      {
+        "name": "test_python_hello",
+        "seconds": 1.241,
+        "outcome": "passed"
+      },
+      {
+        "name": "test_python_no_network",
+        "seconds": 1.238,
+        "outcome": "passed"
+      },
+      {
+        "name": "test_python_timeout",
+        "seconds": 2.874,
+        "outcome": "passed"
+      },
+      {
+        "name": "test_stdout_flood_is_bounded_and_flagged",
+        "seconds": 1.064,
+        "outcome": "passed"
+      },
+      {
+        "name": "test_output_file_written_and_bounded",
+        "seconds": 1.02,
+        "outcome": "passed"
+      },
+      {
+        "name": "test_batch_cobol_compiles_once_and_runs_cases",
+        "seconds": 2.893,
+        "outcome": "passed"
+      },
+      {
+        "name": "test_batch_case_timeout",
+        "seconds": 2.794,
+        "outcome": "passed"
+      },
+      {
+        "name": "test_root_filesystem_is_read_only_and_user_is_not_root",
+        "seconds": 0.996,
+        "outcome": "passed"
+      },
+      {
+        "name": "test_program_can_update_and_append_to_an_input_file",
+        "seconds": 0.952,
+        "outcome": "passed"
+      },
+      {
+        "name": "test_subfolders_the_program_creates_are_cleaned_up",
+        "seconds": 1.072,
+        "outcome": "passed"
+      },
+      {
+        "name": "test_src_stays_read_only",
+        "seconds": 0.966,
+        "outcome": "passed"
+      },
+      {
+        "name": "test_unreadable_declared_output_is_reported_not_dropped",
+        "seconds": 1.147,
+        "outcome": "passed"
+      }
+    ],
+    "duration_seconds": 72.33
+  },
+  "frontend": {
+    "passed": 108,
+    "duration_seconds": 17.24,
+    "typecheck": "passed",
+    "build": "passed",
+    "audit_vulnerabilities": 0
+  },
+  "independent_benchmark": {
+    "status": "completed",
+    "dataset_commit": "02ff526db76ae35a39d14ae0507e21e88ff28864",
+    "release_commit": "ee1a57aa7327f90656bfd6d75abe22b68b4aa7ae",
+    "original": {
+      "cases": 10,
+      "detected": 2,
+      "total_defects": 6,
+      "execution_errors": 0,
+      "detection_rate_percent": 33.3333
+    },
+    "strengthened": {
+      "cases": 14,
+      "detected": 4,
+      "total_defects": 6,
+      "execution_errors": 0,
+      "detection_rate_percent": 66.6667
+    },
+    "improvement_percentage_points": 33.3333,
+    "policy": "ordered-exact-RESULT-v1",
+    "reference_unique_cases": 46,
+    "reference_comparisons_including_repeated_initial_cases": 56,
+    "case_executions": 256,
+    "cobol_compilations": 4,
+    "measured_duration_seconds": 276.547,
+    "gemini_requests": 0,
+    "assets_unchanged": true,
+    "new_leftover_containers": 0,
+    "new_leftover_sandbox_directories": 0,
+    "remaining_undetected_defects": [
+      "D-004",
+      "D-005"
+    ]
+  },
+  "production_preservation": {
+    "production_ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "snapshot_sha256": "3608e6633a29b06dbe08b6485ee488a32e705178e9d270d23c5a7a2208d8b67a",
+    "matches_phase13_before_snapshot": true,
+    "run4_review_count": 0,
+    "production_writes_from_qa": 0,
+    "health": {
+      "status": "ok",
+      "docker": {
+        "available": true,
+        "detail": "29.10.1"
+      }
+    }
+  },
+  "api_workflow": [
+    {
+      "action": "create isolated record",
+      "status": 201
+    },
+    {
+      "action": "import existing bound evidence (not new execution)",
+      "status": 200
+    },
+    {
+      "action": "Accept",
+      "status": 201
+    },
+    {
+      "action": "export approved isolated record",
+      "status": 200
+    },
+    {
+      "action": "Reject",
+      "status": 201
+    },
+    {
+      "action": "Edit candidate",
+      "status": 200
+    },
+    {
+      "action": "Accept blocked after edit",
+      "status": 409
+    },
+    {
+      "action": "review persistence",
+      "status": 200
+    }
+  ],
+  "compilation": "passed",
+  "pip_check": "passed",
+  "native_linux_host_validation_claimed": false,
+  "new_gemini_requests": 0,
+  "pushed": false,
+  "main_modified": false,
+  "limitations": [
+    "D-004 and D-005 not detected by either frozen suite",
+    "Six seeded defects only; no universal equivalence claim",
+    "Five documented non-Docker test skips",
+    "Windows Docker Desktop/WSL2 validation, not native Linux-host validation",
+    "No authentication, sandbox disk limit or multi-process scheduling improvements in scope"
+  ]
+}

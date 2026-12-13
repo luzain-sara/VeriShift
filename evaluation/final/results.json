@@ -1,0 +1,2887 @@
+{
+  "schema_version": "1",
+  "status": "completed",
+  "started_utc": "2026-12-13T13:33:15.300618+00:00",
+  "release_commit": "ee1a57aa7327f90656bfd6d75abe22b68b4aa7ae",
+  "dataset_commit": "02ff526db76ae35a39d14ae0507e21e88ff28864",
+  "policy": {
+    "name": "ordered-exact-RESULT-v1",
+    "scored": "Ordered RESULT lines including loan ID and every field, stderr and output files; no numeric, whitespace or ordering normalization",
+    "unscored_stdout": "Prompt lines, BATCH_COMPLETE and RECORDS_PROCESSED formatting; raw stdout and exact-channel equality retained",
+    "errors": "Non-ok status, nonzero exit, truncation, malformed RESULT, compile or infrastructure failure are errors, not semantic detections",
+    "denominator": "All six frozen defects; execution errors are never removed from denominator",
+    "scope": "Evaluation-only policy; frozen core ComparisonPolicy and historical exact-policy experiment are unchanged"
+  },
+  "host_python": "3.11.18",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "docker": "29.10.1",
+  "images": [
+    {
+      "id": "sha256:25b4466976d56c560d0aec5ed10bafdb7c0509115f6c12a889fd5cb699824038",
+      "tags": [
+        "verishift-cobol:latest"
+      ]
+    },
+    {
+      "id": "sha256:abcfc943e968a2bd3a33f130a3f727d48076b78d773cb788153bbcc0cbccfd5b",
+      "tags": [
+        "verishift-python:latest"
+      ]
+    }
+  ],
+  "budgets": {
+    "max_case_executions": 256,
+    "max_cobol_compilations": 4,
+    "wall_seconds": 900,
+    "case_timeout_seconds": 10,
+    "compile_timeout_seconds": 60,
+    "gemini_requests": 0
+  },
+  "case_executions_attempted": 256,
+  "cobol_compilations_attempted": 4,
+  "execution_duration_ms_sum": 269247,
+  "reference_validation": {
+    "initial": [
+      {
+        "test_id": "T-001",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-002",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-003",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-004",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-005",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-006",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-007",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-008",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-009",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-010",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+        ],
+        "exact_channels_equal": true
+      }
+    ],
+    "strengthened": [
+      {
+        "test_id": "T-001",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-002",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-003",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-004",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-005",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-006",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-007",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-008",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-009",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "T-010",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "G-adb42d1b43efadd6",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L001|SUCCESS|0.00|0.00|0.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L001|SUCCESS|0.00|0.00|0.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "G-0da83e307970480f",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L003|SUCCESS|0.00|0.00|0.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L003|SUCCESS|0.00|0.00|0.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "G-474fe038b8ae0c17",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L001|SUCCESS|0.00|0.00|10000.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L001|SUCCESS|0.00|0.00|10000.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "G-a29b89e65820b80d",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+        ],
+        "exact_channels_equal": true
+      }
+    ],
+    "reference_dataset": [
+      {
+        "test_id": "R-TEST-001",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R001|SUCCESS|500.00|0.00|10500.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|R001|SUCCESS|500.00|0.00|10500.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-002",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R002|SUCCESS|500.00|0.00|10500.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|R002|SUCCESS|500.00|0.00|10500.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-003",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R003|SUCCESS|500.00|500.00|11000.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|R003|SUCCESS|500.00|500.00|11000.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-004",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R004|SUCCESS|500.00|0.00|10500.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|R004|SUCCESS|500.00|0.00|10500.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-005",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R005|SUCCESS|0.00|0.00|0.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|R005|SUCCESS|0.00|0.00|0.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-006",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R006|SUCCESS|0.00|0.00|0.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|R006|SUCCESS|0.00|0.00|0.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-007",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R007|SUCCESS|0.00|500.00|1500.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|R007|SUCCESS|0.00|500.00|1500.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-008",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R008|SUCCESS|1000.00|0.00|2000.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|R008|SUCCESS|1000.00|0.00|2000.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-009",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R009|SUCCESS|1000.00|500.00|2500.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|R009|SUCCESS|1000.00|500.00|2500.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-010",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R010|SUCCESS|525.00|0.00|10525.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|R010|SUCCESS|525.00|0.00|10525.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-011",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R011|SUCCESS|89.51|0.00|1324.07"
+        ],
+        "actual_result_lines": [
+          "RESULT|R011|SUCCESS|89.51|0.00|1324.07"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-012",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R012|SUCCESS|5.00|500.00|605.05"
+        ],
+        "actual_result_lines": [
+          "RESULT|R012|SUCCESS|5.00|500.00|605.05"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-013",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R013|SUCCESS|50000000.00|0.00|550000000.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|R013|SUCCESS|50000000.00|0.00|550000000.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-014",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R014|REJECTED|0.00|0.00|0.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|R014|REJECTED|0.00|0.00|0.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-015",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R015|REJECTED|0.00|0.00|0.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|R015|REJECTED|0.00|0.00|0.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-016",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R016|REJECTED|0.00|0.00|0.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|R016|REJECTED|0.00|0.00|0.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-017",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R017|REJECTED|0.00|0.00|0.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|R017|REJECTED|0.00|0.00|0.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-018",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R018|SUCCESS|50.00|500.00|1550.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|R018|SUCCESS|50.00|500.00|1550.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-019",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R019|SUCCESS|0.00|0.00|999999999.99"
+        ],
+        "actual_result_lines": [
+          "RESULT|R019|SUCCESS|0.00|0.00|999999999.99"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "R-TEST-020",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|R020|SUCCESS|50.00|0.00|1050.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|R020|SUCCESS|50.00|0.00|1050.00"
+        ],
+        "exact_channels_equal": true
+      }
+    ],
+    "heldout_dataset": [
+      {
+        "test_id": "H-001",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|H001|SUCCESS|500.00|0.00|10500.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|H001|SUCCESS|500.00|0.00|10500.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "H-002",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|H002|SUCCESS|500.00|500.00|11000.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|H002|SUCCESS|500.00|500.00|11000.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "H-003",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|H003|SUCCESS|500.00|0.00|10500.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|H003|SUCCESS|500.00|0.00|10500.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "H-004",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|H004|SUCCESS|5.00|500.00|605.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|H004|SUCCESS|5.00|500.00|605.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "H-005",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|H005|SUCCESS|75.00|0.00|1074.99"
+        ],
+        "actual_result_lines": [
+          "RESULT|H005|SUCCESS|75.00|0.00|1074.99"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "H-006",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|H006|SUCCESS|500.00|0.00|10500.05"
+        ],
+        "actual_result_lines": [
+          "RESULT|H006|SUCCESS|500.00|0.00|10500.05"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "H-007",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|H007|SUCCESS|0.00|0.00|0.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|H007|SUCCESS|0.00|0.00|0.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "H-008",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|H008|SUCCESS|0.00|500.00|100500.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|H008|SUCCESS|0.00|500.00|100500.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "H-009",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|H009|SUCCESS|1000.00|500.00|2500.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|H009|SUCCESS|1000.00|500.00|2500.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "H-010",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|H010|REJECTED|0.00|0.00|0.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|H010|REJECTED|0.00|0.00|0.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "H-011",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|H011|REJECTED|0.00|0.00|0.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|H011|REJECTED|0.00|0.00|0.00"
+        ],
+        "exact_channels_equal": true
+      },
+      {
+        "test_id": "H-012",
+        "outcome": "matched",
+        "expected_result_lines": [
+          "RESULT|H012|REJECTED|0.00|0.00|0.00"
+        ],
+        "actual_result_lines": [
+          "RESULT|H012|REJECTED|0.00|0.00|0.00"
+        ],
+        "exact_channels_equal": true
+      }
+    ]
+  },
+  "suites": {
+    "initial": {
+      "case_count": 10,
+      "suite_sha256": "a2e7ab070568491c10fbe7aa3a9300dfd6a21636f521687e38b6438e4df55457",
+      "defects": {
+        "D-001": {
+          "file": "defect_01_penalty_boundary.py",
+          "status": "undetected",
+          "witnesses": [],
+          "execution_errors": [],
+          "comparisons": [
+            {
+              "test_id": "T-001",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-002",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-003",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-004",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-005",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-006",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-007",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-008",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-009",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-010",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "exact_channels_equal": false
+            }
+          ],
+          "exact_channel_mismatches": 10
+        },
+        "D-002": {
+          "file": "defect_02_penalty_amount.py",
+          "status": "detected",
+          "witnesses": [
+            {
+              "test_id": "T-003",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|300.00|15975.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-005",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|300.00|27175.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-007",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|300.00|12660.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-009",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|300.00|19290.00"
+              ],
+              "exact_channels_equal": false
+            }
+          ],
+          "execution_errors": [],
+          "comparisons": [
+            {
+              "test_id": "T-001",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-002",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-003",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|300.00|15975.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-004",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-005",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|300.00|27175.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-006",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-007",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|300.00|12660.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-008",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-009",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|300.00|19290.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-010",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "exact_channels_equal": false
+            }
+          ],
+          "exact_channel_mismatches": 10
+        },
+        "D-003": {
+          "file": "defect_03_interest_calculation.py",
+          "status": "detected",
+          "witnesses": [
+            {
+              "test_id": "T-001",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|50.00|0.00|10050.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-002",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L002|SUCCESS|120.00|0.00|20120.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-003",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|67.50|500.00|15567.50"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-004",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L004|SUCCESS|40.00|0.00|5040.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-005",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L005|SUCCESS|187.50|500.00|25687.50"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-006",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L006|SUCCESS|42.00|0.00|8042.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-007",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L007|SUCCESS|36.00|500.00|12536.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-008",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L008|SUCCESS|270.00|0.00|30270.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-009",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L009|SUCCESS|99.00|500.00|18599.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-010",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L010|SUCCESS|2.00|0.00|1002.00"
+              ],
+              "exact_channels_equal": false
+            }
+          ],
+          "execution_errors": [],
+          "comparisons": [
+            {
+              "test_id": "T-001",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|50.00|0.00|10050.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-002",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L002|SUCCESS|120.00|0.00|20120.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-003",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|67.50|500.00|15567.50"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-004",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L004|SUCCESS|40.00|0.00|5040.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-005",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L005|SUCCESS|187.50|500.00|25687.50"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-006",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L006|SUCCESS|42.00|0.00|8042.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-007",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L007|SUCCESS|36.00|500.00|12536.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-008",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L008|SUCCESS|270.00|0.00|30270.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-009",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L009|SUCCESS|99.00|500.00|18599.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-010",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L010|SUCCESS|2.00|0.00|1002.00"
+              ],
+              "exact_channels_equal": false
+            }
+          ],
+          "exact_channel_mismatches": 10
+        },
+        "D-004": {
+          "file": "defect_04_rounding.py",
+          "status": "undetected",
+          "witnesses": [],
+          "execution_errors": [],
+          "comparisons": [
+            {
+              "test_id": "T-001",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-002",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-003",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-004",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-005",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-006",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-007",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-008",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-009",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-010",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "exact_channels_equal": false
+            }
+          ],
+          "exact_channel_mismatches": 10
+        },
+        "D-005": {
+          "file": "defect_05_validation.py",
+          "status": "undetected",
+          "witnesses": [],
+          "execution_errors": [],
+          "comparisons": [
+            {
+              "test_id": "T-001",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-002",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-003",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-004",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-005",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-006",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-007",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-008",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-009",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-010",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "exact_channels_equal": false
+            }
+          ],
+          "exact_channel_mismatches": 10
+        },
+        "D-006": {
+          "file": "defect_06_skipped_records.py",
+          "status": "undetected",
+          "witnesses": [],
+          "execution_errors": [],
+          "comparisons": [
+            {
+              "test_id": "T-001",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-002",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-003",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-004",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-005",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-006",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-007",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-008",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-009",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-010",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "exact_channels_equal": false
+            }
+          ],
+          "exact_channel_mismatches": 10
+        }
+      },
+      "detected": 2,
+      "undetected": 4,
+      "execution_error": 0,
+      "denominator": 6,
+      "detection_rate_percent": 33.3333
+    },
+    "strengthened": {
+      "case_count": 14,
+      "suite_sha256": "19d929207d1dfb714fe8bf35e4c562460e19e6dc0f229588bebbd88297a5aabf",
+      "defects": {
+        "D-001": {
+          "file": "defect_01_penalty_boundary.py",
+          "status": "detected",
+          "witnesses": [
+            {
+              "test_id": "G-a29b89e65820b80d",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|500.00|11000.00"
+              ],
+              "exact_channels_equal": false
+            }
+          ],
+          "execution_errors": [],
+          "comparisons": [
+            {
+              "test_id": "T-001",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-002",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-003",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-004",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-005",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-006",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-007",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-008",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-009",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-010",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-adb42d1b43efadd6",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|0.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|0.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-0da83e307970480f",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|0.00|0.00|0.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|0.00|0.00|0.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-474fe038b8ae0c17",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|10000.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|10000.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-a29b89e65820b80d",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|500.00|11000.00"
+              ],
+              "exact_channels_equal": false
+            }
+          ],
+          "exact_channel_mismatches": 14
+        },
+        "D-002": {
+          "file": "defect_02_penalty_amount.py",
+          "status": "detected",
+          "witnesses": [
+            {
+              "test_id": "T-003",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|300.00|15975.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-005",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|300.00|27175.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-007",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|300.00|12660.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-009",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|300.00|19290.00"
+              ],
+              "exact_channels_equal": false
+            }
+          ],
+          "execution_errors": [],
+          "comparisons": [
+            {
+              "test_id": "T-001",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-002",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-003",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|300.00|15975.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-004",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-005",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|300.00|27175.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-006",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-007",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|300.00|12660.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-008",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-009",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|300.00|19290.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-010",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-adb42d1b43efadd6",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|0.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|0.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-0da83e307970480f",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|0.00|0.00|0.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|0.00|0.00|0.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-474fe038b8ae0c17",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|10000.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|10000.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-a29b89e65820b80d",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "exact_channels_equal": false
+            }
+          ],
+          "exact_channel_mismatches": 14
+        },
+        "D-003": {
+          "file": "defect_03_interest_calculation.py",
+          "status": "detected",
+          "witnesses": [
+            {
+              "test_id": "T-001",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|50.00|0.00|10050.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-002",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L002|SUCCESS|120.00|0.00|20120.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-003",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|67.50|500.00|15567.50"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-004",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L004|SUCCESS|40.00|0.00|5040.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-005",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L005|SUCCESS|187.50|500.00|25687.50"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-006",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L006|SUCCESS|42.00|0.00|8042.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-007",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L007|SUCCESS|36.00|500.00|12536.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-008",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L008|SUCCESS|270.00|0.00|30270.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-009",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L009|SUCCESS|99.00|500.00|18599.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-010",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L010|SUCCESS|2.00|0.00|1002.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-a29b89e65820b80d",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|50.00|0.00|10050.00"
+              ],
+              "exact_channels_equal": false
+            }
+          ],
+          "execution_errors": [],
+          "comparisons": [
+            {
+              "test_id": "T-001",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|50.00|0.00|10050.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-002",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L002|SUCCESS|120.00|0.00|20120.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-003",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|67.50|500.00|15567.50"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-004",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L004|SUCCESS|40.00|0.00|5040.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-005",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L005|SUCCESS|187.50|500.00|25687.50"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-006",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L006|SUCCESS|42.00|0.00|8042.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-007",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L007|SUCCESS|36.00|500.00|12536.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-008",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L008|SUCCESS|270.00|0.00|30270.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-009",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L009|SUCCESS|99.00|500.00|18599.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-010",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L010|SUCCESS|2.00|0.00|1002.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-adb42d1b43efadd6",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|0.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|0.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-0da83e307970480f",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|0.00|0.00|0.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|0.00|0.00|0.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-474fe038b8ae0c17",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|10000.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|10000.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-a29b89e65820b80d",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|50.00|0.00|10050.00"
+              ],
+              "exact_channels_equal": false
+            }
+          ],
+          "exact_channel_mismatches": 14
+        },
+        "D-004": {
+          "file": "defect_04_rounding.py",
+          "status": "undetected",
+          "witnesses": [],
+          "execution_errors": [],
+          "comparisons": [
+            {
+              "test_id": "T-001",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-002",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-003",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-004",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-005",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-006",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-007",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-008",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-009",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-010",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-adb42d1b43efadd6",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|0.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|0.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-0da83e307970480f",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|0.00|0.00|0.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|0.00|0.00|0.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-474fe038b8ae0c17",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|10000.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|10000.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-a29b89e65820b80d",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "exact_channels_equal": false
+            }
+          ],
+          "exact_channel_mismatches": 14
+        },
+        "D-005": {
+          "file": "defect_05_validation.py",
+          "status": "undetected",
+          "witnesses": [],
+          "execution_errors": [],
+          "comparisons": [
+            {
+              "test_id": "T-001",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-002",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-003",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-004",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-005",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-006",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-007",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-008",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-009",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-010",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-adb42d1b43efadd6",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|0.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|0.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-0da83e307970480f",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|0.00|0.00|0.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|0.00|0.00|0.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-474fe038b8ae0c17",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|10000.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|10000.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-a29b89e65820b80d",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "exact_channels_equal": false
+            }
+          ],
+          "exact_channel_mismatches": 14
+        },
+        "D-006": {
+          "file": "defect_06_skipped_records.py",
+          "status": "detected",
+          "witnesses": [
+            {
+              "test_id": "G-adb42d1b43efadd6",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|0.00"
+              ],
+              "actual_result_lines": [],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-0da83e307970480f",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|0.00|0.00|0.00"
+              ],
+              "actual_result_lines": [],
+              "exact_channels_equal": false
+            }
+          ],
+          "execution_errors": [],
+          "comparisons": [
+            {
+              "test_id": "T-001",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-002",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L002|SUCCESS|1200.00|0.00|21200.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-003",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L003|SUCCESS|675.00|500.00|16175.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-004",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L004|SUCCESS|400.00|0.00|5400.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-005",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L005|SUCCESS|1875.00|500.00|27375.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-006",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L006|SUCCESS|420.00|0.00|8420.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-007",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L007|SUCCESS|360.00|500.00|12860.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-008",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L008|SUCCESS|2700.00|0.00|32700.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-009",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L009|SUCCESS|990.00|500.00|19490.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "T-010",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L010|SUCCESS|20.00|0.00|1020.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-adb42d1b43efadd6",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|0.00"
+              ],
+              "actual_result_lines": [],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-0da83e307970480f",
+              "outcome": "mismatched",
+              "expected_result_lines": [
+                "RESULT|L003|SUCCESS|0.00|0.00|0.00"
+              ],
+              "actual_result_lines": [],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-474fe038b8ae0c17",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|10000.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|0.00|0.00|10000.00"
+              ],
+              "exact_channels_equal": false
+            },
+            {
+              "test_id": "G-a29b89e65820b80d",
+              "outcome": "matched",
+              "expected_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "actual_result_lines": [
+                "RESULT|L001|SUCCESS|500.00|0.00|10500.00"
+              ],
+              "exact_channels_equal": false
+            }
+          ],
+          "exact_channel_mismatches": 14
+        }
+      },
+      "detected": 4,
+      "undetected": 2,
+      "execution_error": 0,
+      "denominator": 6,
+      "detection_rate_percent": 66.6667
+    }
+  },
+  "batches": [
+    {
+      "label": "initial-cobol",
+      "path": "raw/initial-cobol.json",
+      "case_count": 10,
+      "compile_status": "ok"
+    },
+    {
+      "label": "initial-reference",
+      "path": "raw/initial-reference.json",
+      "case_count": 10,
+      "compile_status": "not_applicable"
+    },
+    {
+      "label": "strengthened-cobol",
+      "path": "raw/strengthened-cobol.json",
+      "case_count": 14,
+      "compile_status": "ok"
+    },
+    {
+      "label": "strengthened-reference",
+      "path": "raw/strengthened-reference.json",
+      "case_count": 14,
+      "compile_status": "not_applicable"
+    },
+    {
+      "label": "reference_dataset-cobol",
+      "path": "raw/reference_dataset-cobol.json",
+      "case_count": 20,
+      "compile_status": "ok"
+    },
+    {
+      "label": "reference_dataset-reference",
+      "path": "raw/reference_dataset-reference.json",
+      "case_count": 20,
+      "compile_status": "not_applicable"
+    },
+    {
+      "label": "heldout_dataset-cobol",
+      "path": "raw/heldout_dataset-cobol.json",
+      "case_count": 12,
+      "compile_status": "ok"
+    },
+    {
+      "label": "heldout_dataset-reference",
+      "path": "raw/heldout_dataset-reference.json",
+      "case_count": 12,
+      "compile_status": "not_applicable"
+    },
+    {
+      "label": "initial-D-001",
+      "path": "raw/initial-D-001.json",
+      "case_count": 10,
+      "compile_status": "not_applicable"
+    },
+    {
+      "label": "initial-D-002",
+      "path": "raw/initial-D-002.json",
+      "case_count": 10,
+      "compile_status": "not_applicable"
+    },
+    {
+      "label": "initial-D-003",
+      "path": "raw/initial-D-003.json",
+      "case_count": 10,
+      "compile_status": "not_applicable"
+    },
+    {
+      "label": "initial-D-004",
+      "path": "raw/initial-D-004.json",
+      "case_count": 10,
+      "compile_status": "not_applicable"
+    },
+    {
+      "label": "initial-D-005",
+      "path": "raw/initial-D-005.json",
+      "case_count": 10,
+      "compile_status": "not_applicable"
+    },
+    {
+      "label": "initial-D-006",
+      "path": "raw/initial-D-006.json",
+      "case_count": 10,
+      "compile_status": "not_applicable"
+    },
+    {
+      "label": "strengthened-D-001",
+      "path": "raw/strengthened-D-001.json",
+      "case_count": 14,
+      "compile_status": "not_applicable"
+    },
+    {
+      "label": "strengthened-D-002",
+      "path": "raw/strengthened-D-002.json",
+      "case_count": 14,
+      "compile_status": "not_applicable"
+    },
+    {
+      "label": "strengthened-D-003",
+      "path": "raw/strengthened-D-003.json",
+      "case_count": 14,
+      "compile_status": "not_applicable"
+    },
+    {
+      "label": "strengthened-D-004",
+      "path": "raw/strengthened-D-004.json",
+      "case_count": 14,
+      "compile_status": "not_applicable"
+    },
+    {
+      "label": "strengthened-D-005",
+      "path": "raw/strengthened-D-005.json",
+      "case_count": 14,
+      "compile_status": "not_applicable"
+    },
+    {
+      "label": "strengthened-D-006",
+      "path": "raw/strengthened-D-006.json",
+      "case_count": 14,
+      "compile_status": "not_applicable"
+    }
+  ],
+  "improvement_percentage_points": 33.3333,
+  "duration_seconds": 276.547,
+  "assets_unchanged": true,
+  "cleanup": {
+    "before": {
+      "container_ids": [],
+      "sandbox_temp_directories": [
+        "c:\\users\\luzain sara\\appdata\\local\\temp\\verishift-c4cre0tw",
+        "c:\\users\\luzain sara\\appdata\\local\\temp\\verishift-qa-00831c61818941ba9be01e8a2ee55b81"
+      ]
+    },
+    "after": {
+      "container_ids": [],
+      "sandbox_temp_directories": [
+        "c:\\users\\luzain sara\\appdata\\local\\temp\\verishift-c4cre0tw",
+        "c:\\users\\luzain sara\\appdata\\local\\temp\\verishift-qa-00831c61818941ba9be01e8a2ee55b81"
+      ]
+    },
+    "new_container_ids": [],
+    "new_sandbox_temp_directories": []
+  },
+  "harness_sha256": "073844995a6f650b9ba435b83968750e1acd341df2edf211aa8b0cf0950c9b5b",
+  "report_postprocessing": {
+    "reason": "Compute percentage-point gain directly from integer detection counts instead of subtracting rounded percentages. No execution evidence, outcomes or witnesses changed. Reproduction harness also accepts verified Git CRLF/LF conversions while retaining strict published-blob and executed-source hashes.",
+    "as_executed_rounded_percentage_subtraction": 33.3334,
+    "correct_gain_from_counts": 33.3333,
+    "reproduction_harness_sha256": "fa6f9c126f55a45e9f280b731956917bc6f91b5d7416ac46f92b19e558ccc7d3",
+    "executed_harness_sha256": "073844995a6f650b9ba435b83968750e1acd341df2edf211aa8b0cf0950c9b5b",
+    "programs_rerun_for_postprocessing": false
+  }
+}

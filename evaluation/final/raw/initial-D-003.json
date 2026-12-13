@@ -1,0 +1,247 @@
+{
+  "execution_mode": "docker",
+  "compile": {
+    "status": "not_applicable",
+    "stderr": "",
+    "duration_ms": 0
+  },
+  "results": [
+    {
+      "test_case_id": "T-001",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "RESULT|L001|SUCCESS|50.00|0.00|10050.00\nBATCH_COMPLETE\nRECORDS_PROCESSED|1\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 985,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "T-002",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "RESULT|L002|SUCCESS|120.00|0.00|20120.00\nBATCH_COMPLETE\nRECORDS_PROCESSED|1\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 983,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "T-003",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "RESULT|L003|SUCCESS|67.50|500.00|15567.50\nBATCH_COMPLETE\nRECORDS_PROCESSED|1\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 937,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "T-004",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "RESULT|L004|SUCCESS|40.00|0.00|5040.00\nBATCH_COMPLETE\nRECORDS_PROCESSED|1\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 938,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "T-005",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "RESULT|L005|SUCCESS|187.50|500.00|25687.50\nBATCH_COMPLETE\nRECORDS_PROCESSED|1\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 906,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "T-006",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "RESULT|L006|SUCCESS|42.00|0.00|8042.00\nBATCH_COMPLETE\nRECORDS_PROCESSED|1\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 889,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "T-007",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "RESULT|L007|SUCCESS|36.00|500.00|12536.00\nBATCH_COMPLETE\nRECORDS_PROCESSED|1\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 891,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "T-008",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "RESULT|L008|SUCCESS|270.00|0.00|30270.00\nBATCH_COMPLETE\nRECORDS_PROCESSED|1\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 1000,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "T-009",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "RESULT|L009|SUCCESS|99.00|500.00|18599.00\nBATCH_COMPLETE\nRECORDS_PROCESSED|1\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 1016,
+      "truncated": false,
+      "execution_mode": "docker"
+    },
+    {
+      "test_case_id": "T-010",
+      "status": "ok",
+      "exit_code": 0,
+      "stdout": "RESULT|L010|SUCCESS|2.00|0.00|1002.00\nBATCH_COMPLETE\nRECORDS_PROCESSED|1\n",
+      "stderr": "",
+      "output_files": {},
+      "duration_ms": 1202,
+      "truncated": false,
+      "execution_mode": "docker"
+    }
+  ],
+  "inputs": [
+    {
+      "id": "T-001",
+      "stdin": "L001|10000.00|5.00|10\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "initial",
+      "rule_ids": [
+        "R-001",
+        "R-002"
+      ],
+      "description": null
+    },
+    {
+      "id": "T-002",
+      "stdin": "L002|20000.00|6.00|20\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "initial",
+      "rule_ids": [
+        "R-001",
+        "R-002"
+      ],
+      "description": null
+    },
+    {
+      "id": "T-003",
+      "stdin": "L003|15000.00|4.50|40\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "initial",
+      "rule_ids": [
+        "R-001",
+        "R-002",
+        "R-003"
+      ],
+      "description": null
+    },
+    {
+      "id": "T-004",
+      "stdin": "L004|5000.00|8.00|15\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "initial",
+      "rule_ids": [
+        "R-001",
+        "R-002"
+      ],
+      "description": null
+    },
+    {
+      "id": "T-005",
+      "stdin": "L005|25000.00|7.50|60\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "initial",
+      "rule_ids": [
+        "R-001",
+        "R-002",
+        "R-003"
+      ],
+      "description": null
+    },
+    {
+      "id": "T-006",
+      "stdin": "L006|8000.00|5.25|5\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "initial",
+      "rule_ids": [
+        "R-001",
+        "R-002"
+      ],
+      "description": null
+    },
+    {
+      "id": "T-007",
+      "stdin": "L007|12000.00|3.00|45\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "initial",
+      "rule_ids": [
+        "R-001",
+        "R-002",
+        "R-003"
+      ],
+      "description": null
+    },
+    {
+      "id": "T-008",
+      "stdin": "L008|30000.00|9.00|25\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "initial",
+      "rule_ids": [
+        "R-001",
+        "R-002"
+      ],
+      "description": null
+    },
+    {
+      "id": "T-009",
+      "stdin": "L009|18000.00|5.50|50\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "initial",
+      "rule_ids": [
+        "R-001",
+        "R-002",
+        "R-003"
+      ],
+      "description": null
+    },
+    {
+      "id": "T-010",
+      "stdin": "L010|1000.00|2.00|10\nEND\n",
+      "files": {},
+      "output_files": [],
+      "origin": "initial",
+      "rule_ids": [
+        "R-001",
+        "R-002"
+      ],
+      "description": null
+    }
+  ],
+  "source_sha256": "fb2494dc8dbde55bdc6ec70a1cd0de5554555ef5dd738cb3c93e76a29f762356"
+}

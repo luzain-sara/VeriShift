@@ -56,11 +56,11 @@ The real risk isn't failed translation. It's undetected behavioural change.
 
 Shortlisted for Round 2 of CODERED'26.
 
-The prototype is currently under development.
+The integrated release candidate is undergoing final release QA. See [release validation](docs/RELEASE_QA.md) for reproduced results and remaining blockers.
 
 ## Running it locally
 
-You need Python 3.11, Node.js 20 or later, and Docker (Docker Desktop on Windows). Run every command from the
+You need Python 3.11, Node.js 20.19+ or 22.12+ (including supported newer releases), npm, and Docker (Docker Desktop on Windows). Run every command from the
 repository root unless a step says otherwise.
 
 The backend does **not** read a `.env` file. Set `GEMINI_MODEL` and `GEMINI_API_KEY` in the environment of the process
@@ -70,8 +70,9 @@ stay "Not started" and the backend log says the pipeline is disabled.
 ### Windows (PowerShell)
 
 ```powershell
-# 1. Sandbox images (Docker Desktop must be running). Git Bash provides sh.
-sh sandbox/build.sh
+# 1. Sandbox images (Docker Desktop must be running).
+docker build -t verishift-cobol:latest sandbox/cobol
+docker build -t verishift-python:latest sandbox/python
 
 # 2. Backend: FastAPI from requirements.txt, the Gemini client from requirements-core.txt
 py -3.11 -m venv .venv
@@ -144,8 +145,10 @@ COBOL source and the reply share the rest: a 6 KB program leaves about 5700 toke
 ### Tests
 
 ```sh
-python -m pytest -q backend/tests      # real-Docker tests are skipped when Docker is unavailable
-cd frontend && npm test && npm run typecheck && npm run build
+python -m pytest -q backend/tests evaluation/test_independent_docker_evaluation.py --basetemp=.integration/pytest-release-UNIQUE --junitxml=.integration/backend-release.xml
+# Replace UNIQUE with a fresh identifier. Docker must be reachable and both images built.
+# Check the real-Docker JUnit cases: skips do not constitute Docker validation.
+cd frontend && npm test && npm run typecheck && npm run build && npm audit
 ```
 
 ## Known limits
@@ -172,3 +175,22 @@ cd frontend && npm test && npm run typecheck && npm run build
 ---
 
 **VeriShift — Verify the code. Challenge the tests.**
+
+## Release and demonstration evidence
+
+See [Phase 13 release QA](docs/RELEASE_QA.md) for contribution pins, reproduced test
+results, isolated review workflow checks, limitations and release commands. The
+[demo script](docs/DEMO_SCRIPT.md) contains a read-only production evidence route.
+
+Keep three experiments separate: the historical retained-candidate strengthening replay
+(10 to 14 cases; mutation score 0/6 to 4/6), production run 4 (10/10 executed matches,
+2/6 mutants killed, zero generated tests), and the independent six-defect benchmark.
+The historical and production figures do not establish independent benchmark accuracy.
+No new Gemini request is needed to inspect existing runs. Passing tested inputs does
+not prove complete behavioural equivalence.
+
+The reproduced independent benchmark detected 2/6 frozen seeded defects with the original
+10 tests and 4/6 with the strengthened 14 (+33.33 percentage points), with zero execution
+errors. Its declared RESULT-record scoring policy is separate from the historical exact
+transcript experiment. See [benchmark evidence and reproduction](evaluation/final/README.md).
+Rounding and negative-balance validation defects remain undetected by those frozen suites.
