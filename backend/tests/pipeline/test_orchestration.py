@@ -179,3 +179,44 @@ def test_review_detects_missing_case_binding_for_legacy_evidence():
     report = build_review_report(changed)
     assert not report['ready_for_human_review']
     assert any('fingerprint' in issue for issue in report['issues'])
+
+
+def _fail_with(error):
+    from app.pipeline.orchestration import PipelineFailure
+    store, _ = setup_run()
+    class Gateway:
+        def generate(self, *args, **kwargs):
+            raise error
+    with pytest.raises(PipelineFailure) as caught:
+        run_pipeline(1, store=store, gemini=Gateway(), execute=SyntheticLoanRuntime(30), budget=Budget())
+    return store.get(1), str(caught.value)
+
+
+@pytest.mark.parametrize('code', ['configuration', 'dependency', 'input_budget', 'quota', 'transient', 'api_failure',
+                                  'token_overrun', 'invalid_response', 'candidate_syntax', 'candidate_protocol',
+                                  'candidate_dependency', 'source_mapping'])
+def test_known_intelligence_code_is_kept_in_progress_and_failure(code):
+    from app.pipeline.intelligence import IntelligenceError
+    run, failure = _fail_with(IntelligenceError(code, 'SYNTHETIC_SECRET_SENTINEL'))
+    expected = f'Pipeline stopped (IntelligenceError: {code}).'
+    assert run.status == 'failed' and run.evidence is None and run.verification is None
+    assert run.progress.message == expected and failure == expected
+    assert 'SYNTHETIC_SECRET_SENTINEL' not in run.progress.message + failure
+
+
+@pytest.mark.parametrize('code', ['SYNTHETIC_SECRET_SENTINEL sk-abc', 'x' * 500, '', None, 7, 'Quota'])
+def test_unknown_or_unsafe_intelligence_code_falls_back_generically(code):
+    from app.pipeline.intelligence import IntelligenceError
+    error = IntelligenceError('quota', 'SYNTHETIC_SECRET_SENTINEL')
+    error.code = code
+    run, failure = _fail_with(error)
+    assert run.status == 'failed'
+    assert run.progress.message == failure == 'Pipeline stopped (IntelligenceError: unrecognized).'
+    assert 'SYNTHETIC_SECRET_SENTINEL' not in run.progress.message
+
+
+def test_non_intelligence_exception_keeps_class_name_only():
+    class Odd(Exception):
+        code = 'quota'
+    run, failure = _fail_with(Odd('SYNTHETIC_SECRET_SENTINEL'))
+    assert run.status == 'failed' and run.progress.message == failure == 'Pipeline stopped (Odd).'

@@ -7,7 +7,7 @@ from app.reports import ComparisonPolicy, EvidenceReport
 from app.schemas import RunResultsUpdate
 from .contracts import Budget, BudgetExceeded, Executor, GeminiGateway, ProtocolSpec, RuleContract, RunStore, source_sha256
 from .gaps import strengthen
-from .intelligence import modernize
+from .intelligence import IntelligenceError, modernize
 from .mutation import mutate, retest_mutations
 from .verification import verify
 from .review import SUITE_BINDING, test_suite_sha256
@@ -24,6 +24,21 @@ class PipelineConflict(RuntimeError):
 
 class PipelineFailure(RuntimeError):
     pass
+
+
+# Sanitized IntelligenceError codes raised by the gateway and modernize(); anything else is reported generically.
+_INTELLIGENCE_CODES = frozenset({
+    'configuration', 'dependency', 'input_budget', 'quota', 'transient', 'api_failure', 'token_overrun',
+    'invalid_response', 'candidate_syntax', 'candidate_protocol', 'candidate_dependency', 'source_mapping'})
+
+
+def _failure_label(error: Exception) -> str:
+    """Class name for the persisted message; an IntelligenceError also keeps its allowlisted code."""
+    name = type(error).__name__
+    if isinstance(error, IntelligenceError):
+        code = getattr(error, 'code', None)
+        return f"{name}: {code if isinstance(code, str) and code in _INTELLIGENCE_CODES else 'unrecognized'}"
+    return name
 
 
 def _rules(metadata, cobol, candidate):
@@ -201,12 +216,12 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
     except Exception as error:
         # Persist class names only: provider/store exceptions can contain secrets or generated text.
         if claimed:
-            limitations.append(f'Pipeline stopped at {stage} ({type(error).__name__}); analysis incomplete.')
+            limitations.append(f'Pipeline stopped at {stage} ({_failure_label(error)}); analysis incomplete.')
             if baseline is not None:
                 return publish('failed', cases)
-            write(status='failed', progress={'stage': stage, 'message': f'Pipeline stopped ({type(error).__name__}).'})
+            write(status='failed', progress={'stage': stage, 'message': f'Pipeline stopped ({_failure_label(error)}).'})
         if isinstance(error, BudgetExceeded):
             raise BudgetExceeded("Pipeline budget exhausted before verifiable results.") from None
-        raise PipelineFailure(f"Pipeline stopped ({type(error).__name__}).") from None
+        raise PipelineFailure(f"Pipeline stopped ({_failure_label(error)}).") from None
     finally:
         _PIPELINE_LOCK.release()
