@@ -56,11 +56,11 @@ export function ExecutionPanel({ cobolSource, pythonSource, testCases, onTestCas
 
   return (
     <section>
-      <h3>Test-case execution (sandbox)</h3>
+      <h3 style={{ margin: "10px 0" }}>Test-case execution (sandbox)</h3>
       <div className="row">
         <input aria-label="new test case stdin" placeholder="stdin for a new case (use \n for newlines)"
                value={draft} disabled={locked || saving} onChange={(e) => setDraft(e.target.value)} />
-        <button onClick={addCase} disabled={!draft || locked || saving}>Add case</button>
+        <button type="button" className="btn sm" onClick={addCase} disabled={!draft || locked || saving}>Add case</button>
         <label>
           Mode{" "}
           <select aria-label="execution mode" value={mode} onChange={(e) => setMode(e.target.value as "isolated" | "batch")}>
@@ -68,7 +68,7 @@ export function ExecutionPanel({ cobolSource, pythonSource, testCases, onTestCas
             <option value="batch">batch (compile once, container per case)</option>
           </select>
         </label>
-        <button onClick={run} disabled={busy || testCases.length === 0}>{busy ? "Running…" : "Run COBOL + Python"}</button>
+        <button type="button" className="btn sm primary" onClick={run} disabled={busy || testCases.length === 0}>{busy ? "Running…" : "Run COBOL + Python"}</button>
       </div>
       <p className="muted small">{locked
         ? "Test cases cannot be changed while the run is waiting or in progress."

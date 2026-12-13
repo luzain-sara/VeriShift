@@ -6,8 +6,8 @@ import { OutcomeText } from "../components/OutcomeBanner";
 import { RulesPanel, ruleLines } from "../components/RulesPanel";
 import { parseRecords, SAMPLE_RECORDS, toRecords } from "../lib/records";
 import { acceptBlocked, outcome, situation, stageLabel } from "../lib/runState";
-import { RunsList } from "../pages/RunsList";
-import { RunWorkspace } from "../pages/RunWorkspace";
+import { Home } from "../pages/Home";
+import { EvidenceHost, WorkspaceHost } from "./host";
 import { mockFetch } from "./fetchMock";
 import { evidenceView, makeRun, sampleEvidence } from "./fixtures";
 
@@ -35,11 +35,11 @@ describe("test records in the new-run form", () => {
     const calls = mockFetch({ "GET /api/runs": [], "POST /api/runs": makeRun({ id: 7 }) });
     const u = userEvent.setup();
     let nav = "";
-    render(<RunsList navigate={(h) => { nav = h; }} />);
+    render(<Home navigate={(h) => { nav = h; }} />);
     await fill(u);
     await u.type(screen.getByLabelText("test records"), "A1|10.00|5.00|1\n\n A2|20.00|5.00|2 \nEND");
-    expect(screen.getByLabelText("test case count")).toHaveTextContent("2 test cases");
-    await u.click(screen.getByText("Create run"));
+    expect(screen.getByLabelText("test case count")).toHaveTextContent("2 cases");
+    await u.click(screen.getByText("Create Run"));
     await waitFor(() => expect(nav).toBe("#/runs/7"));
     expect(calls.find((c) => c.method === "POST")!.body).toEqual({ name: "loans", cobol_source: "PROGRAM", test_cases: [
       { id: "TC1", stdin: "A1|10.00|5.00|1\nEND\n", origin: "manual" },
@@ -49,20 +49,15 @@ describe("test records in the new-run form", () => {
   it("blocks malformed records and names the line", async () => {
     mockFetch({ "GET /api/runs": [] });
     const u = userEvent.setup();
-    render(<RunsList navigate={() => {}} />);
+    render(<Home navigate={() => {}} />);
     await fill(u);
     expect(screen.getByText(/saved but will not start/)).toBeInTheDocument();
     await u.type(screen.getByLabelText("test records"), "A1|10.00|5.00|1\nA2|20.00");
     expect(screen.getByText(/Line 2: expected/)).toBeInTheDocument();
-    expect(screen.getByText("Create run")).toBeDisabled();
+    expect(screen.getByText("Create Run")).toBeDisabled();
   });
 
-  it("labels example records as sample data, on screen and in the stored cases", async () => {
-    mockFetch({ "GET /api/runs": [] });
-    const u = userEvent.setup();
-    render(<RunsList navigate={() => {}} />);
-    await u.click(screen.getByText("Use example records (sample data)"));
-    expect(screen.getByText(`${SAMPLE_RECORDS.length} SAMPLE DATA`)).toBeInTheDocument();
+  it("labels the built-in demo records as sample data in the stored cases", () => {
     expect(parseRecords(SAMPLE_RECORDS.join("\n")).cases.every((c) => c.description === "Sample data")).toBe(true);
   });
 
@@ -71,10 +66,10 @@ describe("test records in the new-run form", () => {
       test_cases: [{ id: "a", stdin: "A1|1.00|1.00|1\nEND\n" }, { id: "b", stdin: "5\n" }] });
     const calls = mockFetch({ "GET /api/runs": [], "GET /api/runs/1": old, "POST /api/runs": makeRun({ id: 2 }) });
     const u = userEvent.setup();
-    render(<RunsList navigate={() => {}} copyFrom={1} />);
+    render(<Home navigate={() => {}} copyFrom={1} />);
     expect(await screen.findByDisplayValue("old (copy)")).toBeInTheDocument();
     expect(screen.getByText(/1 of its test cases are not single loan records/)).toBeInTheDocument();
-    await u.click(screen.getByText("Create run"));
+    await u.click(screen.getByText("Create Run"));
     await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject(
       { cobol_source: "COBOL", python_source: "x = 1\n", test_cases: [{ id: "TC1", stdin: "A1|1.00|1.00|1\nEND\n" }] }));
   });
@@ -83,12 +78,12 @@ describe("test records in the new-run form", () => {
     const down = () => ({ status: 502, json: {} });
     mockFetch({ "GET /api/runs": [], "GET /api/runs/1": down, "POST /api/runs": down });
     const u = userEvent.setup();
-    const { unmount } = render(<RunsList navigate={() => {}} copyFrom={1} />);
+    const { unmount } = render(<Home navigate={() => {}} copyFrom={1} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Run 1 could not be copied: the backend could not be reached");
     unmount();
-    render(<RunsList navigate={() => {}} />);
+    render(<Home navigate={() => {}} />);
     await fill(u);
-    await u.click(screen.getByText("Create run"));
+    await u.click(screen.getByText("Create Run"));
     expect(await screen.findByRole("alert")).toHaveTextContent("The run was not created: the backend could not be reached");
     expect(screen.getByLabelText("cobol source")).toHaveValue("PROGRAM");
   });
@@ -100,18 +95,18 @@ describe("test records in the new-run form", () => {
   it("warns about Docker only when the health endpoint says it is unavailable", () => {
     mockFetch({ "GET /api/runs": [] });
     const health = (available: boolean) => ({ status: "ok", docker: { available, detail: "" } });
-    const { rerender } = render(<RunsList navigate={() => {}} health={null} />);
+    const { rerender } = render(<Home navigate={() => {}} health={null} />);
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
-    rerender(<RunsList navigate={() => {}} health={health(true)} />);
+    rerender(<Home navigate={() => {}} health={health(true)} />);
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
-    rerender(<RunsList navigate={() => {}} health={health(false)} />);
+    rerender(<Home navigate={() => {}} health={health(false)} />);
     expect(screen.getByRole("note")).toHaveTextContent("Docker is unavailable");
   });
 });
 
 describe("verification outcome", () => {
   it("is green only for a completed, current, real run in which every case matched", () => {
-    expect(outcome(verified(), false)).toMatchObject({ tone: "ok", title: "Outputs match on all 10 test cases" });
+    expect(outcome(verified(), false)).toMatchObject({ tone: "ok", title: "All executed tests matched (all 10 test cases)" });
   });
 
   it.each([
@@ -125,7 +120,7 @@ describe("verification outcome", () => {
     ["failed run", verified({}, { status: "failed" }), false, "Run failed after 10 test cases matched"],
     ["pending", verified({}, { status: "pending" }), false, "Not verified yet"],
     ["running", verified({}, { status: "running" }), false, "Verification in progress"],
-    ["mock", verified({ execution_mode: "mock" }), false, "Outputs match on all 10 test cases"],
+    ["mock", verified({ execution_mode: "mock" }), false, "All executed tests matched (all 10 test cases)"],
   ])("%s is never green", (_name, run, stale, title) => {
     const o = outcome(run, stale);
     expect(o.tone).not.toBe("ok");
@@ -138,12 +133,12 @@ describe("verification outcome", () => {
 
   it("is shown on the run page, and never green in the list", async () => {
     serve(verified({ matched: 7, mismatched: 3 }));
-    render(<RunWorkspace runId={1} />);
-    expect(await screen.findByLabelText("verification outcome")).toHaveTextContent("3 of 10 test cases differ");
+    render(<EvidenceHost runId={1} />);
+    expect(await screen.findByText("3 of 10 test cases differ")).toBeInTheDocument();
     const { container } = render(<OutcomeText run={verified()} />);
-    expect(container.firstChild).toHaveClass("outcome-neutral");
+    expect(container.firstChild).not.toHaveClass("ok");
     render(<OutcomeText run={verified({ execution_mode: "mock" })} />);
-    expect(screen.getByText("MOCK: Outputs match on all 10 test cases")).toBeInTheDocument();
+    expect(screen.getByText("MOCK: All executed tests matched (all 10 test cases)")).toBeInTheDocument();
   });
 });
 
@@ -162,13 +157,14 @@ describe("Accept", () => {
     expect(acceptBlocked(verified({}, { python_source: null }), view(), false)).toMatch(/no Python/);
   });
 
-  it.each(["completed", "failed", "running"] as const)("is disabled with a reason on an unverified %s run; Reject still works", async (status) => {
+  it.each(["completed", "failed", "running"] as const)("is disabled with a reason on an unverified %s run; Reject works unless the run is in progress", async (status) => {
     const calls = serve(makeRun({ status }), evidenceView({ status }), { "POST /api/runs/1/reviews": { id: 1 } });
     const u = userEvent.setup();
-    render(<RunWorkspace runId={1} />);
-    await u.click(await screen.findByRole("tab", { name: "evidence & review" }));
+    render(<EvidenceHost runId={1} />);
+    await screen.findByText("Accept");
     expect(screen.getByText("Accept")).toBeDisabled();
-    expect(screen.getByText(/Accept unavailable:/)).toBeInTheDocument();
+    expect(screen.getByText(/(Accept|Decisions) unavailable:/)).toBeInTheDocument();
+    if (status === "running") { expect(screen.getByText("Reject")).toBeDisabled(); expect(screen.getByText("Edit")).toBeDisabled(); return; }
     expect(screen.getByText("Edit")).toBeEnabled();
     await u.type(screen.getByLabelText("reviewer"), "r");
     await u.type(screen.getByLabelText("comment"), "no");
@@ -180,11 +176,10 @@ describe("Accept", () => {
     const calls = serve(verified({ execution_mode: "mock" }), view({ verification: report({ execution_mode: "mock" }) }),
       { "POST /api/runs/1/reviews": { id: 1 } });
     const u = userEvent.setup();
-    render(<RunWorkspace runId={1} />);
-    await u.click(await screen.findByRole("tab", { name: "evidence & review" }));
-    const button = screen.getByRole("button", { name: "Accept mock result" });
+    render(<EvidenceHost runId={1} />);
+    const button = await screen.findByRole("button", { name: "Accept mock result" });
     expect(button).toBeEnabled();
-    expect(button.nextElementSibling).toHaveTextContent("MOCK — not real execution");
+    expect(screen.getAllByText("MOCK — not real execution").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
     await u.type(screen.getByLabelText("reviewer"), "r");
     await u.click(button);
@@ -193,9 +188,8 @@ describe("Accept", () => {
 
   it("is enabled on a verified run", async () => {
     serve(verified(), view());
-    const u = userEvent.setup();
-    render(<RunWorkspace runId={1} />);
-    await u.click(await screen.findByRole("tab", { name: "evidence & review" }));
+    render(<EvidenceHost runId={1} />);
+    await screen.findByText("Accept");
     expect(screen.getByText("Accept")).toBeEnabled();
   });
 });
@@ -204,7 +198,7 @@ describe("saving", () => {
   it("shows a failed test case save, keeps the text and does not list the case", async () => {
     serve(makeRun(), undefined, { "PATCH /api/runs/1": () => ({ status: 500, json: { detail: "database is locked" } }) });
     const u = userEvent.setup();
-    render(<RunWorkspace runId={1} />);
+    render(<WorkspaceHost runId={1} tab="results" />);
     await u.type(await screen.findByLabelText("new test case stdin"), "X|1|1|1");
     await u.click(screen.getByText("Add case"));
     expect(await screen.findByRole("alert")).toHaveTextContent("The test case was not saved: database is locked");
@@ -215,7 +209,7 @@ describe("saving", () => {
   it("shows a failed candidate save and keeps the edit", async () => {
     serve(makeRun(), undefined, { "POST /api/runs/1/candidate": () => ({ status: 409, json: { detail: "run is running" } }) });
     const u = userEvent.setup();
-    render(<RunWorkspace runId={1} />);
+    render(<WorkspaceHost runId={1} edit />);
     await u.type((await screen.findAllByTestId("monaco"))[1], "# mine");
     await u.type(screen.getByLabelText("editor name"), "r");
     await u.click(screen.getByText("Save candidate edit"));
@@ -227,20 +221,20 @@ describe("saving", () => {
 describe("test cases during a run", () => {
   it.each([["running", "comparing"], ["pending", "queued"]] as const)("cannot be changed while %s", async (status, stage) => {
     serve(makeRun({ status, progress: progress(stage) }));
-    render(<RunWorkspace runId={1} />);
+    render(<WorkspaceHost runId={1} tab="results" />);
     expect(await screen.findByLabelText("new test case stdin")).toBeDisabled();
     expect(screen.getByText(/cannot be changed while the run is waiting or in progress/)).toBeInTheDocument();
   });
 
   it("keeps the sample data label on the run page", async () => {
     serve(makeRun({ test_cases: parseRecords(SAMPLE_RECORDS[0]).cases }));
-    render(<RunWorkspace runId={1} />);
+    render(<WorkspaceHost runId={1} tab="results" />);
     expect(await screen.findByText("Sample data")).toBeInTheDocument();
   });
 
   it("can be changed otherwise", async () => {
     serve(makeRun({ status: "completed" }));
-    render(<RunWorkspace runId={1} />);
+    render(<WorkspaceHost runId={1} tab="results" />);
     expect(await screen.findByLabelText("new test case stdin")).toBeEnabled();
   });
 });

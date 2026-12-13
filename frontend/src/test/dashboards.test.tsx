@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { VerificationDashboard } from "../components/VerificationDashboard";
 import { MutationDashboard } from "../components/MutationDashboard";
-import { EvidencePanel } from "../components/EvidencePanel";
-import { evidenceView, sampleEvidence } from "./fixtures";
+import { sampleEvidence } from "./fixtures";
 
 describe("dashboards render the v1 contracts", () => {
   it("verification: counts, mismatch diff and MOCK badge come from the report", () => {
@@ -29,14 +28,18 @@ describe("dashboards render the v1 contracts", () => {
 
   it("mutation: lists generated tests with COBOL validation status", () => {
     render(<MutationDashboard report={sampleEvidence.mutation} generated={sampleEvidence.generated_tests} />);
-    expect(screen.getByText("Targeted generated tests")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "generated tests" })).toBeInTheDocument();
     expect(screen.getByText(/Boundary balance/)).toBeInTheDocument();
   });
 
-  it("evidence: stale warning and no machine final decision", () => {
-    render(<EvidencePanel view={evidenceView({ evidence: sampleEvidence, execution_modes: ["mock"], stale: true,
-      stale_reasons: ["evidence was produced for a different candidate"] }) as never} />);
-    expect(screen.getByRole("alert")).toHaveTextContent("STALE");
-    expect(screen.getByText(/Only a human reviewer approves or rejects/)).toBeInTheDocument();
+  it("mutation: a mutant without a rule association says so instead of guessing", () => {
+    const m = { ...sampleEvidence.mutation!, mutants: [{ ...sampleEvidence.mutation!.mutants[0], rule_ids: [] }] };
+    render(<MutationDashboard report={m} />);
+    expect(screen.getByText("no rule association")).toBeInTheDocument();
+  });
+
+  it("a missing mutation report is shown as not evaluated, not as a zero score", () => {
+    render(<MutationDashboard report={null} />);
+    expect(screen.getByText("Mutation analysis was not evaluated")).toBeInTheDocument();
   });
 });

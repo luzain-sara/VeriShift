@@ -1,73 +1,65 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Download, Pencil, ShieldCheck, Undo2 } from "lucide-react";
 import { api } from "../api/client";
-import { isV1, type EvidenceReport, type EvidenceView, type ReviewDecision, type Review, type Run, type TestCase } from "../api/types";
+import type { TestCase } from "../api/types";
 import { StatusBadge } from "../components/Badges";
 import { CodeEditor } from "../components/CodeEditor";
-import { EvidencePanel } from "../components/EvidencePanel";
 import { ExecutionPanel } from "../components/ExecutionPanel";
 import { MutationDashboard } from "../components/MutationDashboard";
-import { OutcomeBanner } from "../components/OutcomeBanner";
+import { PipelineStages } from "../components/PipelineStages";
 import { ProgressPanel } from "../components/ProgressPanel";
-import { ReviewPanel } from "../components/ReviewPanel";
-import { RulesPanel } from "../components/RulesPanel";
+import { RuleChips } from "../components/RuleMap";
+import { TabPanel, Tabs } from "../components/Tabs";
 import { VerificationDashboard } from "../components/VerificationDashboard";
-import { acceptBlocked, errorText, isActive, verificationOf } from "../lib/runState";
+import { EvidenceSummary, GapsPanel } from "../components/Workbench";
+import { evidenceOf, gapRows, mutationOf, ruleMappings } from "../lib/evidence";
+import { cobolName, pythonName } from "../lib/resources";
+import { errorText, verificationOf } from "../lib/runState";
+import type { RunSession } from "../lib/useRunSession";
 
-type Tab = "workspace" | "verification" | "mutation" | "review";
-export const POLL_MS = 1500;
+export { POLL_MS } from "../lib/useRunSession";
+type Tab = "gaps" | "results" | "mutation" | "preview";
+const TABS: Tab[] = ["gaps", "results", "mutation", "preview"];
 
-export function RunWorkspace({ runId }: { runId: number }) {
-  const [run, setRun] = useState<Run | null>(null);
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [evidence, setEvidence] = useState<EvidenceView | null>(null);
-  const [tab, setTab] = useState<Tab>("workspace");
+export function RunWorkspace({ runId, session, navigate, initialTab = null, startEditing = false }: {
+  runId: number; session: RunSession; navigate: (hash: string) => void; initialTab?: string | null; startEditing?: boolean;
+}) {
+  const { run, evidence, reviews, error, noPipeline, setNoPipeline, setRun, active, reload } = session;
+  const [tab, setTab] = useState<Tab>(TABS.includes(initialTab as Tab) ? (initialTab as Tab) : "gaps");
   const [python, setPython] = useState("");
-  const [testCases, setTestCases] = useState<TestCase[]>([]);
+  const [editing, setEditing] = useState(startEditing);
   const [editor, setEditor] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [noPipeline, setNoPipeline] = useState(false); // the backend said nobody will verify the last edit
+  const [rule, setRule] = useState<string | null>(null);
   const loadedPython = useRef("");
+  const bench = useRef<HTMLDivElement>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const [r, rv, ev] = await Promise.all([api.getRun(runId), api.listReviews(runId), api.evidence(runId)]);
-      setRun(r); setReviews(rv); setEvidence(ev);
-      // Polling can reload while the user types: only replace text they have not changed.
-      const previous = loadedPython.current;
-      const next = r.python_source ?? "";
-      loadedPython.current = next;
-      setPython((p) => (p === previous ? next : p));
-      setTestCases(r.test_cases ?? []);
-      setError(null);
-    } catch (e) { setError(errorText(e)); }
-  }, [runId]);
+  useEffect(() => { if (TABS.includes(initialTab as Tab)) { setTab(initialTab as Tab); bench.current?.scrollIntoView?.({ block: "start" }); } }, [initialTab]);
 
-  useEffect(() => { load(); }, [load]);
-
-  // Poll lightweight progress while the run is queued or running; reload everything when it stops.
-  const active = run?.status === "running" || (isActive(run) && !noPipeline);
+  // Polling can reload while the user types: only replace text they have not changed.
+  const serverPython = run?.python_source ?? "";
   useEffect(() => {
-    if (!active) return;
-    const t = setInterval(async () => {
-      try {
-        const p = await api.progress(runId);
-        if (!isActive(p)) load();
-        else setRun((r) => (r ? { ...r, status: p.status, progress: p.progress } : r));
-      } catch { /* transient; next tick retries */ }
-    }, POLL_MS);
-    return () => clearInterval(t);
-  }, [active, runId, load]);
+    const previous = loadedPython.current;
+    loadedPython.current = serverPython;
+    setPython((p) => (p === previous ? serverPython : p));
+  }, [serverPython]);
 
-  if (!run) return error ? <p role="alert" className="error">This run could not be loaded: {error}</p>
-    : <p className="muted">Loading run…</p>;
+  const mappings = useMemo(() => ruleMappings(run?.business_rules), [run?.business_rules]);
+  const selected = mappings.find((m) => m.rule.id === rule) ?? null;
+  const cobolHl = useMemo(() => selected?.cobolLines ?? [], [selected]);
+  const pyHl = useMemo(() => selected?.pythonLines ?? [], [selected]);
 
-  const ev = isV1<EvidenceReport>(run.evidence) ? run.evidence : null;
+  if (!run) return error ? <div className="page"><p role="alert" className="notice bad">This run could not be loaded: {error}</p></div>
+    : <div className="page"><p className="loading">Loading run…</p></div>;
+
+  const dirty = python !== serverPython;
+  const ev = evidenceOf(run);
   const verification = ev?.verification ?? run.verification;
-  const mutation = ev?.mutation ?? run.mutation;
-  const dirty = python !== (run.python_source ?? "");
+  const mutation = mutationOf(run) ?? run.mutation;
+  const running = run.status === "running";
+  const gaps = gapRows(run).length;
 
   async function saveCandidate() {
     if (!editor.trim()) { setMsg("Enter your name to save an edit"); return; }
@@ -83,70 +75,93 @@ export function RunWorkspace({ runId }: { runId: number }) {
     setMsg(res.reverification === "queued"
       ? "Candidate saved. Previous evidence cleared; reverification queued."
       : "Candidate saved. Previous evidence cleared. No verification pipeline is registered yet, so reverification has NOT started.");
-    await load();
+    setEditing(false);
+    await reload();
   }
 
   async function saveTestCases(tc: TestCase[]) {
     const saved = await api.updateRun(runId, { test_cases: tc });
-    setTestCases(saved.test_cases ?? tc); // only once the backend has it
     setRun(saved); // the server cleared the old results and queued verification
     setNoPipeline(false);
     setMsg("Test case saved. Previous results cleared; verification of all test cases queued.");
-    await load();
+    await reload();
   }
 
-  async function decide(decision: ReviewDecision, reviewer: string, comment: string) {
-    await api.addReview(runId, { reviewer, decision, comment, target: "candidate" });
-    setReviews(await api.listReviews(runId));
+  function inspect() {
+    if (dirty && !window.confirm("You have unsaved changes to the candidate. Leave without saving?")) return;
+    navigate(`#/runs/${runId}/evidence`);
   }
+  function undo() { setPython(serverPython); setEditing(false); }
 
+  const hasCandidate = !!serverPython.trim() || !!python.trim();
+  const emptyText = run.status === "failed" ? "The run failed before a candidate was produced."
+    : run.status === "completed" ? "This run finished without a Python candidate."
+    : "The candidate appears here once Gemini has translated the COBOL.";
   return (
-    <div>
-      <header className="run-head">
-        <h2>{run.name} <StatusBadge status={run.status} /></h2>
-        <a className="button" href={api.exportUrl(runId)} download>Export report (JSON)</a>
+    <div className="page workspace-page">
+      <header className="ws-head">
+        <div>
+          <p className="section-label" style={{ marginBottom: 6 }}>// 02 &nbsp;MODERNIZATION WORKSPACE</p>
+          <h1><span className="run-title" title={run.name}>{run.name}</span><StatusBadge status={run.status} /></h1>
+          <div className="meta"><span>Run ID: #R-{String(run.id).padStart(3, "0")}</span><span>·</span><span>Created {new Date(run.created_at).toLocaleString()}</span></div>
+        </div>
+        <div className="ws-actions">
+          <a className="btn" href={api.exportUrl(runId)} download><Download size={15} aria-hidden="true" />Export report (JSON)</a>
+          <button type="button" className="btn dark" onClick={inspect}><ShieldCheck size={15} aria-hidden="true" />Inspect Evidence</button>
+        </div>
       </header>
-      {error && <p role="alert" className="error">The latest state could not be loaded: {error}. This page may be out of date.</p>}
-      <OutcomeBanner run={run} stale={evidence?.stale ?? false} />
-      <ProgressPanel run={run} noPipeline={noPipeline} />
-      <nav className="tabs" role="tablist">
-        {(["workspace", "verification", "mutation", "review"] as Tab[]).map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
-            {t === "review" ? "evidence & review" : t}
-          </button>
-        ))}
-      </nav>
 
-      {tab === "workspace" && (
+      {error && <p role="alert" className="notice bad" style={{ marginBottom: 16 }}>The latest state could not be loaded: {error}. This page may be out of date.</p>}
+      <ProgressPanel run={run} noPipeline={noPipeline} />
+      <PipelineStages run={run} reviews={reviews} />
+
+      <RuleChips mappings={mappings} selected={rule} onSelect={setRule} />
+      <div className="editors">
+        <CodeEditor label="COBOL (reference)" language="cobol" value={run.cobol_source} readOnly filename={cobolName(run)} highlight={cobolHl} height="clamp(260px, 34vh, 360px)" />
         <div>
-          <div className="split">
-            <CodeEditor label="COBOL (reference)" language="cobol" value={run.cobol_source} readOnly />
-            <CodeEditor label="Python candidate" language="python" value={python} onChange={setPython}
-                        readOnly={run.status === "running"} />
-          </div>
-          <div className="row">
-            <input aria-label="editor name" placeholder="your name" value={editor} onChange={(e) => setEditor(e.target.value)} />
-            <button onClick={saveCandidate} disabled={!dirty || saving || run.status === "running"}>Save candidate edit</button>
-            {dirty && <span className="muted small">unsaved changes — saving clears existing evidence</span>}
-          </div>
-          {saveError && <p role="alert" className="error">{saveError}</p>}
-          {msg && <p role="status" className="note">{msg}</p>}
-          <h3>Business rules</h3>
-          <RulesPanel rules={run.business_rules} />
-          <ExecutionPanel cobolSource={run.cobol_source} pythonSource={python} testCases={testCases}
-                          onTestCasesChange={saveTestCases} locked={active} />
+          <CodeEditor label="Python candidate" language="python" value={python} onChange={setPython} filename={pythonName(run)}
+                      readOnly={!editing || running} highlight={pyHl} emptyTitle="No Python candidate" emptyText={emptyText} height="clamp(260px, 34vh, 360px)" />
         </div>
-      )}
-      {tab === "verification" && <VerificationDashboard report={verification} />}
-      {tab === "mutation" && <MutationDashboard report={mutation} generated={ev?.generated_tests} />}
-      {tab === "review" && (
-        <div>
-          <EvidencePanel view={evidence} />
-          <ReviewPanel reviews={reviews} onDecision={decide} onEdit={() => setTab("workspace")}
-                       acceptBlockedReason={acceptBlocked(run, evidence, dirty)}
-                       mock={!!evidence && verificationOf(evidence)?.execution_mode === "mock"} />
-        </div>
-      )}
+      </div>
+      <div className="save-row">
+        {!editing
+          ? <button type="button" className="btn edit" onClick={() => setEditing(true)} disabled={running || !hasCandidate}><Pencil size={15} aria-hidden="true" />Edit candidate</button>
+          : (
+            <>
+              <input aria-label="editor name" placeholder="your name" value={editor} onChange={(e) => setEditor(e.target.value)} />
+              <button type="button" className="btn primary" onClick={saveCandidate} disabled={!dirty || saving || running}>{saving ? "Saving…" : "Save candidate edit"}</button>
+              <button type="button" className="btn" onClick={undo} disabled={saving}><Undo2 size={15} aria-hidden="true" />Cancel</button>
+              {dirty && <span className="muted small">unsaved changes — saving clears existing evidence</span>}
+            </>
+          )}
+        {running && <span className="muted small">The candidate cannot be edited while the run is in progress.</span>}
+      </div>
+      {saveError && <p role="alert" className="notice bad" style={{ marginTop: 10 }}>{saveError}</p>}
+      {msg && <p role="status" className="notice" style={{ marginTop: 10 }}>{msg}</p>}
+
+      <div className="workbench" ref={bench}>
+        <Tabs label="evidence workbench" idPrefix="wb" active={tab} onChange={(t) => setTab(t as Tab)} tabs={[
+          { id: "gaps", label: "Verification Gaps", count: mutation ? gaps : undefined },
+          { id: "results", label: "Test Results", count: verificationOf(run)?.total },
+          { id: "mutation", label: "Mutation Analysis" },
+          { id: "preview", label: "Evidence Preview" },
+        ]} />
+        <TabPanel active={tab} idPrefix="wb" scroll>
+          {tab === "gaps" && <GapsPanel run={run} />}
+          {tab === "results" && (
+            <>
+              <VerificationDashboard report={verification} />
+              <details style={{ marginTop: 16 }}>
+                <summary><b>Sandbox runner</b> — run COBOL and Python on the test cases</summary>
+                <ExecutionPanel cobolSource={run.cobol_source} pythonSource={python} testCases={run.test_cases ?? []}
+                                onTestCasesChange={saveTestCases} locked={active} />
+              </details>
+            </>
+          )}
+          {tab === "mutation" && <MutationDashboard report={mutation} generated={ev?.generated_tests} limitations={ev?.limitations} />}
+          {tab === "preview" && <EvidenceSummary run={run} view={evidence} onInspect={inspect} />}
+        </TabPanel>
+      </div>
     </div>
   );
 }

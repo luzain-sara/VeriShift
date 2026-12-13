@@ -10,7 +10,11 @@
     "test": "node scripts/run-vitest.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource/anton": "^5.3.1",
     "@monaco-editor/react": "^4.7.0",
+    "lucide-react": "^1.91.0",
     "monaco-editor": "^0.58.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

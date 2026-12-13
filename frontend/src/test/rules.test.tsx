@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { VerificationReport } from "../api/types";
 import { acceptBlocked, outcome } from "../lib/runState";
-import { RunWorkspace } from "../pages/RunWorkspace";
+import { WorkspaceHost } from "./host";
 import { mockFetch } from "./fetchMock";
 import { evidenceView, makeRun } from "./fixtures";
 
@@ -43,20 +43,20 @@ describe("adding a test case", () => {
       "PATCH /api/runs/1": () => { current = after; return { status: 200, json: after }; },
     });
     const u = userEvent.setup();
-    render(<RunWorkspace runId={1} />);
+    render(<WorkspaceHost runId={1} tab="results" />);
     expect(await screen.findByText(/Adding a case clears the current results and verifies the run again/)).toBeInTheDocument();
     expect(screen.queryByText(/does not verify the run again/)).not.toBeInTheDocument();
     await u.type(screen.getByLabelText("new test case stdin"), "X");
     await u.click(screen.getByText("Add case"));
-    await waitFor(() => expect(screen.getByLabelText("verification outcome")).toHaveTextContent("Not verified yet"));
-    expect(screen.getByRole("status")).toHaveTextContent(/Test case saved.*verification/i);
+    await waitFor(() => expect(screen.getByLabelText("pipeline progress")).toHaveTextContent("Waiting to start"));
+    expect(screen.getByText(/Test case saved.*verification/i)).toBeInTheDocument();
   });
 
   it("shows why the server refused it", async () => {
     mockFetch({ "GET /api/runs/1": makeRun(), "GET /api/runs/1/reviews": [], "GET /api/runs/1/evidence": evidenceView(),
       "PATCH /api/runs/1": () => ({ status: 409, json: { detail: "cannot change the Python candidate or test cases while the run is running" } }) });
     const u = userEvent.setup();
-    render(<RunWorkspace runId={1} />);
+    render(<WorkspaceHost runId={1} tab="results" />);
     await u.type(await screen.findByLabelText("new test case stdin"), "X");
     await u.click(screen.getByText("Add case"));
     expect(await screen.findByRole("alert")).toHaveTextContent("while the run is running");

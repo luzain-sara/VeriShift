@@ -66,7 +66,7 @@ export function outcome(run: Run, stale: boolean): Outcome {
   }
   if (run.status === "failed")
     return { tone: "warn", title: `Run failed after ${cases(v.total)} matched`, detail: `${mock}Later checks did not finish.` };
-  const title = `Outputs match on ${v.total === 1 ? "the only test case" : `all ${cases(v.total)}`}`;
+  const title = `All executed tests matched (${v.total === 1 ? "the only test case" : `all ${cases(v.total)}`})`;
   return { tone: mock ? "warn" : "ok", title, detail: `${mock}This does not prove the programs are equivalent; a human must review it.` };
 }
 
@@ -100,7 +100,7 @@ export function situation(run: Run, noPipeline: boolean): Situation {
   if (run.status === "running")
     return { title: p ? stageLabel(p.stage) : "Running", explain: p?.message ?? "", next: null };
   if (run.status === "failed") {
-    const message = p?.message ?? "", error = /^Pipeline stopped \((\w+)\)/.exec(message)?.[1];
+    const message = p?.message ?? "", error = /^Pipeline stopped \((\w+)(?:: \w+)?\)/.exec(message)?.[1];
     const during = p && p.stage !== "incomplete" ? ` while: ${stageLabel(p.stage)}` : "";
     if (error) return { title: `Run failed${during}`, next: retry, technical: message,
       explain: ERRORS[error] ?? "Something unexpected stopped the pipeline." };
