@@ -11,6 +11,7 @@ from .intelligence import modernize
 from .mutation import mutate, retest_mutations
 from .verification import verify
 from .review import SUITE_BINDING, test_suite_sha256
+from .semantics import refine_mappings
 
 # One process-wide coordinator lock avoids concurrent writes through the minimal RunStore.
 # Distributed workers must use a durable atomic claim in the production RunStore adapter.
@@ -27,10 +28,13 @@ class PipelineFailure(RuntimeError):
 
 def _rules(metadata, cobol, candidate):
     rules = []
+    bound_ids = set()
     digest = source_sha256(candidate)
     for item in metadata or []:
         data = dict(item)
         mapped_candidate = data.pop('candidate_sha256', None)
+        if mapped_candidate == digest:
+            bound_ids.add(data.get('id'))
         if mapped_candidate != digest:
             data['python_lines'] = []
             data['uncertainties'] = [*data.get('uncertainties', []),
@@ -42,6 +46,9 @@ def _rules(metadata, cobol, candidate):
         rules.append(rule)
     if len({r.id for r in rules}) != len(rules):
         raise ValueError('duplicate rule IDs')
+    if candidate.strip() and bound_ids:
+        refined = {r.id: r for r in refine_mappings(cobol, candidate, [r for r in rules if r.id in bound_ids])}
+        rules = [refined.get(r.id, r) for r in rules]
     return rules
 
 
@@ -91,15 +98,20 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
         if mode == 'reverify' and (candidate is None or not candidate.strip()):
             raise PipelineConflict('candidate reverification requires an existing nonempty Python candidate')
         expected_candidate = candidate
+        expected_suite = test_suite_sha256(original.test_cases or [])
 
         def write(**fields):
-            nonlocal expected_candidate
+            nonlocal expected_candidate, expected_suite
             current = store.get(run_id)
             if current.cobol_source != cobol or current.python_source != expected_candidate:
                 raise PipelineConflict('source changed during pipeline; stale results were not published')
+            if test_suite_sha256(current.test_cases or []) != expected_suite:
+                raise PipelineConflict('input suite changed during pipeline; stale results were not published')
             store.update(run_id, RunResultsUpdate(**fields))
             if 'python_source' in fields:
                 expected_candidate = fields['python_source']
+            if 'test_cases' in fields:
+                expected_suite = test_suite_sha256(fields['test_cases'])
 
         def progress(name):
             nonlocal stage
@@ -146,6 +158,7 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
                   unsupported_constructs=original.unsupported_constructs)
         else:
             rules = _rules(original.business_rules, cobol, candidate)
+            write(business_rules=[r.model_dump(mode='json') | {'candidate_sha256': source_sha256(candidate)} for r in rules])
         limitations.extend(note for rule in rules for note in rule.uncertainties)
         limitations.extend(protocol.uncertainties)
         progress('comparing')

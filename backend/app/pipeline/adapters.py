@@ -32,9 +32,11 @@ class LoanRecord(Contract):
         return value
 
     def wire(self, protocol: ProtocolSpec = ProtocolSpec()) -> str:
-        if self.balance > protocol.max_balance or self.rate > protocol.max_rate or self.days > protocol.max_days:
+        # Frozen Pydantic model_copy updates bypass validation; serialization is a domain boundary.
+        record = LoanRecord.model_validate(self.model_dump(warnings=False))
+        if record.balance > protocol.max_balance or record.rate > protocol.max_rate or record.days > protocol.max_days:
             raise UnsupportedInput("record exceeds configured conservative domain")
-        return f"{self.loan_id}|{self.balance:.2f}|{self.rate:.2f}|{self.days}"
+        return f"{record.loan_id}|{record.balance:.2f}|{record.rate:.2f}|{record.days}"
 
 
 def parse_record(text: str, protocol: ProtocolSpec = ProtocolSpec()) -> LoanRecord:

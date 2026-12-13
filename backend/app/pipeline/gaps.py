@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import ast
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_FLOOR, ROUND_CEILING
 import hashlib
+import operator
 import re
 
 from app.reports import ComparisonPolicy, GeneratedTest
@@ -12,6 +13,7 @@ from .adapters import LoanRecord, parse_record, parse_transcript, serialize_reco
 from .contracts import (Budget, BudgetExceeded, Executor, GapResult, GeminiGateway,
                         MutationArtifacts, ProtocolSpec, RuleContract, TestWitness)
 from .intelligence import IntelligenceError, propose_tests
+from .semantics import field_provenance, mapping_usable
 from .verification import compare, execute_checked, verify
 
 
@@ -25,6 +27,11 @@ _ALIASES = {
 def _number(node: ast.AST) -> Decimal | None:
     if isinstance(node, ast.Constant) and type(node.value) in (int, float):
         value = Decimal(str(node.value))
+    elif isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+        value = _number(node.operand)
+        if value is None:
+            return None
+        value = -value if isinstance(node.op, ast.USub) else value
     elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'Decimal'
           and len(node.args) == 1 and not node.keywords and isinstance(node.args[0], ast.Constant)
           and isinstance(node.args[0].value, str) and len(node.args[0].value) <= 30):
@@ -39,7 +46,8 @@ def _number(node: ast.AST) -> Decimal | None:
 
 def _boundary(candidate: str, mutant: str, line: int, rules: list[RuleContract]) -> tuple[str, Decimal] | None:
     """Recognize one changed simple comparison; descriptions never determine thresholds."""
-    original = [n for n in ast.walk(ast.parse(candidate, feature_version=(3, 11))) if isinstance(n, ast.Compare)]
+    tree = ast.parse(candidate, feature_version=(3, 11))
+    original = [n for n in ast.walk(tree) if isinstance(n, ast.Compare)]
     changed = [n for n in ast.walk(ast.parse(mutant, feature_version=(3, 11))) if isinstance(n, ast.Compare)]
     if len(original) != len(changed):
         return None
@@ -49,14 +57,24 @@ def _boundary(candidate: str, mutant: str, line: int, rules: list[RuleContract])
     first, second = differences[0]
     if not first.lineno <= line <= first.end_lineno or len(first.ops) != 1 or len(second.ops) != 1:
         return None
-    if not any(any(first.lineno <= anchor <= first.end_lineno for anchor in rule.python_lines) for rule in rules):
+    if not any(mapping_usable(rule) and any(first.lineno <= anchor <= first.end_lineno for anchor in rule.python_lines)
+               for rule in rules):
         return None
+    fields = field_provenance(candidate)
+    protocol_split = any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                         and n.func.attr == 'split' and len(n.args) == 1
+                         and isinstance(n.args[0], ast.Constant) and n.args[0].value == '|'
+                         for n in ast.walk(tree))
     for variable, threshold in ((first.left, first.comparators[0]), (first.comparators[0], first.left)):
         if not isinstance(variable, ast.Name):
             continue
-        field = _ALIASES.get(variable.id.lower())
+        # Never restore a protocol variable whose provenance was invalidated by a transform.
+        # Compatibility aliases remain only for narrow fixtures without protocol extraction.
+        field = fields.get(variable.id)
+        if field is None and not protocol_split:
+            field = _ALIASES.get(variable.id.lower())
         value = _number(threshold)
-        if field and value is not None:
+        if field in {'balance', 'rate', 'days'} and value is not None:
             return field, value
     return None
 
@@ -82,17 +100,53 @@ def _seeds(cases: list[TestCase], protocol: ProtocolSpec) -> list[LoanRecord]:
     return records
 
 
-def _deterministic(seeds: list[LoanRecord], field: str, threshold: Decimal, protocol: ProtocolSpec):
-    for value in (threshold - 1, threshold, threshold + 1):
-        for seed in seeds:
-            if field == 'days' and value != value.to_integral_value():
-                continue
+_OPERATIONS = {ast.Gt: operator.gt, ast.GtE: operator.ge, ast.Lt: operator.lt,
+               ast.LtE: operator.le, ast.Eq: operator.eq, ast.NotEq: operator.ne}
+
+
+def _predicate(node: ast.Compare, value: Decimal) -> bool | None:
+    if len(node.ops) != 1 or len(node.comparators) != 1 or type(node.ops[0]) not in _OPERATIONS:
+        return None
+    left, right = node.left, node.comparators[0]
+    if isinstance(left, ast.Name) and (number := _number(right)) is not None:
+        return _OPERATIONS[type(node.ops[0])](value, number)
+    if isinstance(right, ast.Name) and (number := _number(left)) is not None:
+        return _OPERATIONS[type(node.ops[0])](number, value)
+    return None
+
+
+def _deterministic(seeds: list[LoanRecord], field: str, threshold: Decimal, protocol: ProtocolSpec,
+                   *, candidate: str = '', mutant: str = '', stop_after_seed=None):
+    step = Decimal(1) if field == 'days' else Decimal('0.01')
+    lower = (threshold / step).to_integral_value(rounding=ROUND_FLOOR) * step
+    upper = (threshold / step).to_integral_value(rounding=ROUND_CEILING) * step
+    values = list(dict.fromkeys(v.copy_abs() if v.is_zero() else v
+                               for v in (lower, upper, lower - step, upper + step)))
+    if candidate and mutant:
+        original = [n for n in ast.walk(ast.parse(candidate, feature_version=(3, 11))) if isinstance(n, ast.Compare)]
+        changed = [n for n in ast.walk(ast.parse(mutant, feature_version=(3, 11))) if isinstance(n, ast.Compare)]
+        differences = [(a, b) for a, b in zip(original, changed) if ast.dump(a) != ast.dump(b)]
+        if len(original) == len(changed) and len(differences) == 1:
+            first, second = differences[0]
+            values.sort(key=lambda v: not (_predicate(first, v) is not None
+                                           and _predicate(second, v) is not None
+                                           and _predicate(first, v) != _predicate(second, v)))
+    emitted = set()
+    # Try distinguishing values and their neighbors in one context before varying seed records.
+    for seed in seeds:
+        for value in values:
             data = seed.model_dump()
             data[field] = int(value) if field == 'days' else value
             try:
-                yield LoanRecord.model_validate(data).wire(protocol)
+                record = LoanRecord.model_validate(data)
+                fingerprint = _key(record)
+                if fingerprint not in emitted:
+                    emitted.add(fingerprint)
+                    yield record.wire(protocol)
             except ValueError:
                 continue
+        if stop_after_seed is not None and stop_after_seed():
+            return
 
 
 def _protocol_text(result: ExecResult, policy: ComparisonPolicy) -> str:
@@ -134,6 +188,9 @@ def strengthen(cobol_source: str, candidate: str, mutations: MutationArtifacts,
     for mutant in mutations.report.mutants:
         if mutant.status != 'survived':
             continue
+        if any(identifier in rule_map and not mapping_usable(rule_map[identifier]) for identifier in mutant.rule_ids):
+            remaining.append(f'{mutant.id}: source-linked rule mapping is explicitly unverified; no guessed generation context')
+            continue
         associated = [rule_map[identifier] for identifier in mutant.rule_ids if identifier in rule_map]
         if not associated or len(associated) != len(mutant.rule_ids):
             remaining.append(f'{mutant.id}: missing source-linked rule context; no guessed test')
@@ -142,7 +199,9 @@ def strengthen(cobol_source: str, candidate: str, mutations: MutationArtifacts,
             budget.remaining_seconds()
             boundary = _boundary(candidate, mutations.sources[mutant.id], mutant.line, associated)
             if boundary is not None and seeds:
-                proposals = _deterministic(seeds, *boundary, protocol)
+                proposals = _deterministic(seeds, *boundary, protocol, candidate=candidate,
+                                           mutant=mutations.sources[mutant.id],
+                                           stop_after_seed=lambda: distinguished)
             else:
                 if budget.used.get('api_calls', 0) >= budget.max_api_calls:
                     remaining.append(f'{mutant.id}: boundary is unsupported or ambiguous; no API allowance')

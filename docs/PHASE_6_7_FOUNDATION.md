@@ -1,8 +1,10 @@
 # Phase 6 coordinator and Phase 7 review foundation
 
-Current combined working-tree validation: **220 passed, zero failures, zero skipped** (Phase 8B; the Phase 8A 207-test baseline plus 13 dataset tests),
+Current combined working-tree validation: **316 passed, zero failures, zero skipped** (final QA; 268 baseline plus 48 regressions),
 on Python 3.11.18. Historical checkpoints: 169, then 176 after seven entry-point tests;
 Phase 8A adds 31 portability/semantic/batch regressions. See PHASE_8A_COMPLETION.md.
+Final real strengthening evidence is in [PHASE_8C_CORRECTION_VALIDATION.md](PHASE_8C_CORRECTION_VALIDATION.md).
+The later final-QA replay and freeze gates are in [FINAL_CORE_QA.md](FINAL_CORE_QA.md).
 
 Implemented scope: a callable bounded coordinator, validated review summaries, same-mutant
 rescoring, and an explicitly gated live modernization smoke. Startup/HTTP adapters, distributed
