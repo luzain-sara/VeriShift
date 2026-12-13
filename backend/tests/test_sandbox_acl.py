@@ -39,8 +39,11 @@ def test_case_folder_and_its_input_files_are_granted_without_following_links(acl
     case = TestCase(id="t", files={"in.txt": "a", "b.dat": "b"})
     r = sandbox.run_case(PY, "x", case, runner=lambda c, **k: seen.append(c) or proc(c))
     assert r.status == ExecStatus.ok
-    work = str(volume(seen[0]))
-    assert calls[0] == ["/usr/bin/setfacl", "-P", "-m", f"u:10001:rwx,d:u:{os.getuid()}:rwx", work]
+    # Windows may give setfacl the short 8.3 form of the temp folder and volume() the long one.
+    def real(path):
+        return os.path.normcase(os.path.realpath(path))
+    assert calls[0][:-1] == ["/usr/bin/setfacl", "-P", "-m", f"u:10001:rwx,d:u:{os.getuid()}:rwx"]
+    assert real(calls[0][-1]) == real(volume(seen[0]))
     assert calls[1][:4] == ["/usr/bin/setfacl", "-P", "-m", "u:10001:rw"]
     assert sorted(os.path.basename(p) for p in calls[1][4:]) == ["b.dat", "in.txt"]
     assert not any(a in ("-R", "--recursive") for c in calls for a in c)
