@@ -164,6 +164,37 @@ def test_missing_docker_fails_the_run_with_honest_evidence(api, monkeypatch):
     assert run["mutation"] is None
 
 
+def test_test_cases_patched_during_a_run_are_verified_not_overwritten(api, gemini, monkeypatch):
+    """The core refuses to publish over a changed suite; the worker must verify the new one."""
+    ids, patched = [], []
+    extra = {"id": "I-extra", "stdin": "L009|500.00|1.00|31\nEND\n", "origin": "manual"}
+
+    def docker(cmd, **kw):
+        if cmd[1] == "run" and not patched:
+            ready.wait(10)
+            patched.append(api.patch(f"/api/runs/{ids[0]}", json={"test_cases": CASES + [extra]}).json()["status"])
+        return fake_docker(cmd, **kw)
+    monkeypatch.setattr(sandbox, "DEFAULT_RUNNER", docker)
+    ready = threading.Event()
+    ids.append(create(api, python_source=candidate_source(30), business_rules=[RULE])["id"])
+    ready.set()
+    run = wait(api, ids[0])
+    assert patched == ["running"] and run["status"] == "completed"
+    stored = {c["id"]: c for c in run["test_cases"]}
+    assert stored["I-extra"]["stdin"] == extra["stdin"]  # the person's edit survived
+    assert "I-extra" in {c["test_case_id"] for c in run["evidence"]["verification"]["cases"]}
+    assert api.get(f"/api/runs/{ids[0]}/evidence").json()["stale"] is False
+
+
+def test_reverification_stores_rules_bound_to_the_verified_candidate(api, gemini):
+    from app.pipeline.contracts import source_sha256
+    run = wait(api, create(api, python_source=candidate_source(31), business_rules=[RULE])["id"])
+    assert run["status"] == "completed"
+    [rule] = run["business_rules"]
+    assert rule["id"] == RULE["id"] and rule["candidate_sha256"] == source_sha256(candidate_source(31))
+    assert rule["cobol_lines"] == RULE["cobol_lines"] and gemini.requests == 0
+
+
 # ---------- without configuration ----------
 
 def test_without_gemini_configuration_the_api_still_works(client):

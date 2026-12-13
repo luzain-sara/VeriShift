@@ -87,3 +87,18 @@ def test_a_job_cannot_write_over_python_that_someone_replaced(client, rid):
     assert job.settle(rid, "x") is True
     run = store.get(rid)
     assert run.status == RunStatus.pending and run.progress.stage == "queued"
+
+
+def test_a_job_cannot_write_over_test_cases_that_someone_replaced(client, rid):
+    job = SqliteRunStore()
+    job.begin(rid)
+    job.update(rid, RunResultsUpdate(status="running"))
+    mine = [{"id": "a", "stdin": "1\n"}, {"id": "g", "stdin": "2\n", "origin": "generated"}]
+    job.update(rid, RunResultsUpdate(test_cases=mine))  # the job's own suite change is fine
+    client.patch(f"/api/runs/{rid}", json={"test_cases": [{"id": "human", "stdin": "3\n"}]})
+    with pytest.raises(PipelineConflict):
+        job.update(rid, RunResultsUpdate(status="completed", test_cases=mine))
+    assert [c.id for c in store.get(rid).test_cases] == ["human"]
+    assert job.settle(rid, "x") is True
+    run = store.get(rid)
+    assert run.status == RunStatus.pending and run.progress.stage == "queued"

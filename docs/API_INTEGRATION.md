@@ -239,8 +239,8 @@ backend's environment and `backend/requirements-core.txt` is installed. Otherwis
   the COBOL is translated by Gemini first; with a candidate, that candidate is verified. Runs without test cases are only stored; adding cases later does not start them, and saving a candidate on such a run marks it `failed` with a message saying so.
 - **One job at a time.** Jobs run in order on one worker thread. Several requests for the same waiting run become one job.
 - **One backend process per database.** Several processes would each recover and run the same jobs.
-- **PATCH of `python_source` during a run:** the running job's results are discarded at its next write, the run returns to `queued`, and the new
-  code is verified. A `test_cases` change during a run is not protected: the job's final result can overwrite it.
+- **PATCH of `python_source` or `test_cases` during a run:** the running job's results are discarded at its next write, the run returns to
+  `queued`, and it is verified again with the new inputs. The person's edit is never overwritten.
 - **Restart:** runs left `running` are marked `failed`; runs still `queued` are queued again. If the pipeline is not configured, queued runs are
   marked `failed` with a message saying so. Edit the candidate to queue a failed run again.
 
