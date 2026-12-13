@@ -53,7 +53,16 @@ def build_review_report(run: Run) -> dict:
     accepted = [g for g in evidence.generated_tests if g.accepted]
     if any(g.id not in verified_ids for g in accepted):
         issues.append('Some accepted generated tests are outside the final verified suite.')
+    case_map = {case.id: case for case in run.test_cases or []}
+    if any(g.id != g.case.id or case_map.get(g.id) != g.case or g.case.origin != 'generated'
+           or not g.kills_target or not g.target_mutant_ids for g in accepted):
+        issues.append('Accepted generated-test inputs or distinguishing claims differ from the verified suite.')
     mutation = evidence.mutation
+    if mutation is not None:
+        targets = {m.id: m for m in mutation.mutants}
+        if any(not set(g.target_mutant_ids) <= targets.keys() or not any(
+                g.id in targets[t].killed_by for t in g.target_mutant_ids if t in targets) for g in accepted):
+            issues.append('Accepted generated target claims lack supporting final mutation evidence.')
     return {'run_id': run.id, 'status': run.status.value,
             'ready_for_human_review': run.status == 'completed' and not issues,
             'execution_mode': evidence.execution_mode,

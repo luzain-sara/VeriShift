@@ -11,7 +11,7 @@ import sys
 import time
 from typing import Any, Callable
 
-from pydantic import Field, ValidationError
+from pydantic import Field
 
 from .contracts import (Budget, BudgetExceeded, Contract, GeminiGateway, Modernization,
                         ProtocolSpec, ResponseT, RuleContract)
@@ -126,7 +126,9 @@ class GoogleGeminiGateway:
                 if not isinstance(text, str) or not text.strip():
                     raise ValueError("empty structured output")
                 parsed = schema.model_validate_json(text)
-            except (ValueError, ValidationError, AttributeError, TypeError):
+            except BudgetExceeded:
+                raise
+            except Exception:
                 raise IntelligenceError("invalid_response", "Gemini returned empty or invalid structured JSON; inspect schema compatibility.") from None
             if self.cache_size:
                 self._cache[key] = parsed.model_dump_json()
@@ -182,6 +184,9 @@ def modernize(cobol_source: str, protocol: ProtocolSpec, rule_context: list[Rule
               gemini: GeminiGateway, budget: Budget) -> Modernization:
     if not cobol_source.strip():
         raise ValueError("COBOL source is empty")
+    identifiers = [rule.id for rule in rule_context]
+    if any(not identifier.strip() for identifier in identifiers) or len(set(identifiers)) != len(identifiers):
+        raise ValueError("Business-rule context identifiers must be nonblank and unique")
     for rule in rule_context:
         rule.validate_sources(cobol_source)
     prompt = _prompt(_protocol_instructions(protocol), {
@@ -190,10 +195,14 @@ def modernize(cobol_source: str, protocol: ProtocolSpec, rule_context: list[Rule
     })
     result = gemini.generate(prompt, Modernization, budget=budget, max_tokens=16000)
     try:
+        if any(not rule.id.strip() for rule in result.rules):
+            raise ValueError('blank rule ID')
         result.validate_sources(cobol_source)
     except ValueError:
         raise IntelligenceError("source_mapping", "Gemini source mappings are invalid for the supplied sources.") from None
     validate_candidate(result.candidate, protocol)
+    from .semantics import refine_mappings
+    result = result.model_copy(update={'rules': tuple(refine_mappings(cobol_source, result.candidate, list(result.rules)))})
     uncertainties = list(result.uncertainties)
     uncertainties.append("Static validation only; protocol preservation and behavior require sandboxed differential execution.")
     for rule in result.rules:

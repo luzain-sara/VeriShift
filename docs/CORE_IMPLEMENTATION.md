@@ -1,5 +1,9 @@
 # Core intelligence and verification: Phases 2–5
 
+Historical Phase2-5 record. Current final QA, real replay and freeze gates are in
+[FINAL_CORE_QA.md](FINAL_CORE_QA.md); exact integration interfaces are in
+[CORE_FREEZE_HANDOFF.md](CORE_FREEZE_HANDOFF.md).
+
 This implementation uses the Phase 1B contracts unchanged. Public models remain the pinned,
 unchanged `app.schemas` and `app.reports` dependencies. No startup wiring, production executor,
 frontend changes, branch merges, commits or pushes are included.
@@ -56,7 +60,7 @@ Each mutant is derived from unchanged candidate text with one source edit. P0 op
 `> -> >=`, `< -> <=`, `== -> !=`, threshold +/-1, and selected source-mapped numeric constants
 (including Decimal values). Infrastructure failures and truncated evidence are not scored as survivors
 or kills; incomplete analysis is explicit. Runtime/compile failures are invalid; timeouts are separate.
-Suspected equivalence is not inferred from passing tests. Arithmetic/rounding mutations remain P1.
+Suspected equivalence is not inferred from passing tests. Arithmetic/rounding operators remain outside this bounded operator set; this is a coverage limitation.
 
 Gap generation derives thresholds from original/mutant AST differences, associates rule context,
 and considers representable neighboring values. It validates the existing loan protocol and

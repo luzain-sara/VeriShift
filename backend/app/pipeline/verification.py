@@ -65,12 +65,15 @@ def execute_checked(request: ExecuteRequest, *, execute: Executor, budget: Budge
     if request.timeout_seconds is not None:
         limit = min(limit, request.timeout_seconds)
     request.timeout_seconds = limit
+    dispatched = request.model_copy(deep=True)
     try:
         response = execute(request, budget=budget)
     finally:
         charged = budget.used.get("executions", 0) - before
         if charged < count:
             budget.reserve(executions=count - charged)
+    if request != dispatched:
+        raise ValueError("executor mutated the dispatched source, inputs or execution options")
     budget.remaining_seconds()
     response = ExecuteResponse.model_validate(response.model_dump())
     if response.language != request.language or response.mode != request.mode:
@@ -166,6 +169,7 @@ def report_from_results(cobol_source: str, candidate: str, cases: list[TestCase]
     Callers reusing results must bind them to identical sources, inputs and policy;
     a report alone does not contain enough input metadata to establish a safe cache.
     """
+    policy = ComparisonPolicy.model_validate(policy.model_dump())
     cases = _cases(cases)
     ids = [case.id for case in cases]
     if [r.test_case_id for r in cobol_results] != ids or [r.test_case_id for r in python_results] != ids:
@@ -185,6 +189,7 @@ def report_from_results(cobol_source: str, candidate: str, cases: list[TestCase]
 
 def verify(cobol_source: str, candidate: str, cases: list[TestCase], *, execute: Executor,
            policy: ComparisonPolicy, budget: Budget) -> VerificationReport:
+    policy = ComparisonPolicy.model_validate(policy.model_dump())
     cases = _cases(cases)
     # Validate both requests before dispatching either implementation.
     original = ExecuteRequest(language="cobol", source=cobol_source, test_cases=cases)

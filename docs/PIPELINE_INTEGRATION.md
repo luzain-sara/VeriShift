@@ -1,12 +1,16 @@
 # Pipeline integration contract for Rachana
 
 Owner: Luzain. Implemented core entry points below are available on `luzain/core-verification`.
-Current combined core validation: **220 passed** on Python 3.11.18 (Phase 8B: the Phase 8A 207-test baseline plus 13 dataset tests), preserving the original 176-test baseline. The earlier 169 count is a
+Current combined core validation: **316 passed** on Python 3.11.18 (268 baseline plus 48 final-QA regressions), preserving the original 176-test baseline. The earlier 169 count is a
 historical checkpoint before seven backend-facing entry-point tests were added.
 No backend trigger registration, persistence adapter or sandbox implementation is installed by
 this change. Imports have no registration, SDK initialization or execution side effects.
 
 Dataset provenance and reproducible RunCreate preparation are in [PHASE_8B_DATASET_INTEGRATION.md](PHASE_8B_DATASET_INTEGRATION.md).
+The zero-Gemini real strengthening replay, mapping refinements and remaining bounded gaps are
+recorded in [PHASE_8C_CORRECTION_VALIDATION.md](PHASE_8C_CORRECTION_VALIDATION.md).
+Final QA and the exact freeze handoff are in [FINAL_CORE_QA.md](FINAL_CORE_QA.md) and
+[CORE_FREEZE_HANDOFF.md](CORE_FREEZE_HANDOFF.md).
 
 ## Implemented entry points
 
@@ -125,8 +129,8 @@ Default core verification remains isolated. Explicit BatchExecutor(validated_exe
 can promote multi-case COBOL requests to compile-once batch; Python and single cases retain mode.
 This is conditional opt-in, not activated by ordinary trigger wiring. Ubuntu Linux-home batch
 compilation currently fails host write permissions; do not enable it there before the sandbox fix. Do not silently change response.mode or attach batch compile
-metadata to an isolated response. Updated batch behavior will be inspected against actual adapter
-and schema code when its commit is available.
+metadata to an isolated response. The pinned implementation has been inspected; Windows tests
+passed, while the Ubuntu filesystem failures remain unresolved. Final core replay keeps batch disabled.
 
 ## Persistence and lifecycle requirements
 
@@ -152,8 +156,9 @@ RunStore.update is a partial update with the same semantics as RunResultsUpdate:
 - Commit each update atomically before returning the full persisted Run. The final update publishes
   status, test suite, verification, mutation, evidence and progress together.
 - Prevent competing edits to COBOL, candidate and test inputs during active processing, and use
-  production transaction/claim checks where multiple workers can write. Core checks sources at
-  checkpoints but does not provide a distributed atomic claim or test-suite edit lock.
+  production transaction/claim checks where multiple workers can write. Core checks sources and
+  complete input-suite fingerprints at checkpoints, but does not provide a distributed atomic claim
+  or transaction-level test-suite edit lock.
 - Support execution from background threads: no request-scoped database connection may outlive its
   scope. Existing persistence owns transactions, migrations and progress.updated_at timestamps.
 
@@ -211,8 +216,8 @@ failures before evidence raise BudgetExceeded or sanitized PipelineFailure after
 when the run was successfully claimed. Failures before claim cannot guarantee a status update.
 
 PipelineConflict rejects a running run, a busy local coordinator, a wrong entry mode, or changed
-source. It does not force-fail another active job or overwrite a newer candidate. Checkpoint writes
-refuse stale sources; this is not an atomic distributed compare-and-swap. The current nonblocking
+source or input suite. It does not force-fail another active job or overwrite a newer candidate. Checkpoint writes
+refuse stale sources/suites; this is not an atomic distributed compare-and-swap. The current nonblocking
 process-wide lock serializes all local pipeline jobs. Infrastructure must queue/serialize work and
 surface scheduling conflicts, rather than launch unlimited background jobs or retry in a tight loop.
 A hook response of queued means scheduled, not that execution started or completed. Source-change
@@ -229,7 +234,8 @@ and 10 skipped tests**, not independently reproduced here. The earlier handoff d
 fixes while uncommitted. Reported
 behavior: batch uses an isolated container per test case with COBOL compiled once; fake Docker
 runners emit unique start/finish markers; missing markers cause a direct Docker availability check;
-in-container timeout and cleanup handling have been added. Real Docker validation remains pending.
+in-container timeout and cleanup handling have been added. Windows real Docker validation and
+standalone core replay have since passed; native Linux-host and production adapter validation remain separate.
 
 The inspected commit is available; access to any later uncommitted changes is not assumed. The
 preparer now pins 41b831cd691041044ad442172ccb74afc21c4d6c under Phase 8A Task C. Public
