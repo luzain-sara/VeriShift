@@ -87,6 +87,31 @@ def _grant_writable(directory: Path, files: list[str]) -> None:
                 f"(setfacl: {detail}). The filesystem may not support access lists.")
 
 
+def _retry_read_only(root: Path):
+    """rmtree error handler for Windows, where a program on a bind mount can leave entries marked
+    read-only. Clears that attribute and retries, only for entries inside `root`. A symlink,
+    junction or other reparse point is never changed or followed."""
+    real_root = os.path.normcase(os.path.realpath(root))
+
+    def handler(func, path, exc_info) -> None:
+        error = exc_info[1]
+        try:
+            st = os.lstat(path)
+            reparse = getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            # The parent is resolved, so a ".." or a junction on the way cannot lead outside.
+            parent = os.path.normcase(os.path.realpath(os.path.dirname(os.path.abspath(path))))
+            inside = (os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(root))
+                      or parent == real_root or parent.startswith(real_root + os.sep))
+            if func in (os.unlink, os.remove, os.rmdir) and inside and not reparse and not stat.S_ISLNK(st.st_mode):
+                os.chmod(path, stat.S_IWRITE)
+                func(path)
+                return
+        except OSError as e:
+            error = e
+        log.warning("cleanup failed for %s: %s", path, error)
+    return handler
+
+
 _CLEANUP_SCRIPT = "chmod -R u+rwX /work 2>/dev/null; find /work -mindepth 1 -delete"
 
 
@@ -107,7 +132,10 @@ class _Workspace:
         """A cleanup failure is logged (never silently ignored) but does not discard an
         already-computed result. What the backend cannot delete (the program can lock its own
         files) is emptied by a container running as SANDBOX_UID, with the usual restrictions."""
-        shutil.rmtree(self.root, ignore_errors=True)
+        if os.name == "nt":
+            shutil.rmtree(self.root, onerror=_retry_read_only(self.root))
+        else:
+            shutil.rmtree(self.root, ignore_errors=True)
         if self.root.exists():
             for d in self.granted:
                 if d.exists():

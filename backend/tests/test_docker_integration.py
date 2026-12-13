@@ -1,5 +1,6 @@
 """REAL end-to-end sandbox tests. Skipped unless Docker is reachable.
 Prereq: sh sandbox/build.sh"""
+import os
 from pathlib import Path
 import pytest
 from app.executor import sandbox
@@ -104,6 +105,14 @@ def test_src_stays_read_only():
 
 def test_unreadable_declared_output_is_reported_not_dropped():
     src = "import os\nopen('OUT','w').write('x')\nos.chmod('OUT', 0)\n"
+    before = _leftovers()
     r = sandbox.run_case(Language.python, src, TestCase(id="o", output_files=["OUT"]))
+    if os.name == "nt":
+        # Docker Desktop: chmod 0 only marks the file read-only, so the host can still read it.
+        # It must be returned, and the read-only file must not leave the work folder behind.
+        assert r.status == ExecStatus.ok, (r.status, r.stderr)
+        assert r.output_files == {"OUT": "x"}
+        assert _leftovers() - before == set()
+        return
     assert r.status == ExecStatus.infra_error, (r.status, r.stderr)
     assert "declared output file 'OUT' exists but could not be read" in r.stderr

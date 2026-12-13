@@ -2,11 +2,14 @@
 one worker thread. See docs/PIPELINE_INTEGRATION.md. Assumes ONE backend process per database.
 Logs carry error types only: provider errors can contain source code or credentials."""
 import logging
+from functools import partial
 
 from .. import pipeline_hooks
+from ..pipeline.contracts import Budget
 from ..pipeline.integration import PipelineService
 from ..pipeline.intelligence import GoogleGeminiGateway, IntelligenceError
 from .executor import SandboxExecutor
+from .limits import ConfigurationError, budget_settings, gateway_settings
 from .store import SqliteRunStore
 from .worker import PipelineWorker
 
@@ -14,10 +17,11 @@ log = logging.getLogger(__name__)
 
 
 class PipelineRuntime:
-    def __init__(self, gateway: GoogleGeminiGateway, store: SqliteRunStore) -> None:
+    def __init__(self, gateway: GoogleGeminiGateway, store: SqliteRunStore, budget: dict | None = None) -> None:
         self._gateway = gateway
         self.worker = PipelineWorker(
-            PipelineService(store=store, gemini=gateway, execute=SandboxExecutor()), store)
+            PipelineService(store=store, gemini=gateway, execute=SandboxExecutor(),
+                            budget_factory=partial(Budget, **(budget or {}))), store)  # a new budget per job
 
     def start(self, waiting: list[int]) -> None:
         for run_id in waiting:
@@ -35,17 +39,19 @@ class PipelineRuntime:
 def start_pipeline() -> PipelineRuntime | None:
     """Recovers runs left over from the last process, then starts the pipeline. Returns None when
     Gemini is not configured: the API still works and reports "no_pipeline_registered". Creating
-    the gateway makes no Gemini request."""
+    the gateway makes no Gemini request. Raises ConfigurationError, before touching any run, when a
+    VERISHIFT_* budget or gateway variable is invalid."""
+    budget, gateway_args = budget_settings(), gateway_settings()
     store = SqliteRunStore()
     waiting = store.recover()
     try:
-        gateway = GoogleGeminiGateway()
+        gateway = GoogleGeminiGateway(**gateway_args)
     except IntelligenceError as e:
         log.warning("verification pipeline disabled (%s error); it needs GEMINI_MODEL, GEMINI_API_KEY "
                     "and backend/requirements-core.txt", e.code)
         for run_id in waiting:
             store.fail(run_id, "The verification pipeline is not configured, so this run could not start.")
         return None
-    runtime = PipelineRuntime(gateway, store)
+    runtime = PipelineRuntime(gateway, store, budget)
     runtime.start(waiting)
     return runtime

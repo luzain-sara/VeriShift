@@ -110,6 +110,37 @@ cd frontend && npm ci && npm run dev
 
 The work folders must be on a filesystem with access-list support (ext4 and xfs have it; the default `/tmp` does).
 
+### Pipeline budget and Gemini settings
+
+Set these in the backend process, like `GEMINI_MODEL`. Each verification job gets a fresh budget. Unset keeps the
+default; an invalid value stops the backend at startup with a message naming the variable.
+
+| Variable | Default | Demo | Meaning (per job unless noted) |
+|---|---|---|---|
+| `VERISHIFT_MAX_API_CALLS` | 8 | 10 | Gemini requests, retries included |
+| `VERISHIFT_MAX_TOKENS` | 40000 | 80000 | Tokens reserved for Gemini requests |
+| `VERISHIFT_MAX_EXECUTIONS` | 500 | | Sandbox executions |
+| `VERISHIFT_MAX_MUTANTS` | 40 | | Mutants tested |
+| `VERISHIFT_MAX_PROPOSALS` | 30 | | Proposed test inputs tried |
+| `VERISHIFT_MAX_REPAIRS` | 2 | | Accepted, but the current pipeline never asks for a repair |
+| `VERISHIFT_WALL_SECONDS` | 600 | | Wall time |
+| `VERISHIFT_CASE_TIMEOUT` | 10 | | Seconds per test case, at most 60 |
+| `VERISHIFT_ATTEMPTS` | 2 | | Tries per Gemini request, 1 to 3 |
+| `VERISHIFT_REQUEST_SECONDS` | 30 | 60 | Timeout per Gemini try, at most 60 |
+| `VERISHIFT_CACHE_SIZE` | 32 | | Cached Gemini replies (whole process), 0 to 128 |
+
+**The demo values have not been tried against live Gemini.** They follow from the reservations: each translation try
+reserves 16000 tokens and each test-proposal try 8000.
+
+- At 40000, a translation leaves room for 3 proposal requests. If the translation has to be retried (32000), only 1.
+- At 80000, a translation leaves room for 8 (16000 + 8 x 8000), which needs 9 requests; hence 10 API calls, not 8.
+- A 60 second timeout gives a long translation more time. Two tries then take at most about 120 of the 600 seconds.
+
+**Fixed limit:** the 16000 per translation is set inside the pipeline and cannot be configured. It covers input and
+output together, and input is counted as one token per byte. About 4100 bytes are fixed prompt and schema, so the
+COBOL source and the reply share the rest: a 6 KB program leaves about 5700 tokens for the reply, and above roughly
+11 KB translation fails before Gemini is called.
+
 ### Tests
 
 ```sh
