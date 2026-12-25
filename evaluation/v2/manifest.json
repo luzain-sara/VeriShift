@@ -1,5 +1,14 @@
 {
   "dataset": "verishift-v2-heldout-1",
+  "frozen_at_commit": "2529261",
+  "limitations": [
+    "Three programs, all using the loan-processing-v1 protocol, with 24 seeded defects: a small sample.",
+    "Written with Claude by the author of the v2 extractor and mutation operators, so not independent of them.",
+    "Expected lines were derived by hand and never checked against GnuCOBOL; the programs have not been compiled.",
+    "Defects are seeded in hand-written references, not observed in model translations.",
+    "Detection compares stdout and stderr only; no files, no interactive behaviour.",
+    "Token usage and the translation model are not recorded by the backend."
+  ],
   "files": {
     "programs/daily_accrual/copybooks/ACCRUAL-CALC.cpy": "72858f37222ac40a91c0dd345709fd93a4f29b7677a78e0032686be4aa815359",
     "programs/daily_accrual/copybooks/ACCRUAL-DATA.cpy": "a0a885c28bb3c13bb184d55b75c1b295ef5eba89b88847c73b6f6ad323f61f3b",
@@ -44,7 +53,6 @@
     "programs/tiered_late_fee/heldout_suite.json": "377ff8b860a86d22a82435e91511d3790ae0177442c996b71f57d1f891d0dd64",
     "programs/tiered_late_fee/initial_suite.json": "aec3ab7c183785fe1a2be2b963bd7a819f1f511511b3d26e7e269e7b477ec43f",
     "programs/tiered_late_fee/program.cbl": "4362238887c6cc1d0d79f27f087caaf1c7ae16477575454bc709127ed1b75544",
-    "programs/tiered_late_fee/reference.py": "255930746fdd44b402e07def7ec2cdd10f9dba07e1e70a40230b66bd151fab93",
-    "run_evaluation.py": "b103ecb99e904c2493ef2a7da976177bfb40963e890db3a982bf85ddb07eac41"
+    "programs/tiered_late_fee/reference.py": "255930746fdd44b402e07def7ec2cdd10f9dba07e1e70a40230b66bd151fab93"
   }
 }

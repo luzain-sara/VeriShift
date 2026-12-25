@@ -32,8 +32,19 @@ different business rules. Output columns keep their protocol names but not their
 - `heldout_suite.json`, `expected.json`, `defects/`: **must not** be given to it, used to tune it, or read
   while changing it.
 - `defects.json`: category and description of each seeded defect.
-- `manifest.json`: hashes of the frozen files. A change makes a new dataset version and must be stated.
+- `manifest.json`: the frozen dataset `verishift-v2-heldout-1` (data as of commit `2529261`): hashes of every
+  file under `programs/`, and the limitations below. A change makes a new dataset version and must be stated.
   Do not change a case or defect because a system missed it.
+- `independent/`: defects written by other people, reported separately. See [independent/README.md](independent/README.md).
+
+## Limitations
+
+- Three programs, all using the `loan-processing-v1` protocol, with 24 seeded defects: a small sample.
+- Written by the author of the tools under test (see above).
+- Expected lines were derived by hand and never checked against GnuCOBOL.
+- Defects are seeded in hand-written references, not observed in model translations.
+- Detection compares stdout and stderr only.
+- The backend records neither token usage nor which Gemini model translated a run.
 
 Development fixtures are in `samples/v2/` and are not part of this set.
 
@@ -56,7 +67,28 @@ To measure the suite VeriShift builds:
    project) with that program's `initial_suite.json` as `test_cases`.
 2. Let the run finish, adding the generated tests you would accept.
 3. Save `GET /api/runs/{id}/export` and run
-   `python evaluation/v2/run_evaluation.py --suite daily_accrual=export.json`.
+   `python evaluation/v2/run_evaluation.py --suite daily_accrual=export.json --model <GEMINI_MODEL>`.
+
+## Results
+
+Written to `evaluation/v2/results/<time>.json` and rewritten after each program, so an interrupted run keeps
+what it measured (`complete: false`). The exit code is 0 only when every program was scored, 1 otherwise, and
+2 (`NOT RUN`, no file) without Docker.
+
+| Field | Content |
+|---|---|
+| `execution_mode`, `docker`, `images` | always `docker`; server version and exact image ids |
+| `commit`, `worktree_modified`, `dataset_sha256`, `harness_sha256` | what was measured, with what |
+| `model` | the model as declared with `--model`; `token_usage` is always null |
+| `programs.*.status` | `scored`, `not_scored` (COBOL, reference and expected lines disagree) or `failed` |
+| `programs.*.compile` | GnuCOBOL status, stderr and time |
+| `programs.*.suites_info` | case count and suite SHA-256 |
+| `programs.*.suites` | per defect: `detected`, `undetected` or `execution_error`, witnesses, errors, defect hash |
+| `programs.*.independent` | the same for independent defects, or null |
+| `programs.*.submitted` | from each `--suite` file: candidate and suite hashes, whether its COBOL matches, execution mode, mutation outcomes, unsupported constructs, limitations, held-out inputs it contained, and how its candidate compares with COBOL |
+| `programs.*.execution_ms`, `wall_seconds` | measured time |
+
+A submitted run whose own `execution_mode` is `mock` contributes only its inputs: its reports are not evidence.
 
 `--consistency` runs the references and defects with the host Python only. It checks the dataset against
 itself and is **not** an evaluation result.

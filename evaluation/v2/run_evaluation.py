@@ -1,11 +1,12 @@
 """v2 held-out evaluation. See README.md in this folder.
 
     python evaluation/v2/run_evaluation.py                    # real run: Docker required
-    python evaluation/v2/run_evaluation.py --suite daily_accrual=export.json
+    python evaluation/v2/run_evaluation.py --suite daily_accrual=export.json --model <gemini model>
     python evaluation/v2/run_evaluation.py --consistency      # host Python only; NOT an evaluation
 
 In a real run the original COBOL executed in the sandbox is the oracle. COBOL and the defects run
-only there. Nothing is scored for a program whose reference or expected lines disagree with it."""
+only there. Nothing is scored for a program whose reference or expected lines disagree with it.
+The results file is rewritten after every program, so an interrupted run keeps what it measured."""
 from __future__ import annotations
 
 import argparse
@@ -16,16 +17,21 @@ from pathlib import Path
 import platform
 import subprocess
 import sys
+import time
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
+from app.config import settings  # noqa: E402
 from app.executor import sandbox  # noqa: E402
+from app.pipeline.review import test_suite_sha256  # noqa: E402
 from app.projects.dependencies import resolve_module  # noqa: E402
 from app.schemas import Language, TestCase  # noqa: E402
 
 PROGRAMS = ("tiered_late_fee", "daily_accrual", "settlement")
 CASE_TIMEOUT, COMPILE_TIMEOUT = 10, 60
+DATASET = "verishift-v2-heldout-1"
+RESULT_SCHEMA = "2"
 
 
 def _text(path: Path) -> str:
@@ -36,11 +42,15 @@ def _json(path: Path):
     return json.loads(_text(path))
 
 
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def frozen_files() -> dict[str, str]:
-    """Path -> SHA-256 of the LF-normalized content of every file that defines the dataset."""
+    """Path -> SHA-256 of the LF-normalized content of every file that defines the dataset. The
+    runner is not part of the data; each results file records its hash separately."""
     paths = sorted(p for p in (HERE / "programs").rglob("*") if p.is_file() and "__pycache__" not in p.parts)
-    return {p.relative_to(HERE).as_posix(): hashlib.sha256(_text(p).encode("utf-8")).hexdigest()
-            for p in [*paths, HERE / "run_evaluation.py"]}
+    return {p.relative_to(HERE).as_posix(): _sha(_text(p)) for p in paths}
 
 
 def check_manifest() -> str:
@@ -48,7 +58,7 @@ def check_manifest() -> str:
     if recorded != frozen_files():
         changed = sorted(set(recorded.items()) ^ set(frozen_files().items()))
         raise SystemExit("dataset differs from manifest.json: " + ", ".join(sorted({c[0] for c in changed})))
-    return hashlib.sha256(json.dumps(recorded, sort_keys=True).encode("utf-8")).hexdigest()
+    return _sha(json.dumps(recorded, sort_keys=True))
 
 
 def load(name: str) -> dict:
@@ -111,59 +121,160 @@ def _same(left, right) -> bool:
             and left.stderr == right.stderr)
 
 
-def evaluate(name: str, extra: dict[str, list[TestCase]]) -> dict:
+def _failure(result) -> dict:
+    return {"status": "truncated" if result.truncated else result.status.value, "exit_code": result.exit_code,
+            "stderr": result.stderr[:500]}
+
+
+def _against(oracle: dict, results: dict, keys: list) -> dict:
+    """One Python program against the COBOL outputs of one suite."""
+    witnesses = [k[1] for k in keys if _usable(results[k]) and not _same(oracle[k], results[k])]
+    errors = {k[1]: _failure(results[k]) for k in keys if not _usable(results[k])}
+    return {"status": "execution_error" if errors else "detected" if witnesses else "undetected",
+            "witnesses": witnesses, "errors": errors}
+
+
+def independent_defects(name: str) -> list[dict]:
+    """Defects written by someone else, in independent/<program>/. Same format as defects.json plus
+    `author`. Reported separately from the frozen set."""
+    folder = HERE / "independent" / name
+    if not (folder / "defects.json").is_file():
+        return []
+    taken = {d["id"] for d in load(name)["defects"]}
+    defects = []
+    for row in _json(folder / "defects.json"):
+        missing = [k for k in ("id", "file", "category", "description", "author") if not row.get(k)]
+        source = (folder / str(row.get("file"))).resolve()
+        if missing or row["id"] in taken or folder.resolve() not in source.parents or not source.is_file():
+            raise ValueError(f"independent/{name}: defect {row.get('id')!r} is incomplete (missing {missing}), "
+                             "has a duplicate id, or names a file outside its folder")
+        taken.add(row["id"])
+        defects.append(row | {"source": _text(source)})
+    return defects
+
+
+def submitted_suite(name: str, path: str, program: dict) -> dict:
+    """A suite given with --suite: a list of test cases, or a run or its export."""
+    raw = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    export = raw if isinstance(raw, dict) else {}
+    run = export.get("run") or export
+    rows = raw if isinstance(raw, list) else run["test_cases"]
+    cases = [TestCase.model_validate(row) for row in rows]
+    heldout = {c.stdin for c in program["suites"]["heldout"]}
+    record = {"file": Path(path).name, "cases": cases,  # held-out inputs in a suite mean it was not blind
+              "heldout_inputs_present": sorted(c.id for c in cases if c.stdin in heldout)}
+    if not run.get("cobol_source"):
+        return record | {"run": None}
+    reports = run.get("evidence") or {}
+    mutation = reports.get("mutation") or run.get("mutation")
+    provenance = export.get("provenance") or {}
+    record["run"] = {
+        "id": run.get("id"), "status": run.get("status"),
+        "execution_mode": reports.get("execution_mode"),
+        "candidate_sha256": _sha(run["python_source"]) if run.get("python_source") else None,
+        "cobol_matches_dataset": run["cobol_source"].replace("\r\n", "\n").rstrip() == program["cobol"].rstrip(),
+        "suite_sha256": test_suite_sha256(cases),
+        "mutation": None if not mutation or "mutants" not in mutation else
+        {k: mutation.get(k) for k in ("execution_mode", "candidate_sha256", "total", "killed", "survived",
+                                      "timeout", "invalid", "suspected_equivalent", "score")}
+        | {"outcomes": [{k: m.get(k) for k in ("id", "operator", "status", "killed_by")}
+                        for m in mutation["mutants"]]},
+        "unsupported_constructs": run.get("unsupported_constructs") or [],
+        "limitations": reports.get("limitations") or [],
+        "repair_models": (provenance.get("gemini") or {}).get("repair_models") or [],
+        "latest_human_decision": export.get("latest_human_decision")}
+    record["candidate_source"] = run.get("python_source")
+    return record
+
+
+def evaluate(name: str, submitted: list[dict]) -> dict:
     program = load(name)
-    suites = program["suites"] | extra
+    own = program["suites"]
+    suites = own | {f"submitted:{n}.{s['file']}": s["cases"] for n, s in enumerate(submitted)}
     cases = {(kind, c.id): c for kind, suite in suites.items() for c in suite}
-    ordered = [c.model_copy(update={"id": f"{kind}.{i}"}) for (kind, i), c in cases.items()]
-    oracle_batch = _run(Language.cobol, program["cobol"], ordered)
-    oracle = dict(zip(cases, oracle_batch.results))
-    reference = dict(zip(cases, _run(Language.python, program["reference"], ordered).results))
+    ordered = [c.model_copy(update={"id": f"case{n}"}) for n, c in enumerate(cases.values())]
+    started = time.monotonic()
+    executed_ms = 0
+
+    def run(language, source):
+        nonlocal executed_ms
+        batch = _run(language, source, ordered)
+        executed_ms += sum(r.duration_ms for r in batch.results) + (batch.compile.duration_ms if batch.compile else 0)
+        return batch, dict(zip(cases, batch.results))
+
+    oracle_batch, oracle = run(Language.cobol, program["cobol"])
+    reference = run(Language.python, program["reference"])[1]
     problems = []
-    for key, case in cases.items():
+    for key in cases:
         kind, identifier = key
         if not _usable(oracle[key]):
-            problems.append(f"{kind}/{identifier}: COBOL {oracle[key].status}: {oracle[key].stderr[:300]}")
-        elif kind in program["suites"] and observed(oracle[key].stdout) != program["expected"][identifier]:
+            problems.append(f"{kind}/{identifier}: COBOL {oracle[key].status.value}: {oracle[key].stderr[:300]}")
+        elif kind in own and observed(oracle[key].stdout) != program["expected"][identifier]:
             problems.append(f"{kind}/{identifier}: COBOL gives {observed(oracle[key].stdout)}")
         elif not (_usable(reference[key]) and _same(oracle[key], reference[key])):
             problems.append(f"{kind}/{identifier}: reference.py differs from COBOL")
-    report = {"cases": {kind: len(suite) for kind, suite in suites.items()},
-              "compile": oracle_batch.compile.status if oracle_batch.compile else None,
-              "dataset_problems": problems, "suites": None}
-    if problems:
-        return report  # an invalid oracle or reference makes detection counts meaningless
+    compiled = oracle_batch.compile
+    report = {
+        "status": "not_scored" if problems else "scored", "execution_mode": oracle_batch.execution_mode,
+        "cobol_sha256": _sha(program["cobol"]), "reference_sha256": _sha(program["reference"]),
+        "compile": None if compiled is None else {
+            "status": compiled.status, "stderr": compiled.stderr[:2000], "duration_ms": compiled.duration_ms},
+        "suites_info": {kind: {"cases": len(suite), "suite_sha256": test_suite_sha256(suite)}
+                        for kind, suite in suites.items()},
+        "dataset_problems": problems, "suites": None, "independent": None,
+        "submitted": [{k: v for k, v in s.items() if k not in ("cases", "candidate_source")} for s in submitted]}
 
-    report["suites"] = {kind: {} for kind in suites}
-    for defect in program["defects"]:
-        results = dict(zip(cases, _run(Language.python, defect["source"], ordered).results))
-        for kind, suite in suites.items():
-            keys = [(kind, c.id) for c in suite]
-            witnesses = [k[1] for k in keys if _usable(results[k]) and not _same(oracle[k], results[k])]
-            errors = [k[1] for k in keys if not _usable(results[k])]
-            status = "execution_error" if errors else "detected" if witnesses else "undetected"
-            report["suites"][kind][defect["id"]] = {"category": defect["category"], "status": status,
-                                                    "witnesses": witnesses, "errors": errors}
+    if not problems:  # an invalid oracle or reference makes detection counts meaningless
+        def score(defects: list[dict]) -> dict:
+            table = {kind: {} for kind in suites}
+            for defect in defects:
+                results = run(Language.python, defect["source"])[1]
+                for kind, suite in suites.items():
+                    table[kind][defect["id"]] = {
+                        "category": defect["category"], "defect_sha256": _sha(defect["source"]),
+                        **({"author": defect["author"]} if "author" in defect else {}),
+                        **_against(oracle, results, [(kind, c.id) for c in suite])}
+            return table
+
+        report["suites"] = score(program["defects"])
+        extra = independent_defects(name)
+        report["independent"] = score(extra) if extra else None
+        for entry, given in zip(report["submitted"], submitted):
+            candidate = given.get("candidate_source")
+            if candidate and entry["run"]["cobol_matches_dataset"]:  # does the translation hold up?
+                results = run(Language.python, candidate)[1]
+                entry["candidate_against_cobol"] = {}
+                for kind, suite in own.items():
+                    outcome = _against(oracle, results, [(kind, c.id) for c in suite])
+                    entry["candidate_against_cobol"][kind] = {
+                        "cases": len(suite), "mismatched": outcome["witnesses"], "errors": outcome["errors"]}
+    report["execution_ms"] = executed_ms
+    report["wall_seconds"] = round(time.monotonic() - started, 1)
     return report
 
 
-def _extra_suites(values: list[str]) -> dict[str, dict[str, list[TestCase]]]:
-    """--suite program=file.json: a list of test cases, or an object with `test_cases` (a run)."""
-    extra: dict[str, dict] = {}
-    for value in values:
-        name, _, path = value.partition("=")
-        if name not in PROGRAMS or not path:
-            raise SystemExit("--suite expects <program>=<file.json>; programs: " + ", ".join(PROGRAMS))
-        raw = json.loads(Path(path).read_text(encoding="utf-8-sig"))
-        rows = raw if isinstance(raw, list) else raw.get("test_cases") or raw["run"]["test_cases"]
-        extra.setdefault(name, {})[Path(path).stem] = [TestCase.model_validate(row) for row in rows]
-    return extra
+def _git(*args: str) -> str:
+    try:
+        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return ""
+
+
+def image_id(image: str) -> str | None:
+    """The exact image that ran, so a rebuilt tag does not look like the same environment."""
+    try:
+        done = subprocess.run([settings.docker_bin, "image", "inspect", "--format", "{{.Id}}", image],
+                              capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--consistency", action="store_true")
     parser.add_argument("--suite", action="append", default=[], metavar="PROGRAM=FILE")
+    parser.add_argument("--model", help="Gemini model the backend used for the submitted runs; runs do not record it")
     parser.add_argument("--output", type=Path, default=HERE / "results")
     args = parser.parse_args()
     digest = check_manifest()
@@ -174,30 +285,58 @@ def main() -> int:
         print(json.dumps(outcome, indent=2))
         return 1 if any(o["reference_differs_from_expected"] for o in outcome.values()) else 0
 
-    extra = _extra_suites(args.suite)
+    submitted: dict[str, list] = {name: [] for name in PROGRAMS}
+    for value in args.suite:
+        name, _, path = value.partition("=")
+        if name not in PROGRAMS or not path:
+            raise SystemExit("--suite expects <program>=<file.json>; programs: " + ", ".join(PROGRAMS))
+        submitted[name].append(submitted_suite(name, path, load(name)))
+    for name in PROGRAMS:
+        independent_defects(name)  # a malformed file stops the run before anything executes
+
     available, why = sandbox.docker_available()
     if not available:
         print(f"NOT RUN: real Docker is required ({why}). No results were written.")
         return 2
-    report = {"started_utc": datetime.now(timezone.utc).isoformat(), "dataset_sha256": digest,
-              "commit": subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
-                                       text=True).stdout.strip(),
-              "platform": platform.platform(), "docker": why, "programs": {}}
-    for name in PROGRAMS:
-        report["programs"][name] = evaluate(name, extra.get(name, {}))
-        entry = report["programs"][name]
-        if entry["dataset_problems"]:
-            print(f"{name}: NOT SCORED", *entry["dataset_problems"][:10], sep="\n  ")
-            continue
-        for kind, defects in entry["suites"].items():
-            detected = sum(d["status"] == "detected" for d in defects.values())
-            errors = sum(d["status"] == "execution_error" for d in defects.values())
-            print(f"{name} [{kind}]: {detected}/{len(defects)} defects detected, {errors} execution errors")
+    started = datetime.now(timezone.utc)
+    report = {
+        "result_schema": RESULT_SCHEMA, "complete": False, "started_utc": started.isoformat(),
+        "finished_utc": None, "dataset": DATASET, "dataset_sha256": digest,
+        "harness_sha256": _sha(_text(Path(__file__))), "commit": _git("rev-parse", "HEAD"),
+        "worktree_modified": bool(_git("status", "--porcelain", "--untracked-files=no")),
+        "platform": platform.platform(), "python": platform.python_version(), "execution_mode": "docker",
+        "docker": why, "images": {"cobol": image_id(settings.cobol_image), "python": image_id(settings.python_image)},
+        "model": {"translation_model": args.model,
+                  "source": "declared on the command line" if args.model else "not declared; runs do not record it",
+                  "token_usage": None, "note": "Token usage and cost are not recorded by the backend."},
+        "programs": {}}
     args.output.mkdir(parents=True, exist_ok=True)
-    target = args.output / f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.json"
-    target.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    target = args.output / f"{started:%Y%m%dT%H%M%S%fZ}.json"
+
+    def save():
+        target.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+    for name in PROGRAMS:
+        try:
+            entry = evaluate(name, submitted[name])
+        except Exception as error:  # noqa: BLE001 - recorded; the other programs are still measured
+            entry = {"status": "failed", "error": f"{type(error).__name__}: {error}"[:2000]}
+        report["programs"][name] = entry
+        save()
+        if entry["status"] == "failed":
+            print(f"{name}: FAILED: {entry['error']}")
+        elif entry["status"] == "not_scored":
+            print(f"{name}: NOT SCORED", *entry["dataset_problems"][:10], sep="\n  ")
+        else:
+            for label, table in (("", entry["suites"]), (" independent", entry["independent"] or {})):
+                for kind, defects in table.items():
+                    detected = sum(d["status"] == "detected" for d in defects.values())
+                    errors = sum(d["status"] == "execution_error" for d in defects.values())
+                    print(f"{name}{label} [{kind}]: {detected}/{len(defects)} detected, {errors} execution errors")
+    report["complete"], report["finished_utc"] = True, datetime.now(timezone.utc).isoformat()
+    save()
     print("results:", target)
-    return 1 if any(p["dataset_problems"] for p in report["programs"].values()) else 0
+    return 0 if all(p["status"] == "scored" for p in report["programs"].values()) else 1
 
 
 if __name__ == "__main__":
