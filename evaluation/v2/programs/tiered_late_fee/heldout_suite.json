@@ -1,0 +1,116 @@
+[
+  {
+    "id": "H01",
+    "stdin": "B1|1000.00|10.00|15\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H02",
+    "stdin": "B2|1000.00|10.00|16\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H03",
+    "stdin": "B3|1000.00|10.00|30\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H04",
+    "stdin": "B4|1000.00|10.00|31\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H05",
+    "stdin": "B5|1000.00|10.00|90\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H06",
+    "stdin": "B6|1000.00|10.00|91\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H07",
+    "stdin": "B7|80000.00|10.00|120\nEND\n",
+    "origin": "heldout",
+    "description": "cap"
+  },
+  {
+    "id": "H08",
+    "stdin": "B8|100.10|5.00|0\nEND\n",
+    "origin": "heldout",
+    "description": "truncation"
+  },
+  {
+    "id": "H09",
+    "stdin": "B9|1234.75|0.00|100\nEND\n",
+    "origin": "heldout",
+    "description": "rounding"
+  },
+  {
+    "id": "H10",
+    "stdin": "C1|0.00|10.00|200\nEND\n",
+    "origin": "heldout",
+    "description": "branch order"
+  },
+  {
+    "id": "H19",
+    "stdin": "C9|0.00|10.00|20\nEND\n",
+    "origin": "heldout",
+    "description": "branch order"
+  },
+  {
+    "id": "H11",
+    "stdin": "C2|100.00|36.00|0\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H12",
+    "stdin": "C3|100.00|36.01|0\nEND\n",
+    "origin": "heldout",
+    "description": "rule violation"
+  },
+  {
+    "id": "H13",
+    "stdin": "C4|100.00|1.00|3650\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H14",
+    "stdin": "C5|100.00|1.00|3651\nEND\n",
+    "origin": "heldout",
+    "description": "rule violation"
+  },
+  {
+    "id": "H15",
+    "stdin": "C6|100.00|-1.00|0\nEND\n",
+    "origin": "heldout",
+    "description": "negative value"
+  },
+  {
+    "id": "H16",
+    "stdin": "C7|100.00|1.00|-1\nEND\n",
+    "origin": "heldout",
+    "description": "negative value"
+  },
+  {
+    "id": "H17",
+    "stdin": "C8|1000.00|10.00|15.9\nEND\n",
+    "origin": "heldout",
+    "description": "truncated input"
+  },
+  {
+    "id": "H18",
+    "stdin": "D1|200.00|10.00|0\nD2|abc|10.00|0\nD3|300.00|10.00|20\nEND\n",
+    "origin": "heldout",
+    "description": "record processing"
+  }
+]

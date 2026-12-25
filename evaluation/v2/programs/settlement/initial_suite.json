@@ -1,0 +1,26 @@
+[
+  {
+    "id": "I1",
+    "stdin": "M1|1000.00|5.00|30\nEND\n",
+    "origin": "initial",
+    "description": "ordinary"
+  },
+  {
+    "id": "I2",
+    "stdin": "M2|200.00|10.00|5\nEND\n",
+    "origin": "initial",
+    "description": "conditional branch"
+  },
+  {
+    "id": "I3",
+    "stdin": "M3|100.00|60.00|10\nEND\n",
+    "origin": "initial",
+    "description": "rule violation"
+  },
+  {
+    "id": "I4",
+    "stdin": "M4|800.00|2.50|12\nEND\n",
+    "origin": "initial",
+    "description": "ordinary"
+  }
+]

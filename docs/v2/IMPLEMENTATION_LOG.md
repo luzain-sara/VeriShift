@@ -69,3 +69,13 @@ is not independently verified against the repository.
 
 Checked live once on the development machine: 30 copybooks imported from a public sample repository at a
 resolved commit, a repository without COBOL rejected, a missing repository answered `404`.
+
+## Milestone 4: held-out evaluation set
+
+Added `evaluation/v2/`: three programs (one with copybooks), Python references, 24 seeded defects, 12
+initial and 51 held-out cases with expected lines, a hash manifest and `run_evaluation.py`. V1 benchmark
+files were not changed.
+
+Status: **no evaluation result exists.** Only a consistency check was run on the host (references equal the
+hand-derived lines on all cases; each defect differs on at least one held-out case). The COBOL has not been
+compiled. Independence is limited (same author as the implementation).

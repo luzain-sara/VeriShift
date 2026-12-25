@@ -1,0 +1,50 @@
+[
+  {
+    "id": "tiered_late_fee-D01",
+    "file": "defect_01.py",
+    "category": "boundary",
+    "description": "the first tier starts one day early"
+  },
+  {
+    "id": "tiered_late_fee-D02",
+    "file": "defect_02.py",
+    "category": "conditional branching",
+    "description": "wrong second tier amount"
+  },
+  {
+    "id": "tiered_late_fee-D03",
+    "file": "defect_03.py",
+    "category": "rounding",
+    "description": "interest is rounded instead of truncated"
+  },
+  {
+    "id": "tiered_late_fee-D04",
+    "file": "defect_04.py",
+    "category": "business rule",
+    "description": "penalty cap missing"
+  },
+  {
+    "id": "tiered_late_fee-D05",
+    "file": "defect_05.py",
+    "category": "boundary",
+    "description": "maximum rate itself is rejected"
+  },
+  {
+    "id": "tiered_late_fee-D06",
+    "file": "defect_06.py",
+    "category": "conditional branching",
+    "description": "zero balance is charged a tier penalty"
+  },
+  {
+    "id": "tiered_late_fee-D07",
+    "file": "defect_07.py",
+    "category": "negative value",
+    "description": "negative days accepted"
+  },
+  {
+    "id": "tiered_late_fee-D08",
+    "file": "defect_08.py",
+    "category": "record processing",
+    "description": "rejected records are not counted"
+  }
+]

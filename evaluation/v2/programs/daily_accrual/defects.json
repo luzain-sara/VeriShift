@@ -1,0 +1,50 @@
+[
+  {
+    "id": "daily_accrual-D01",
+    "file": "defect_01.py",
+    "category": "arithmetic",
+    "description": "360-day basis"
+  },
+  {
+    "id": "daily_accrual-D02",
+    "file": "defect_02.py",
+    "category": "rounding",
+    "description": "interest rounded half to even"
+  },
+  {
+    "id": "daily_accrual-D03",
+    "file": "defect_03.py",
+    "category": "boundary",
+    "description": "grace period one day short"
+  },
+  {
+    "id": "daily_accrual-D04",
+    "file": "defect_04.py",
+    "category": "business rule",
+    "description": "minimum late fee missing"
+  },
+  {
+    "id": "daily_accrual-D05",
+    "file": "defect_05.py",
+    "category": "rounding",
+    "description": "penalty computed from unrounded interest"
+  },
+  {
+    "id": "daily_accrual-D06",
+    "file": "defect_06.py",
+    "category": "boundary",
+    "description": "leap-year day rejected"
+  },
+  {
+    "id": "daily_accrual-D07",
+    "file": "defect_07.py",
+    "category": "conditional branching",
+    "description": "late fee charged without interest"
+  },
+  {
+    "id": "daily_accrual-D08",
+    "file": "defect_08.py",
+    "category": "negative value",
+    "description": "negative balance accepted"
+  }
+]

@@ -1,0 +1,50 @@
+[
+  {
+    "id": "settlement-D01",
+    "file": "defect_01.py",
+    "category": "boundary",
+    "description": "discount needs one extra day"
+  },
+  {
+    "id": "settlement-D02",
+    "file": "defect_02.py",
+    "category": "boundary",
+    "description": "fee applied at the threshold"
+  },
+  {
+    "id": "settlement-D03",
+    "file": "defect_03.py",
+    "category": "negative value",
+    "description": "a credit balance is billed"
+  },
+  {
+    "id": "settlement-D04",
+    "file": "defect_04.py",
+    "category": "record processing",
+    "description": "repeated records are accepted"
+  },
+  {
+    "id": "settlement-D05",
+    "file": "defect_05.py",
+    "category": "record processing",
+    "description": "a rejected record blocks its retry"
+  },
+  {
+    "id": "settlement-D06",
+    "file": "defect_06.py",
+    "category": "rounding",
+    "description": "discount truncated"
+  },
+  {
+    "id": "settlement-D07",
+    "file": "defect_07.py",
+    "category": "business rule",
+    "description": "credit limit not enforced"
+  },
+  {
+    "id": "settlement-D08",
+    "file": "defect_08.py",
+    "category": "conditional branching",
+    "description": "fee applied to a zero balance"
+  }
+]

@@ -1,0 +1,104 @@
+[
+  {
+    "id": "H01",
+    "stdin": "N1|1000.00|5.00|10\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H02",
+    "stdin": "N2|1000.00|5.00|9\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H03",
+    "stdin": "N3|500.00|0.00|0\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H04",
+    "stdin": "N4|499.99|0.00|0\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H05",
+    "stdin": "N5|0.00|10.00|20\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H06",
+    "stdin": "N6|-250.00|10.00|20\nEND\n",
+    "origin": "heldout",
+    "description": "negative value"
+  },
+  {
+    "id": "H07",
+    "stdin": "N7|-100000.00|1.00|1\nEND\n",
+    "origin": "heldout",
+    "description": "negative value"
+  },
+  {
+    "id": "H08",
+    "stdin": "N8|-100000.01|1.00|1\nEND\n",
+    "origin": "heldout",
+    "description": "rule violation"
+  },
+  {
+    "id": "H09",
+    "stdin": "N9|100.10|5.00|10\nEND\n",
+    "origin": "heldout",
+    "description": "rounding"
+  },
+  {
+    "id": "H10",
+    "stdin": "O1|1000.00|50.00|10\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H11",
+    "stdin": "O2|1000.00|50.01|10\nEND\n",
+    "origin": "heldout",
+    "description": "rule violation"
+  },
+  {
+    "id": "H12",
+    "stdin": "D1|600.00|10.00|10\nD1|600.00|10.00|10\nEND\n",
+    "origin": "heldout",
+    "description": "record processing"
+  },
+  {
+    "id": "H13",
+    "stdin": "E1|600.00|0|0\nE2|700.00|0|0\nE1|600.00|0|0\nEND\n",
+    "origin": "heldout",
+    "description": "record processing"
+  },
+  {
+    "id": "H14",
+    "stdin": "F1|600.00|99|0\nF1|600.00|0.00|0\nEND\n",
+    "origin": "heldout",
+    "description": "record processing"
+  },
+  {
+    "id": "H15",
+    "stdin": "G1|600.00|1.00|999\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H16",
+    "stdin": "G2|600.00|1.00|1000\nEND\n",
+    "origin": "heldout",
+    "description": "rule violation"
+  },
+  {
+    "id": "H17",
+    "stdin": "G3|600.00|1.00|-1\nEND\n",
+    "origin": "heldout",
+    "description": "negative value"
+  }
+]

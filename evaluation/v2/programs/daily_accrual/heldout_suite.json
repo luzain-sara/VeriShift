@@ -1,0 +1,92 @@
+[
+  {
+    "id": "H01",
+    "stdin": "Q1|182.50|1.00|1\nEND\n",
+    "origin": "heldout",
+    "description": "rounding"
+  },
+  {
+    "id": "H02",
+    "stdin": "Q2|547.50|1.00|1\nEND\n",
+    "origin": "heldout",
+    "description": "rounding"
+  },
+  {
+    "id": "H03",
+    "stdin": "Q3|3650.00|10.00|45\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H04",
+    "stdin": "Q4|3650.00|10.00|46\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H05",
+    "stdin": "Q5|36500.00|10.00|100\nEND\n",
+    "origin": "heldout",
+    "description": "conditional branch"
+  },
+  {
+    "id": "H06",
+    "stdin": "Q6|10000.00|5.00|365\nEND\n",
+    "origin": "heldout",
+    "description": "arithmetic"
+  },
+  {
+    "id": "H07",
+    "stdin": "Q7|36500.00|1.00|366\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H08",
+    "stdin": "Q8|100.00|1.00|367\nEND\n",
+    "origin": "heldout",
+    "description": "rule violation"
+  },
+  {
+    "id": "H09",
+    "stdin": "Q9|1000.00|0.00|100\nEND\n",
+    "origin": "heldout",
+    "description": "conditional branch"
+  },
+  {
+    "id": "H10",
+    "stdin": "R1|365.00|100.00|1\nEND\n",
+    "origin": "heldout",
+    "description": "boundary"
+  },
+  {
+    "id": "H11",
+    "stdin": "R2|365.00|100.01|1\nEND\n",
+    "origin": "heldout",
+    "description": "rule violation"
+  },
+  {
+    "id": "H12",
+    "stdin": "R3|30004.50|5.00|73\nEND\n",
+    "origin": "heldout",
+    "description": "rounding order"
+  },
+  {
+    "id": "H13",
+    "stdin": "S1|3650.00|10.00|46\nS2|100.00|x|1\nS3|3650.00|10.00|10\nEND\n",
+    "origin": "heldout",
+    "description": "record processing"
+  },
+  {
+    "id": "H14",
+    "stdin": "S4|100.00|1.00|-3\nEND\n",
+    "origin": "heldout",
+    "description": "negative value"
+  },
+  {
+    "id": "H15",
+    "stdin": "S5|-0.01|1.00|1\nEND\n",
+    "origin": "heldout",
+    "description": "negative value"
+  }
+]

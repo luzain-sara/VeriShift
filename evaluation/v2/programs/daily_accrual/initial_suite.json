@@ -1,0 +1,26 @@
+[
+  {
+    "id": "I1",
+    "stdin": "P1|3650.00|10.00|10\nEND\n",
+    "origin": "initial",
+    "description": "ordinary"
+  },
+  {
+    "id": "I2",
+    "stdin": "P2|36500.00|5.00|60\nEND\n",
+    "origin": "initial",
+    "description": "conditional branch"
+  },
+  {
+    "id": "I3",
+    "stdin": "P3|-1.00|5.00|10\nEND\n",
+    "origin": "initial",
+    "description": "negative value"
+  },
+  {
+    "id": "I4",
+    "stdin": "P4|1000.00|7.30|50\nEND\n",
+    "origin": "initial",
+    "description": "minimum fee"
+  }
+]

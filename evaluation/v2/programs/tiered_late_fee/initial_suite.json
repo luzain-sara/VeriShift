@@ -1,0 +1,26 @@
+[
+  {
+    "id": "I1",
+    "stdin": "A1|1000.00|10.00|0\nEND\n",
+    "origin": "initial",
+    "description": "ordinary"
+  },
+  {
+    "id": "I2",
+    "stdin": "A2|2000.00|5.00|45\nEND\n",
+    "origin": "initial",
+    "description": "conditional branch"
+  },
+  {
+    "id": "I3",
+    "stdin": "A3|-50.00|5.00|10\nEND\n",
+    "origin": "initial",
+    "description": "negative value"
+  },
+  {
+    "id": "I4",
+    "stdin": "A4|500.00|12.00|20\nEND\n",
+    "origin": "initial",
+    "description": "conditional branch"
+  }
+]

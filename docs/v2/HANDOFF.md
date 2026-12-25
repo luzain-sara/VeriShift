@@ -40,6 +40,15 @@ environment, `backend/requirements.txt` and `backend/requirements-core.txt`.
 
 Please report failures with the run id and the export file.
 
+### Held-out evaluation (`evaluation/v2/`, read its README first)
+
+1. `python evaluation/v2/run_evaluation.py`. If any program is reported `NOT SCORED`, send me the listed
+   lines: either the COBOL does not compile or a hand-derived expectation is wrong. Do not edit a defect or
+   case to improve a score.
+2. For each program, run VeriShift with its `initial_suite.json` only, then score the resulting suite with
+   `--suite <program>=export.json`. Report all three programs, including errors and undetected defects.
+3. Because the dataset's author also wrote the operators, please add at least a few defects of your own.
+
 ## Member 3: VS Code extension
 
 Read [API_V2.md](API_V2.md) and [fixtures/](fixtures/). Flow: create project, import workspace files with
