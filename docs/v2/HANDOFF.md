@@ -55,6 +55,11 @@ Without `VERISHIFT_API_TOKEN` only loopback requests with a loopback `Host` are 
 or the API from another machine or through a tunnel, you will get `403`; see "Access and limits" in
 [API_V2.md](API_V2.md). Please confirm Studio works through the Vite proxy as before.
 
+### Restore and checkpoints
+
+With a real pipeline: checkpoint a project, edit a candidate, restore the checkpoint, and confirm the run is
+reverified from a new candidate version and no earlier approval is shown as current.
+
 ## Member 3: VS Code extension
 
 Read [API_V2.md](API_V2.md) and [fixtures/](fixtures/). Flow: create project, import workspace files with
@@ -72,6 +77,10 @@ and the `skipped` list. There is no private-repository support, so never ask the
 
 Dependency graph: `GET /api/projects/{project_id}/graph` for a tree view; show `order_complete: false`
 prominently, since edges may be missing.
+
+Restore: `POST /api/runs/{id}/versions/{version}/restore` and the checkpoint routes. Show that a restored
+candidate is unverified until the new run finishes. `GET .../versions` now also has origins `restore` and
+`checkpoint`.
 
 ## Studio
 

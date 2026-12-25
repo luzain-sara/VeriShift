@@ -131,6 +131,17 @@ def main() -> None:
             get("repair_verified_mock", f"/api/runs/{rid}/repair-proposals")
             get("versions", f"/api/runs/{rid}/versions")
             get("export_mock", f"/api/runs/{rid}/export")
+            checkpoint = post("checkpoint_create", f"/api/projects/{project}/checkpoints",
+                              {"name": "after repair", "created_by": "example-reviewer"})["id"]
+            current = api.get(f"/api/runs/{rid}/versions").json()["current_candidate_sha256"]
+            post("version_restored", f"/api/runs/{rid}/versions/1/restore",
+                 {"editor": "example-reviewer", "expected_candidate_sha256": current})
+            wait(api, rid)
+            view = get("checkpoint_differs", f"/api/projects/{project}/checkpoints/{checkpoint}")
+            post("checkpoint_restored", f"/api/projects/{project}/checkpoints/{checkpoint}/restore",
+                 {"editor": "example-reviewer", "expected_candidate_sha256s": {
+                     str(e["run_id"]): e["current_candidate_sha256"] for e in view["entries"] if e["differs"]}})
+            wait(api, rid)
     print(f"wrote {len(list(OUT.glob('*.json')))} fixtures to {OUT}")
 
 

@@ -332,7 +332,12 @@ Behaviour, bodies and error codes: [v2/API_V2.md](v2/API_V2.md).
 - `GET /api/projects/{project_id}/dependencies`
 - `GET /api/projects/{project_id}/rules`
 - `GET /api/projects/{project_id}/graph`
+- `POST /api/projects/{project_id}/checkpoints`
+- `GET /api/projects/{project_id}/checkpoints`
+- `GET /api/projects/{project_id}/checkpoints/{checkpoint_id}`
+- `POST /api/projects/{project_id}/checkpoints/{checkpoint_id}/restore`
 - `GET /api/runs/{id}/versions`
+- `POST /api/runs/{id}/versions/{version}/restore`
 - `GET /api/runs/{id}/rules`
 - `POST /api/runs/{id}/rules/{rule_id}/contract`
 - `POST /api/runs/{id}/contract-proposals`

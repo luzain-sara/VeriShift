@@ -1,0 +1,51 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "POST",
+    "path": "/api/projects/1/checkpoints",
+    "body": {
+      "name": "after repair",
+      "created_by": "example-reviewer"
+    }
+  },
+  "status": 201,
+  "response": {
+    "id": 1,
+    "project_id": 1,
+    "name": "after repair",
+    "created_by": "example-reviewer",
+    "entries": [
+      {
+        "run_id": 1,
+        "module_path": "LOANMAIN.cbl",
+        "snapshot_id": 1,
+        "candidate_version": null,
+        "candidate_sha256": null,
+        "suite_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "status": "pending",
+        "execution_mode": null,
+        "decision": null,
+        "current_candidate_sha256": null,
+        "differs": false,
+        "suite_changed": false
+      },
+      {
+        "run_id": 2,
+        "module_path": "LOANMAIN.cbl",
+        "snapshot_id": 1,
+        "candidate_version": 2,
+        "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+        "suite_sha256": "38dd6e8dca39f90c4930aff95ab0f347016922b24c193d13459a88fc9e9af67c",
+        "status": "completed",
+        "execution_mode": "mock",
+        "decision": "needs_changes",
+        "current_candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+        "differs": false,
+        "suite_changed": false
+      }
+    ],
+    "created_at": "2026-01-01T00:00:00Z",
+    "runs_created_since": []
+  }
+}

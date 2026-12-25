@@ -2,10 +2,10 @@
 import threading
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Path, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Path, Query, Response
 from pydantic import BaseModel, Field, field_validator
 
-from .. import db
+from .. import checkpoints, db, pipeline_hooks
 from ..errors import api_error
 from ..pipeline.extraction import extract
 from ..projects import git_source, store
@@ -152,6 +152,46 @@ def import_files(project_id: ProjectId, body: ImportRequest, response: Response)
     if not created:
         response.status_code = 200
     return {"snapshot": snapshot, "created": created, "files": files}
+
+
+CheckpointId = Annotated[int, Path(ge=1, le=store.MAX_ID)]
+
+
+class CheckpointCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    created_by: str = Field(..., min_length=1, max_length=100)
+
+
+class CheckpointRestore(BaseModel):
+    editor: str = Field(..., min_length=1, max_length=100)
+    expected_candidate_sha256s: dict[int, str] = Field(
+        default_factory=dict, description="current sha per run that differs, as GET returned it")
+
+
+@router.post("/{project_id}/checkpoints", status_code=201)
+def create_checkpoint(project_id: ProjectId, body: CheckpointCreate):
+    """Record the candidate each project run has now."""
+    return checkpoints.create(project_id, body.name, body.created_by)
+
+
+@router.get("/{project_id}/checkpoints")
+def list_checkpoints(project_id: ProjectId):
+    return checkpoints.list_all(project_id)
+
+
+@router.get("/{project_id}/checkpoints/{checkpoint_id}")
+def get_checkpoint(project_id: ProjectId, checkpoint_id: CheckpointId):
+    return checkpoints.get(project_id, checkpoint_id)
+
+
+@router.post("/{project_id}/checkpoints/{checkpoint_id}/restore")
+def restore_checkpoint(project_id: ProjectId, checkpoint_id: CheckpointId, body: CheckpointRestore,
+                       background: BackgroundTasks):
+    """Restore every run that differs, or none. Restored candidates need verification and approval again."""
+    result = checkpoints.restore(project_id, checkpoint_id, body.editor, body.expected_candidate_sha256s)
+    result["reverification"] = {run_id: pipeline_hooks.request_reverify(run_id, background)
+                                for run_id in result["restored"]}
+    return result
 
 
 _downloads = threading.BoundedSemaphore(2)  # each holds an archive in memory

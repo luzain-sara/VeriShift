@@ -95,9 +95,29 @@ translation (`external_call`), because the sandbox builds one source file; the o
 ## Candidate versions and stale writes
 
 `GET /api/runs/{id}/versions` lists every candidate text with its origin (`supplied`, `pipeline`, `patch`,
-`edit`, `repair`, or `earlier` for text that predates v2). Send `expected_candidate_sha256` (the
+`edit`, `repair`, `restore`, `checkpoint`, or `earlier` for text that predates v2). Send `expected_candidate_sha256` (the
 `candidate_sha256` from `GET /api/runs/{id}/evidence`) with `POST .../reviews` and `POST .../candidate`; a
 mismatch returns `409` with a string detail starting `stale:`.
+
+## Restore and checkpoints
+
+`POST /api/runs/{id}/versions/{version}/restore` `{"editor", "expected_candidate_sha256", "comment"?}` makes an
+earlier candidate current again. History is kept: the restored text is a new version with origin `restore`,
+evidence is cleared, a `needs_changes` review is recorded and verification is requested. An earlier approval
+does not come back. Works for any run, with or without a project.
+
+A checkpoint records each project run's candidate, suite hash, snapshot, decision and execution mode.
+
+| Route | Body |
+|---|---|
+| `POST /api/projects/{project_id}/checkpoints` | `{"name", "created_by"}` |
+| `GET /api/projects/{project_id}/checkpoints` | |
+| `GET /api/projects/{project_id}/checkpoints/{checkpoint_id}` | adds `differs`, `current_candidate_sha256`, `suite_changed`, `runs_created_since` |
+| `POST .../checkpoints/{checkpoint_id}/restore` | `{"editor", "expected_candidate_sha256s": {"<run id>": "<current sha>"}}` |
+
+A checkpoint restore changes every run that differs, or none (a running run or a stale hash refuses the whole
+request). Test suites are not restored; `suite_changed` lists where they moved on. Runs created later are left
+alone. Snapshots are never modified and nothing is written to a source repository.
 
 ## Rules and contracts
 
@@ -212,8 +232,8 @@ verification. `verification_after.status` is `pending`, `executed` (with counts 
 
 | HTTP | Codes |
 |---|---|
-| 404 | `project_not_found`, `snapshot_not_found`, `file_not_found`, `rule_not_found`, `proposal_not_found` |
-| 409 | `repair_cancelled`, `run_not_ready`, `stale_candidate`, `stale_evidence`, `stale_proposal`, `no_mismatch`, `no_rules`, `repair_in_progress`, `attempts_exhausted`, `proposal_not_open` |
+| 404 | `version_not_found`, `checkpoint_not_found`, `project_not_found`, `snapshot_not_found`, `file_not_found`, `rule_not_found`, `proposal_not_found` |
+| 409 | `already_current`, `no_runs`, `repair_cancelled`, `run_not_ready`, `stale_candidate`, `stale_evidence`, `stale_proposal`, `no_mismatch`, `no_rules`, `repair_in_progress`, `attempts_exhausted`, `proposal_not_open` |
 | 422 | `invalid_import`, `invalid_contract`, `unsupported_dependency`, `budget_exceeded` |
 | 502 | `gemini_failed`, `invalid_proposal`, `repair_failed` |
 | 503 | `gemini_unavailable` |

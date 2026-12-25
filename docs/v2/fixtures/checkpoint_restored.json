@@ -1,0 +1,30 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "POST",
+    "path": "/api/projects/1/checkpoints/1/restore",
+    "body": {
+      "editor": "example-reviewer",
+      "expected_candidate_sha256s": {
+        "2": "bef7a3ee2d7843ff9cd1e68634e4bc14bfccdfc149a951ad78bd317fb0bffe58"
+      }
+    }
+  },
+  "status": 200,
+  "response": {
+    "checkpoint_id": 1,
+    "restored": [
+      2
+    ],
+    "unchanged": [
+      1
+    ],
+    "skipped": [],
+    "suite_changed": [],
+    "runs_created_since": [],
+    "reverification": {
+      "2": "queued"
+    }
+  }
+}

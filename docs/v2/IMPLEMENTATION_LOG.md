@@ -102,3 +102,10 @@ Results: **1013 passed, 14 skipped, 0 failed**. A temporary local server refused
 `projects/graph.py` and `GET /api/projects/{project_id}/graph`: copy and call edges, cycles, callees-first
 order, unresolved references. Static text analysis only; no `CALL` is executed, and modules that call other
 programs are still unsupported for translation.
+
+## Milestone 7: restore and checkpoints
+
+`app/checkpoints.py`, a `checkpoints` table, project checkpoint routes and
+`POST /api/runs/{id}/versions/{version}/restore`. A restore appends a version, clears evidence, records
+`needs_changes` and requests verification; a checkpoint restore is all-or-nothing. Checkpoints cover Python
+candidates, not test suites; they are records in the database, not Git commits or tags.

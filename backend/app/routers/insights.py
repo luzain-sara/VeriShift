@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Path, Response
 from pydantic import BaseModel, Field, ValidationError
 
-from .. import db, governance, pipeline_hooks, repair
+from .. import checkpoints, db, governance, pipeline_hooks, repair
 from ..errors import api_error
 from ..pipeline.contracts import Budget, BudgetExceeded
 from ..pipeline.extraction import extract
@@ -50,6 +50,23 @@ def list_versions(run_id: RunId):
             "WHERE run_id = ? ORDER BY version", (run_id,))]
     return {"run_id": run_id, "current_version": run["candidate_version"],
             "current_candidate_sha256": governance.sha(run["python_source"]), "versions": rows}
+
+
+class RestoreRequest(BaseModel):
+    editor: str = Field(..., min_length=1, max_length=100)
+    expected_candidate_sha256: str = Field(..., min_length=64, max_length=64)
+    comment: str = Field(default="", max_length=2000)
+
+
+@router.post("/{run_id}/versions/{version}/restore")
+def restore_version(run_id: RunId, version: ProposalId, body: RestoreRequest, background: BackgroundTasks):
+    """Make an earlier candidate current again, unverified, as a new version."""
+    with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        run = checkpoints.restore_in(c, run_id, version, body.editor, body.expected_candidate_sha256, body.comment)
+    status = pipeline_hooks.request_reverify(run_id, background)
+    return {"run_id": run_id, "candidate_version": run["candidate_version"],
+            "candidate_sha256": governance.sha(run["python_source"]), "reverification": status}
 
 
 @router.get("/{run_id}/rules")

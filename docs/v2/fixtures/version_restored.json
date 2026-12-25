@@ -1,0 +1,19 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "POST",
+    "path": "/api/runs/2/versions/1/restore",
+    "body": {
+      "editor": "example-reviewer",
+      "expected_candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634"
+    }
+  },
+  "status": 200,
+  "response": {
+    "run_id": 2,
+    "candidate_version": 3,
+    "candidate_sha256": "bef7a3ee2d7843ff9cd1e68634e4bc14bfccdfc149a951ad78bd317fb0bffe58",
+    "reverification": "queued"
+  }
+}
