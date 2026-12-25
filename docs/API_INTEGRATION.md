@@ -326,6 +326,7 @@ Behaviour, bodies and error codes: [v2/API_V2.md](v2/API_V2.md).
 - `GET /api/projects`
 - `GET /api/projects/{project_id}`
 - `POST /api/projects/{project_id}/import`
+- `POST /api/projects/{project_id}/import-git`
 - `GET /api/projects/{project_id}/files`
 - `GET /api/projects/{project_id}/files/content`
 - `GET /api/projects/{project_id}/dependencies`

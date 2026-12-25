@@ -5,10 +5,12 @@ so every execution result is labelled execution_mode="mock" and proves nothing a
 
     cd backend && python -m scripts.export_v2_fixtures
 """
+import io
 import json
 import os
 import re
 import tempfile
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,6 +21,7 @@ from app.config import settings
 from app.executor import sandbox
 from app.main import app
 from app.pipeline.intelligence import GoogleGeminiGateway
+from app.projects import git_source
 from tests.pipeline.test_core_integration import candidate_source
 from tests.test_pipeline_runtime import CASES, FakeGeminiClient, fake_docker, wait
 
@@ -60,6 +63,17 @@ def main() -> None:
             snapshot = post("import_ok", f"/api/projects/{project}/import", {"files": files})["snapshot"]["id"]
             post("import_rejected", f"/api/projects/{project}/import",
                  {"files": [{"path": "../escape.cbl", "content": "X"}]})
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w") as z:
+                z.writestr("demo-main/HELLO.cbl", "IDENTIFICATION DIVISION.\nPROGRAM-ID. HELLO.\n"
+                                                  "PROCEDURE DIVISION.\n    STOP RUN.\n")
+                z.writestr("demo-main/README.md", "example")
+                z.comment = b"0" * 40
+            git_source.open_url = lambda url: io.BytesIO(buffer.getvalue())  # no network
+            other = api.post("/api/projects", json={"name": "From GitHub"}).json()["id"]
+            post("import_git_mock", f"/api/projects/{other}/import-git",
+                 {"repository_url": "https://github.com/example-org/demo", "ref": "main"})
+
             get("files", f"/api/projects/{project}/files")
             get("dependencies_supported", f"/api/projects/{project}/dependencies?module_path=LOANMAIN.cbl")
             get("project_rules", f"/api/projects/{project}/rules?module_path=LOANMAIN.cbl")

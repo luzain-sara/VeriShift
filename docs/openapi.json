@@ -681,6 +681,71 @@
         }
       }
     },
+    "/api/projects/{project_id}/import-git": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Import Repository",
+        "description": "Snapshot the COBOL files of a public GitHub repository at one commit.",
+        "operationId": "import_repository_api_projects__project_id__import_git_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitImportResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "identical snapshot already exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitImportResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}/files": {
       "get": {
         "tags": [
@@ -1773,6 +1838,112 @@
         ],
         "title": "FileInfo"
       },
+      "GitImportRequest": {
+        "properties": {
+          "repository_url": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Repository Url"
+          },
+          "ref": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Ref",
+            "description": "branch, tag or commit SHA",
+            "default": "HEAD"
+          },
+          "subdirectory": {
+            "type": "string",
+            "maxLength": 240,
+            "title": "Subdirectory",
+            "description": "import only this folder",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "repository_url"
+        ],
+        "title": "GitImportRequest"
+      },
+      "GitImportResponse": {
+        "properties": {
+          "snapshot": {
+            "$ref": "#/components/schemas/Snapshot"
+          },
+          "created": {
+            "type": "boolean",
+            "title": "Created"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileInfo"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "source": {
+            "$ref": "#/components/schemas/GitSource"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedFile"
+            },
+            "type": "array",
+            "title": "Skipped"
+          },
+          "skipped_count": {
+            "type": "integer",
+            "title": "Skipped Count"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "snapshot",
+          "created",
+          "files",
+          "source",
+          "skipped",
+          "skipped_count",
+          "notes"
+        ],
+        "title": "GitImportResponse"
+      },
+      "GitSource": {
+        "properties": {
+          "repository": {
+            "type": "string",
+            "title": "Repository"
+          },
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "commit_sha": {
+            "type": "string",
+            "title": "Commit Sha"
+          },
+          "subdirectory": {
+            "type": "string",
+            "title": "Subdirectory"
+          }
+        },
+        "type": "object",
+        "required": [
+          "repository",
+          "ref",
+          "commit_sha",
+          "subdirectory"
+        ],
+        "title": "GitSource"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2702,6 +2873,24 @@
           "failed"
         ],
         "title": "RunStatus"
+      },
+      "SkippedFile": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "reason"
+        ],
+        "title": "SkippedFile"
       },
       "Snapshot": {
         "properties": {

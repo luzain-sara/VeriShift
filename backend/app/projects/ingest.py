@@ -1,8 +1,8 @@
 """Validation of an uploaded source set. Pure functions: nothing is read from or written to the
 server filesystem, and no imported content is ever executed.
 
-Clients upload relative paths and text. Server paths and repository URLs are not accepted, so
-there are no symlinks, hooks or outbound requests to handle."""
+Clients upload relative paths and text; server paths are not accepted. git_source.py feeds the
+same checks from a GitHub archive."""
 import hashlib
 import json
 import re

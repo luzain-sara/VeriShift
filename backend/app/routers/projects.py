@@ -1,4 +1,5 @@
 """Projects, immutable source snapshots and dependency information (v2)."""
+import threading
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Path, Query, Response
@@ -7,7 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 from .. import db
 from ..errors import api_error
 from ..pipeline.extraction import extract
-from ..projects import store
+from ..projects import git_source, store
 from ..projects.dependencies import inventory, resolve_module, source_refs
 from ..projects.ingest import ImportRejected, printable, validate_files
 
@@ -80,6 +81,31 @@ class ImportResponse(BaseModel):
     files: list[FileInfo]
 
 
+class GitImportRequest(BaseModel):
+    repository_url: str = Field(..., max_length=300)
+    ref: str = Field(default="HEAD", max_length=200, description="branch, tag or commit SHA")
+    subdirectory: str = Field(default="", max_length=240, description="import only this folder")
+
+
+class SkippedFile(BaseModel):
+    path: str
+    reason: str
+
+
+class GitSource(BaseModel):
+    repository: str
+    ref: str
+    commit_sha: str
+    subdirectory: str
+
+
+class GitImportResponse(ImportResponse):
+    source: GitSource
+    skipped: list[SkippedFile]  # at most 200 are listed; skipped_count is the total
+    skipped_count: int
+    notes: list[str]
+
+
 class FileContent(FileInfo):
     snapshot_id: int
     content: str
@@ -127,14 +153,52 @@ def import_files(project_id: ProjectId, body: ImportRequest, response: Response)
     return {"snapshot": snapshot, "created": created, "files": files}
 
 
+_downloads = threading.BoundedSemaphore(2)  # each holds an archive in memory
+
+
+@router.post("/{project_id}/import-git", response_model=GitImportResponse, status_code=201,
+             responses={200: {"model": GitImportResponse, "description": "identical snapshot already exists"}})
+def import_repository(project_id: ProjectId, body: GitImportRequest, response: Response):
+    """Snapshot the COBOL files of a public GitHub repository at one commit."""
+    with db.connect() as c:
+        store.get_project(c, project_id)  # before any outbound request
+    try:
+        owner, repository = git_source.parse_repository(body.repository_url)
+        ref = git_source.check_ref(body.ref)
+        if not _downloads.acquire(blocking=False):
+            raise api_error(429, "import_busy", "other repository imports are running; retry shortly")
+        try:
+            result = git_source.read_archive(git_source.download(owner, repository, ref), ref, body.subdirectory)
+        finally:
+            _downloads.release()
+    except git_source.GitImportError as e:
+        raise api_error(e.status, e.code, e.message)
+    except ImportRejected as e:
+        raise api_error(422, "invalid_import", "the repository files were rejected; nothing was stored",
+                        issues=e.issues)
+    source = {"repository": f"https://github.com/{owner}/{repository}", "ref": ref,
+              "commit_sha": result["commit_sha"], "subdirectory": body.subdirectory.strip("/")}
+    with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        snapshot, created = store.add_snapshot(c, project_id, result["records"])
+        store.add_origin(c, snapshot["id"], source | {"skipped_count": result["skipped_count"]})
+        files = store.file_records(c, snapshot["id"])
+    if not created:
+        response.status_code = 200
+    return {"snapshot": snapshot, "created": created, "files": files, "source": source,
+            "skipped": result["skipped"], "skipped_count": result["skipped_count"], "notes": result["notes"]}
+
+
 @router.get("/{project_id}/files")
 def list_files(project_id: ProjectId, snapshot_id: SnapshotQuery = None):
     with db.connect() as c:
         snapshot = store.get_snapshot(c, project_id, snapshot_id)
         records = store.file_records(c, snapshot["id"])
         contents = store.file_contents(c, snapshot["id"])
+        origins = store.list_origins(c, snapshot["id"])
     details = {f["path"]: f for f in inventory(contents)["files"]}
-    return {"project_id": project_id, "snapshot": snapshot, "files": [r | details[r["path"]] for r in records]}
+    return {"project_id": project_id, "snapshot": snapshot, "origins": origins,
+            "files": [r | details[r["path"]] for r in records]}
 
 
 @router.get("/{project_id}/files/content", response_model=FileContent)

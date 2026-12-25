@@ -6,8 +6,8 @@
     "path": "/api/runs",
     "body": {
       "name": "blocked",
-      "project_id": 2,
-      "snapshot_id": 2,
+      "project_id": 3,
+      "snapshot_id": 3,
       "module_path": "BROKEN.cbl"
     }
   },

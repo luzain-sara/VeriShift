@@ -33,7 +33,9 @@ environment, `backend/requirements.txt` and `backend/requirements-core.txt`.
    `reference_contradicts_contract`: that would mean the extractor read the COBOL wrongly. `not_exercised`
    means the initial suite does not reach it; take the boundary inputs from
    `GET /api/runs/{id}/test-proposals`, `PATCH` them into the suite and check again.
-8. Compile the two extraction fixtures (`cobc -x -free samples/v2/rules/shipping_tiers.cbl`, inside the
+8. Git import over the network from the demo machine:
+   `POST /api/projects/{project_id}/import-git` with a public repository. Confirm `commit_sha` matches GitHub.
+9. Compile the two extraction fixtures (`cobc -x -free samples/v2/rules/shipping_tiers.cbl`, inside the
    sandbox image). They were written without a compiler. `unsupported_flow.cbl` must also compile.
 
 Please report failures with the run id and the export file.
@@ -48,6 +50,9 @@ their `source_refs`, then repair and review. Always send `expected_candidate_sha
 Extracted rules: `GET /api/projects/{project_id}/rules?module_path=...` needs no run and suits hover or
 gutter annotations. Show `proven: false`, the contract `provenance` and any `limitations`; do not present a
 derived rule as verified. These are separate from the Gemini-listed `rules` of a run.
+
+Git import: `POST /api/projects/{project_id}/import-git` with a public `github.com` URL; show `commit_sha`
+and the `skipped` list. There is no private-repository support, so never ask the user for a token.
 
 ## Studio
 

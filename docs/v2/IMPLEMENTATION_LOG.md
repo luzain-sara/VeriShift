@@ -53,3 +53,19 @@ Limitations:
 
 Test results (same command and machine as milestone 1): **959 passed, 14 skipped, 0 failed**; the 14 skips are
 unchanged. Not run: frontend tests, Docker, GnuCOBOL, live Gemini.
+
+## Milestone 3: GitHub repository ingestion
+
+Added `projects/git_source.py`, `POST /api/projects/{project_id}/import-git` and the additive table
+`snapshot_origins` (repository, ref, commit SHA). Upload import is unchanged.
+
+Decisions: the HTTPS zip archive instead of `git clone`, because only the sandbox module may start processes
+and an archive runs no hooks. The host is fixed to `codeload.github.com`, so a request cannot be aimed at a
+local or internal address. No credentials, so no private repositories.
+
+Limitations: GitHub only; public only; submodules and Git LFS content are not fetched; EBCDIC and other
+non-UTF-8 sources are skipped and listed; the commit SHA comes from the archive comment written by GitHub and
+is not independently verified against the repository.
+
+Checked live once on the development machine: 30 copybooks imported from a public sample repository at a
+resolved commit, a repository without COBOL rejected, a missing repository answered `404`.

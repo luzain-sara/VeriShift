@@ -118,6 +118,7 @@ def build_provenance(conn, run: dict) -> dict:
         project = {"project_id": run["project_id"], "snapshot_id": snapshot["id"],
                    "snapshot_digest": snapshot["digest"], "module_path": run["module_path"],
                    "files": project_store.file_records(conn, snapshot["id"]),
+                   "origins": project_store.list_origins(conn, snapshot["id"]),
                    "used_files": resolved["used_files"], "dependency_notes": resolved["issues"],
                    "source_map": run.get("source_map")}
     versions = [dict(r) for r in conn.execute(

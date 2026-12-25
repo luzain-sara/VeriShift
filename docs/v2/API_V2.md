@@ -26,8 +26,29 @@ development-only; any execution result in them is a synthetic mock.
 
 Import rules: relative paths only; `.cbl .cob .cobol .cpy .copy`; UTF-8 text; at most 200 files, 500,000 bytes
 per file, 2,000,000 bytes in total. All files are accepted or none. The same file set returns the existing
-snapshot with `200` and `"created": false`. Snapshots cannot be changed. Server paths, archives and Git URLs
-are not accepted.
+snapshot with `200` and `"created": false`. Snapshots cannot be changed. Server paths and uploaded archives are
+not accepted.
+
+### Import from GitHub
+
+`POST /api/projects/{project_id}/import-git`
+`{"repository_url": "https://github.com/<owner>/<repository>", "ref"?: "main", "subdirectory"?: "src"}`
+
+`ref` is a branch, tag or full commit SHA (default `HEAD`). The response adds `source` (with the resolved
+`commit_sha`), `skipped` (path and reason; at most 200 listed, `skipped_count` is the total) and `notes`.
+`GET .../files` and the export list every origin of a snapshot.
+
+- Public `github.com` repositories only. No credential is accepted or sent; a private repository gives `404`.
+- The backend downloads the HTTPS zip archive from `codeload.github.com`. No `git` program runs, so no hooks,
+  submodules or repository scripts are involved. Submodule contents are not fetched.
+- Only COBOL sources and copybooks are kept. Other files, symbolic links, Git LFS pointers, non-UTF-8 files and
+  oversize files are listed in `skipped`. EBCDIC is not converted.
+- Limits: 20,000,000 byte archive, 10,000 entries, 60 s download, 2 imports at a time, then the upload limits
+  above (200 files, 2,000,000 bytes). Use `subdirectory` for larger repositories.
+- Errors: `422 invalid_repository`, `invalid_ref`, `invalid_import`; `404 repository_not_found`;
+  `413 repository_too_large`; `429 import_busy`; `502 fetch_failed`, `invalid_archive`, `commit_mismatch`;
+  `504 fetch_timeout`.
+- The backend needs outbound HTTPS. A system proxy set in the environment is used.
 
 `GET /api/projects`, `GET /api/projects/{project_id}` (snapshots and runs),
 `GET /api/projects/{project_id}/files`, `GET /api/projects/{project_id}/files/content?path=...`.

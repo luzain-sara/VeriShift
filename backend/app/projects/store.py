@@ -43,6 +43,20 @@ def file_contents(conn, snapshot_id: int) -> dict[str, str]:
         "SELECT path, content FROM snapshot_files WHERE snapshot_id = ?", (snapshot_id,))}
 
 
+def add_origin(conn, snapshot_id: int, origin: dict) -> None:
+    """Where an import came from. Appended: one file set can arrive from several commits."""
+    conn.execute("INSERT INTO snapshot_origins (snapshot_id, repository, ref, commit_sha, subdirectory, "
+                 "skipped_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                 (snapshot_id, origin["repository"], origin["ref"], origin["commit_sha"], origin["subdirectory"],
+                  origin["skipped_count"], db.now()))
+
+
+def list_origins(conn, snapshot_id: int) -> list[dict]:
+    return [dict(r) for r in conn.execute(
+        "SELECT repository, ref, commit_sha, subdirectory, skipped_count, created_at FROM snapshot_origins "
+        "WHERE snapshot_id = ? ORDER BY id", (snapshot_id,))]
+
+
 def add_snapshot(conn, project_id: int, records: list[dict]) -> tuple[dict, bool]:
     """Insert, or return the identical existing snapshot. The caller holds BEGIN IMMEDIATE."""
     get_project(conn, project_id)

@@ -891,6 +891,7 @@
             "size_bytes": 191
           }
         ],
+        "origins": [],
         "used_files": [
           "LOANMAIN.cbl",
           "copybooks/LOAN-RECORD.cpy",

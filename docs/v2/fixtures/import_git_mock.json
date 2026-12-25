@@ -1,0 +1,45 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "POST",
+    "path": "/api/projects/2/import-git",
+    "body": {
+      "repository_url": "https://github.com/example-org/demo",
+      "ref": "main"
+    }
+  },
+  "status": 201,
+  "response": {
+    "snapshot": {
+      "id": 2,
+      "project_id": 2,
+      "digest": "dd3c0806a85c72997b4ad5bf6021f97648f2b4d0c7a9489a15e48c711dfe44e1",
+      "file_count": 1,
+      "total_bytes": 78,
+      "created_at": "2026-01-01T00:00:00Z"
+    },
+    "created": true,
+    "files": [
+      {
+        "path": "HELLO.cbl",
+        "sha256": "d88731e62e679aaf3780cb74b5c6a5004be5c8263e7609ac8bd2c7c3d1bd40f6",
+        "size_bytes": 78
+      }
+    ],
+    "source": {
+      "repository": "https://github.com/example-org/demo",
+      "ref": "main",
+      "commit_sha": "0000000000000000000000000000000000000000",
+      "subdirectory": ""
+    },
+    "skipped": [
+      {
+        "path": "README.md",
+        "reason": "not a COBOL source or copybook"
+      }
+    ],
+    "skipped_count": 1,
+    "notes": []
+  }
+}
