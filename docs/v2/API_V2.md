@@ -1,7 +1,7 @@
 # VeriShift v2 API contract (additions to v1)
 
-For client authors (Studio and Connect). `docs/openapi.json` is the schema source of truth; this page
-explains behaviour. Example requests and responses are in [fixtures/](fixtures/). Fixtures are
+For client authors (Studio and Connect). Start with [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md).
+`docs/openapi.json` is the schema source of truth; this page explains behaviour. Example requests and responses are in [fixtures/](fixtures/). Fixtures are
 development-only; any execution result in them is a synthetic mock.
 
 ## Compatibility
@@ -14,6 +14,9 @@ development-only; any execution result in them is a synthetic mock.
 - Behaviour change: `latest_human_decision` is null when the newest decision is an `approve` for a candidate
   or test suite that is no longer current. In v1 such an approval could stay "current" when one PATCH
   replaced the candidate and the reports together.
+- Behaviour change: a body holding an unpaired surrogate, `NaN`, an infinite number or non-UTF-8 bytes is
+  refused with `422 invalid_body`. Before, such a value answered 500 and could leave `GET /api/runs` failing
+  for every client, or (`NaN` in free-form rules) was stored and returned as `null`.
 - Access control is new: see "Access and limits". Local use through the Studio proxy needs no change.
   Browser-based clients on another origin need `VERISHIFT_CORS_ORIGINS`.
 
@@ -22,7 +25,7 @@ development-only; any execution result in them is a synthetic mock.
 | Setting | Effect |
 |---|---|
 | no `VERISHIFT_API_TOKEN` (default) | Only loopback peers with a loopback `Host` are answered (`403 forbidden_client`, `forbidden_host`). State-changing requests carrying a browser `Origin` must come from a local page or `VERISHIFT_CORS_ORIGINS` (`403 forbidden_origin`). `VERISHIFT_ALLOWED_HOSTS` (JSON list) adds host names. |
-| `VERISHIFT_API_TOKEN` set | Every `/api` request except `/api/health` needs `Authorization: Bearer <token>` (`401 unauthorized`). **Studio does not send a token**, so do not set it for Studio use. |
+| `VERISHIFT_API_TOKEN` set | Every request except `/api/health`, `/docs`, `/redoc` and `/openapi.json` needs `Authorization: Bearer <token>` (`401 unauthorized`). **Studio does not send a token**, so do not set it for Studio use. |
 | `VERISHIFT_MAX_BODY_BYTES` | Default 16,000,000; larger requests get `413 request_too_large` before being parsed. |
 
 The token is a single shared secret, not user accounts: `reviewer` and `editor` names are still self-declared.
@@ -34,6 +37,8 @@ Use TLS in front of the backend if it leaves the machine.
 2. `POST /api/projects/{project_id}/import` `{"files": [{"path", "content"}]}`
 3. `GET /api/projects/{project_id}/dependencies?module_path=...`
 4. `POST /api/runs` `{"name", "project_id", "snapshot_id", "module_path", "test_cases"?, "python_source"?, "business_rules"?}`
+
+Snapshots are also protected in the database: `UPDATE` and `DELETE` are refused.
 
 Import rules: relative paths only; `.cbl .cob .cobol .cpy .copy`; UTF-8 text; at most 200 files, 500,000 bytes
 per file, 2,000,000 bytes in total. All files are accepted or none. The same file set returns the existing
@@ -67,29 +72,49 @@ not accepted.
 
 ### Import from z/OS (optional)
 
-A read-only connector to the z/OSMF data set REST API (the service Zowe uses; neither Zowe CLI nor an SDK is
-needed, and Zowe team configuration files are not read). **It has been tested only against a fake z/OSMF, not
-a real system.**
+A **direct, read-only z/OSMF REST integration**: the backend calls the z/OSMF data set REST interface itself.
+Zowe CLI and the Zowe SDKs are not used or required, and Zowe team configuration files are not read.
 
-Server environment, all required except the CA file:
+**Status: tested only against fake servers. No real mainframe has been contacted.** Validation is pending
+authorized access; the checklist is in [HANDOFF.md](HANDOFF.md).
+
+Server environment. All are required except the CA file:
 
 | Variable | Value |
 |---|---|
 | `VERISHIFT_ZOSMF_URL` | `https://host:port` (a gateway base path may be included) |
 | `VERISHIFT_ZOSMF_USER`, `VERISHIFT_ZOSMF_PASSWORD` | a read-only account is enough |
-| `VERISHIFT_ZOSMF_ALLOWED_DATASETS` | JSON list, e.g. `["IBMUSER.VERISHIFT.**", "PROD.COPYLIB"]` |
-| `VERISHIFT_ZOSMF_CA_FILE` | CA bundle for a private certificate; verification cannot be switched off |
+| `VERISHIFT_ZOSMF_ALLOWED_DATASETS` | a **JSON list**, e.g. `["IBMUSER.VERISHIFT.**", "PROD.COPYLIB"]`. A plain comma-separated string stops the backend at startup |
+| `VERISHIFT_ZOSMF_CA_FILE` | PEM bundle for a private certificate authority. It **replaces** the system trust store for this connection |
 
 `GET /api/mainframe/status`, `POST /api/mainframe/test`, `GET /api/mainframe/datasets`,
 `GET /api/mainframe/datasets/{dataset}/members`, and
 `POST /api/projects/{project_id}/import-zosmf`
 `{"sources": [{"dataset": "IBMUSER.VERISHIFT.CBL", "members"?: ["LOANMAIN"], "kind": "program" | "copybook"}]}`.
 
-Members become `<DATASET>/<MEMBER>.cbl` or `.cpy`, with the upload limits. Everyone who can call this API uses
-the configured account, so keep the allowlist narrow. Errors: `503 mainframe_not_configured`;
-`403 dataset_not_allowed`; `404 mainframe_not_found`; `422 invalid_dataset`, `invalid_member`,
-`invalid_import`; `502 mainframe_auth_failed`, `mainframe_tls_failed`, `mainframe_unreachable`,
-`mainframe_error`; `504 mainframe_timeout`. Upload and Git import work whether or not a mainframe is reachable.
+Members become `<DATASET>/<MEMBER>.cbl` or `.cpy`, with the upload limits (200 members, 500,000 bytes each).
+
+| Behaviour | Detail |
+|---|---|
+| Authentication | HTTP Basic on every request, over TLS. IBM also documents certificate and token authentication; neither is implemented, and no session token is reused. A wrong password is sent once per API call; repeated failed sign-ons can lock a z/OS user ID |
+| CSRF header | `X-CSRF-ZOSMF-HEADER` is sent on every request. IBM requires it on cross-site requests from browser and non-browser clients, with any value |
+| TLS | certificate and host name are always verified; there is no switch to turn that off. Plain `http` is refused |
+| Redirects | refused, so credentials cannot be sent to another host |
+| Timeouts | 20 s per network operation, 120 s for a whole import or listing request |
+| Retrieval | `X-IBM-Data-Type: text`. z/OSMF converts from EBCDIC, by default to ISO8859-1; the backend reads UTF-8 and falls back to Latin-1 |
+| Listings | at most 500 names per request (`X-IBM-Max-Items`); `truncated: true` means there may be more. An import of a whole dataset whose listing was cut off is refused |
+| Partial data | a body that ends before its declared length is an error. An import stores every requested member or nothing |
+
+Everyone who can call this API uses the configured account, so keep the allowlist narrow. Errors:
+`503 mainframe_not_configured`; `403 dataset_not_allowed`; `404 mainframe_not_found` (also when z/OSMF answers
+403); `422 invalid_dataset`, `invalid_member`, `invalid_import`; `502 mainframe_auth_failed`,
+`mainframe_tls_failed`, `mainframe_unreachable`, `mainframe_error`, `mainframe_response_too_large`;
+`504 mainframe_timeout`. Upload and Git import work whether or not a mainframe is reachable.
+
+IBM references: [z/OSMF REST services](https://www.ibm.com/docs/SSLTBW_2.4.0/com.ibm.zos.v2r4.izua700/IZUHPINFO_RESTServices.htm),
+[list data sets](https://www.ibm.com/docs/en/SSLTBW_2.3.0/com.ibm.zos.v2r3.izua700/IZUHPINFO_API_GetListDataSets.htm),
+[list members](https://www.ibm.com/docs/en/SSLTBW_2.3.0/com.ibm.zos.v2r3.izua700/IZUHPINFO_API_GetListDataSetMembers.htm),
+[read a data set or member](https://www.ibm.com/docs/en/SSLTBW_2.3.0/com.ibm.zos.v2r3.izua700/IZUHPINFO_API_GetReadDataSet.htm).
 
 ### Supported dependencies
 
@@ -104,6 +129,12 @@ A project run's `cobol_source` is the module with its copybooks expanded. `sourc
 back to snapshot files.
 
 ## Dependency graph
+
+Listings are bounded: `edges` at most 5,000, `issues` and `unresolved` at most 500 (blocking first, then one
+`issues_truncated` entry), 10 candidates per reference. `edges_total`, `issues_total` and `unresolved_total`
+give the full counts. A module that needs more than 100,000 expanded lines gets `context_budget`; programs
+beyond the graph's total budget are `supported: false` with `analysis_budget` and counted in
+`programs_not_analyzed`.
 
 `GET /api/projects/{project_id}/graph?snapshot_id=...` returns:
 
@@ -257,11 +288,14 @@ verification. `verification_after.status` is `pending`, `executed` (with counts 
 
 ## Errors on v2 routes
 
-`{"detail": {"code", "message", ...}}`. Request-schema errors keep FastAPI's list form.
+`{"detail": {"code", "message", ...}}`. Request-schema errors keep FastAPI's list form. A missing run is
+`404 run_not_found` on v2 routes; the v1 run routes keep the string `"run not found"`.
 
 | HTTP | Codes |
 |---|---|
-| 404 | `version_not_found`, `checkpoint_not_found`, `project_not_found`, `snapshot_not_found`, `file_not_found`, `rule_not_found`, `proposal_not_found` |
+| 401, 403 | `unauthorized`, `forbidden_client`, `forbidden_host`, `forbidden_origin` |
+| 413, 422 | `request_too_large`, `invalid_body` |
+| 404 | `run_not_found`, `version_not_found`, `checkpoint_not_found`, `project_not_found`, `snapshot_not_found`, `file_not_found`, `rule_not_found`, `proposal_not_found` |
 | 409 | `already_current`, `no_runs`, `repair_cancelled`, `run_not_ready`, `stale_candidate`, `stale_evidence`, `stale_proposal`, `no_mismatch`, `no_rules`, `repair_in_progress`, `attempts_exhausted`, `proposal_not_open` |
 | 422 | `invalid_import`, `invalid_contract`, `unsupported_dependency`, `budget_exceeded` |
 | 502 | `gemini_failed`, `invalid_proposal`, `repair_failed` |

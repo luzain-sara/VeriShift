@@ -44,7 +44,7 @@ class RepairRejection(BaseModel):
 @router.get("/{run_id}/versions")
 def list_versions(run_id: RunId):
     with db.connect() as c:
-        run = runs._get(c, run_id)
+        run = runs.get_run_v2(c, run_id)
         rows = [dict(r) for r in c.execute(
             "SELECT version, candidate_sha256, origin, created_at, python_source FROM target_versions "
             "WHERE run_id = ? ORDER BY version", (run_id,))]
@@ -72,7 +72,7 @@ def restore_version(run_id: RunId, version: ProposalId, body: RestoreRequest, ba
 @router.get("/{run_id}/rules")
 def list_rules(run_id: RunId):
     with db.connect() as c:
-        run = runs._get(c, run_id)
+        run = runs.get_run_v2(c, run_id)
         return {"run_id": run_id, "rules": rules_view(c, run)}
 
 
@@ -80,7 +80,7 @@ def list_rules(run_id: RunId):
 def extracted_rules(run_id: RunId):
     """Rules parsed from the COBOL itself (no model). Unreviewed; see docs/v2/API_V2.md."""
     with db.connect() as c:
-        run = runs._get(c, run_id)
+        run = runs.get_run_v2(c, run_id)
         return {"run_id": run_id, **extracted_view(c, run)}
 
 
@@ -94,7 +94,7 @@ def submit_contract(run_id: RunId, rule_id: str, body: ContractSubmission):
                         issues=[{"loc": [str(p) for p in i["loc"]], "message": i["msg"]} for i in e.errors()])
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
-        run = runs._get(c, run_id)
+        run = runs.get_run_v2(c, run_id)
         listed = rule_id in [r.get("id") for r in run["business_rules"] or []]
         if not listed and rule_id not in [r["id"] for r in extract(run["cobol_source"])["rules"]]:
             raise api_error(404, "rule_not_found", "the run has no rule with this id")
@@ -111,7 +111,7 @@ def submit_contract(run_id: RunId, rule_id: str, body: ContractSubmission):
 def propose_contracts(run_id: RunId):
     """Ask Gemini to suggest contracts. Nothing is stored or trusted; submit one to use it."""
     with db.connect() as c:
-        run = runs._get(c, run_id)
+        run = runs.get_run_v2(c, run_id)
     if not run["business_rules"]:
         raise api_error(409, "no_rules", "the run has no business rules yet")
     gateway = repair.open_gateway()
@@ -134,7 +134,7 @@ def propose_contracts(run_id: RunId):
 def test_proposals(run_id: RunId):
     """Inputs worth adding, with reasons. Not executed; add them with PATCH test_cases."""
     with db.connect() as c:
-        run = runs._get(c, run_id)
+        run = runs.get_run_v2(c, run_id)
         contracts = {rule_id: CONTRACT.validate_python(row["contract"], strict=False)
                      for rule_id, row in reviewed_contracts(c, run).items()}
     evidence = current_evidence(run)

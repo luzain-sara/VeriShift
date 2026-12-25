@@ -14,7 +14,7 @@ from .routers import runs
 
 def restore_in(conn, run_id: int, version: int, editor: str, expected_sha: str | None, comment: str) -> dict:
     """Make one recorded version current. The caller holds BEGIN IMMEDIATE."""
-    run = runs._get(conn, run_id)
+    run = runs.get_run_v2(conn, run_id)
     if run["status"] == "running":
         raise api_error(409, "run_not_ready", "cannot change the candidate while the run is running",
                         run_id=run_id)
@@ -33,7 +33,7 @@ def restore_in(conn, run_id: int, version: int, editor: str, expected_sha: str |
     governance.add_review(conn, run_id, editor, "needs_changes",
                           comment or f"Restored candidate version {version}", "candidate")
     conn.execute("UPDATE repair_proposals SET status = 'stale' WHERE run_id = ? AND status = 'proposed'", (run_id,))
-    return runs._get(conn, run_id)
+    return runs.get_run_v2(conn, run_id)
 
 
 def _project_runs(conn, project_id: int) -> list[dict]:
@@ -49,7 +49,7 @@ def create(project_id: int, name: str, created_by: str) -> dict:
         for run in _project_runs(c, project_id):
             if run["python_source"] is not None:
                 governance.record_version(c, run["id"], run["python_source"], "checkpoint")  # only if new
-                run = runs._get(c, run["id"])
+                run = runs.get_run_v2(c, run["id"])
             reviews = [dict(r) for r in c.execute("SELECT * FROM reviews WHERE run_id = ? ORDER BY id",
                                                   (run["id"],))]
             evidence = current_evidence(run)

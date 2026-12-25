@@ -74,7 +74,9 @@
         ]
       }
     ],
+    "edges_total": 3,
     "issues": [],
+    "issues_total": 0,
     "module": {
       "path": "LOANMAIN.cbl",
       "supported": true,

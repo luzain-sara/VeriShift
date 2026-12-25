@@ -1,0 +1,756 @@
+"""The published API contract: response shapes, error codes and authentication for OpenAPI.
+
+This only describes. No route validates or filters its response through these models, so documenting
+a route can never change what it returns. tests/test_v2_contract.py calls every route and fails when
+a response has a field these models do not name, or a code the tables below do not list."""
+from typing import Any, Literal, Optional, Union
+
+from fastapi import FastAPI
+from fastapi.openapi.utils import get_openapi
+from pydantic import BaseModel, Field
+from pydantic.json_schema import models_json_schema
+
+from .routers.projects import FileInfo, Snapshot
+from .schemas import Progress, RunStatus
+from .schemas_v2 import Review, Run
+
+DESCRIPTION = """VeriShift backend API. Integration guide: docs/v2/INTEGRATION_GUIDE.md.
+
+**Access.** Without `VERISHIFT_API_TOKEN` only this machine is answered and no credential is needed.
+With it, every route except `/api/health` and this documentation needs `Authorization: Bearer <token>`.
+
+**Errors.** `{"detail": ...}`. v2 routes use `{"code", "message", ...}`; v1 run routes keep a string;
+request-schema errors keep FastAPI's list.
+
+**Execution mode.** Every execution result says `docker` (real) or `mock` (development double).
+A `mock` result is never evidence about the COBOL."""
+
+
+class ErrorDetail(BaseModel):
+    code: str
+    message: str
+
+
+class ApiError(BaseModel):
+    detail: Union[ErrorDetail, str, list[dict]]
+
+
+# ---------- shared pieces ----------
+
+class SourceRef(BaseModel):
+    path: str
+    start_line: int
+    end_line: int
+
+
+class SourceSegment(BaseModel):
+    start: int
+    end: int
+    path: str
+    path_start: int
+    path_end: int
+
+
+class Issue(BaseModel):
+    code: str
+    path: str
+    line: int
+    name: str
+    message: str
+    blocking: bool
+
+
+class Edge(BaseModel):
+    kind: Literal["copy", "call"]
+    from_: str = Field(..., alias="from")
+    line: int
+    name: str
+    status: str
+    to: list[str] = Field(..., description="at most 10 candidates")
+
+
+# ---------- v1 routes that had no documented shape ----------
+
+class DockerStatus(BaseModel):
+    available: bool
+    detail: str
+
+
+class Health(BaseModel):
+    status: str
+    docker: DockerStatus
+
+
+class ProgressResponse(BaseModel):
+    run_id: int
+    status: RunStatus
+    progress: Optional[Progress]
+
+
+class CandidateResponse(BaseModel):
+    run: Run
+    reverification: Literal["queued", "no_pipeline_registered"]
+
+
+class EvidenceView(BaseModel):
+    run_id: int
+    status: RunStatus
+    candidate_sha256: Optional[str]
+    evidence: Optional[dict]
+    verification: Optional[dict]
+    mutation: Optional[dict]
+    execution_modes: list[str] = Field(..., description="'docker' and/or 'mock', from the stored reports")
+    stale: bool
+    stale_reasons: list[str]
+
+
+# ---------- projects ----------
+
+class Origin(BaseModel):
+    repository: str
+    ref: str
+    commit_sha: str
+    subdirectory: str
+    skipped_count: int
+    created_at: str
+
+
+class InventoryFile(BaseModel):
+    path: str
+    kind: Literal["program", "copybook"]
+    source_format: str
+    program_ids: list[str]
+    entry_point: bool
+
+
+class SnapshotFile(InventoryFile):
+    sha256: str
+    size_bytes: int
+
+
+class FilesResponse(BaseModel):
+    project_id: int
+    snapshot: Snapshot
+    origins: list[Origin]
+    files: list[SnapshotFile]
+
+
+class ModuleSupport(BaseModel):
+    path: str
+    supported: bool
+    issues: list[Issue]
+    used_files: list[str]
+    source_map: Optional[list[SourceSegment]]
+
+
+class Dependencies(BaseModel):
+    project_id: int
+    snapshot_id: int
+    files: list[InventoryFile]
+    edges: list[Edge] = Field(..., description="at most 5000; edges_total is the full count")
+    edges_total: int
+    issues: list[Issue] = Field(..., description="at most 500, blocking first")
+    issues_total: int
+    module: Optional[ModuleSupport]
+
+
+class GraphNode(BaseModel):
+    path: str
+    kind: Literal["program", "copybook"]
+    program_ids: list[str]
+    entry_point: bool
+
+
+class MigrationProgram(BaseModel):
+    path: str
+    supported: bool
+    reasons: list[str]
+    calls: list[str]
+    copybooks: list[str]
+    blocked_dependencies: list[str]
+
+
+class MigrationStep(BaseModel):
+    step: int
+    cycle: bool
+    programs: list[MigrationProgram]
+
+
+class Graph(BaseModel):
+    project_id: int
+    snapshot_id: int
+    nodes: list[GraphNode]
+    edges: list[Edge]
+    edges_total: int
+    call_cycles: list[list[str]]
+    copy_cycles: list[list[str]]
+    migration_order: list[MigrationStep]
+    unresolved: list[Issue]
+    unresolved_total: int
+    programs_not_analyzed: int
+    order_complete: bool
+
+
+# ---------- rules ----------
+
+class Side(BaseModel):
+    records_checked: int
+    violating_cases: list[str]
+    unsupported_cases: list[str]
+
+
+class Evaluation(BaseModel):
+    reference: Side
+    candidate: Side
+
+
+class ContractEntry(BaseModel):
+    contract: dict
+    provenance: Literal["derived_from_source", "human_reviewed"]
+    basis: Any = None
+    reviewer: Optional[str] = None
+    created_at: Optional[str] = None
+    verification_status: Optional[str] = None
+    evaluation: Optional[Evaluation] = None
+
+
+class ExtractedRule(BaseModel):
+    id: str
+    kind: str
+    paragraph: Optional[str]
+    extraction: str
+    proven: bool
+    condition: Optional[dict]
+    condition_text: Optional[str]
+    guards: list
+    actions: list
+    otherwise: list
+    variables: list[str]
+    lines: list[int]
+    semantics: Literal["supported", "ambiguous"]
+    reasons: list[str]
+    contracts: list[ContractEntry]
+    reached_via: list[dict]
+    source_refs: list[SourceRef]
+
+
+class DataItem(BaseModel):
+    name: str
+    level: int
+    line: int
+    picture: Optional[str]
+    category: Optional[str]
+    signed: bool
+    integer_digits: Optional[int]
+    decimal_digits: Optional[int]
+    condition_values: list
+    parent: Optional[str]
+
+
+class UnsupportedLine(BaseModel):
+    line: int
+    construct_: str = Field(..., alias="construct")
+
+
+class Extraction(BaseModel):
+    extractor: str
+    rules: list[ExtractedRule]
+    data_items: list[DataItem]
+    limitations: list[str]
+    unsupported: list[UnsupportedLine]
+
+
+class ProjectRules(Extraction):
+    project_id: int
+    snapshot_id: int
+    module_path: str
+    complete: bool
+    dependency_issues: list[Issue]
+
+
+class RunSourceExtraction(Extraction):
+    cobol_sha256: str
+    execution_mode: Optional[str]
+
+
+class RunExtraction(RunSourceExtraction):
+    run_id: int
+
+
+class ReviewedContract(BaseModel):
+    contract: dict
+    provenance: Literal["human_reviewed"]
+    reviewer: str
+    created_at: str
+
+
+class RunRule(BaseModel):
+    rule_id: Optional[str]
+    description: Any
+    condition: Any
+    expected_behavior: Any
+    cobol_lines: Optional[list[int]]
+    reference_status: str
+    source_refs: list[SourceRef]
+    snapshot_id: Optional[int]
+    cobol_sha256: str
+    extraction: str
+    uncertainties: Any
+    contract: Optional[ReviewedContract]
+    verification_status: str
+    evaluation: Optional[Evaluation]
+    execution_mode: Optional[str]
+
+
+class RunRules(BaseModel):
+    run_id: int
+    rules: list[RunRule]
+
+
+class ProposedContract(BaseModel):
+    rule_id: str
+    contract: dict
+
+
+class RejectedContract(BaseModel):
+    rule_id: str
+    reason: str
+
+
+class ContractProposals(BaseModel):
+    run_id: int
+    provenance: Literal["model_proposed"]
+    trusted: Literal[False]
+    proposals: list[ProposedContract]
+    rejected: list[RejectedContract]
+
+
+class TestProposal(BaseModel):
+    test_case: dict = Field(..., description="a TestCase, ready to add to the run's test_cases")
+    rationale: list[str]
+    target_mutant_ids: list[str]
+    expected: Optional[dict[str, str]]
+    expected_source: Literal["reviewed_contract", "original_cobol_execution_required"]
+    status: Literal["not_run"]
+
+
+class TestProposals(BaseModel):
+    run_id: int
+    evidence_current: bool
+    execution_mode: Optional[str]
+    proposals: list[TestProposal]
+    surviving_mutants_without_reviewed_contract: list[str]
+
+
+# ---------- candidate versions, repair, export ----------
+
+class VersionInfo(BaseModel):
+    version: int
+    candidate_sha256: str
+    origin: str
+    created_at: str
+
+
+class Version(VersionInfo):
+    python_source: str
+
+
+class VersionList(BaseModel):
+    run_id: int
+    current_version: Optional[int]
+    current_candidate_sha256: Optional[str]
+    versions: list[Version]
+
+
+class VersionRestored(BaseModel):
+    run_id: int
+    candidate_version: int
+    candidate_sha256: str
+    reverification: Literal["queued", "no_pipeline_registered"]
+
+
+class VerificationAfter(BaseModel):
+    status: Literal["pending", "executed", "superseded"]
+    execution_mode: Optional[str] = None
+    total: Optional[int] = None
+    matched: Optional[int] = None
+    mismatched: Optional[int] = None
+    errored: Optional[int] = None
+
+
+class RepairProposal(BaseModel):
+    id: int
+    run_id: int
+    snapshot_id: Optional[int]
+    base_version: Optional[int]
+    base_sha256: str
+    suite_sha256: str
+    attempt: int
+    status: Literal["generating", "proposed", "applied", "rejected", "stale", "failed", "cancelled"]
+    proposed_source: Optional[str]
+    proposed_sha256: Optional[str]
+    reason: str
+    uncertainties: list[str]
+    mismatched_before: int
+    execution_mode_before: Optional[str]
+    error_code: Optional[str]
+    model: Optional[str]
+    created_at: str
+    decided_by: Optional[str]
+    decided_at: Optional[str]
+    diff: Optional[str]
+    verification_after: Optional[VerificationAfter]
+
+
+class RepairApplied(BaseModel):
+    proposal: RepairProposal
+    reverification: Literal["queued", "no_pipeline_registered"]
+
+
+class RepairSummary(BaseModel):
+    id: int
+    attempt: int
+    status: str
+    base_version: Optional[int]
+    base_sha256: str
+    proposed_sha256: Optional[str]
+    reason: str
+    error_code: Optional[str]
+    model: Optional[str]
+    created_at: str
+    decided_by: Optional[str]
+    decided_at: Optional[str]
+
+
+class ProvenanceProject(BaseModel):
+    project_id: int
+    snapshot_id: int
+    snapshot_digest: str
+    module_path: str
+    files: list[FileInfo]
+    origins: list[Origin]
+    used_files: list[str]
+    dependency_notes: list[Issue]
+    source_map: Optional[list[SourceSegment]]
+
+
+class FailingCase(BaseModel):
+    test_case_id: str
+    verdict: str
+
+
+class ExecutionCounts(BaseModel):
+    total: int
+    matched: int
+    mismatched: int
+    errored: int
+
+
+class ExecutionSummary(BaseModel):
+    status: Literal["not_run", "mock", "real_sandbox"]
+    verification: Optional[ExecutionCounts]
+    failing_cases: list[FailingCase]
+
+
+class GeminiInfo(BaseModel):
+    repair_models: list[str]
+    token_usage: None = Field(..., description="not recorded")
+    note: str
+
+
+class Provenance(BaseModel):
+    cobol_sha256: str
+    candidate_sha256: Optional[str]
+    candidate_version: Optional[int]
+    suite_sha256: str
+    project: Optional[ProvenanceProject]
+    candidate_versions: list[VersionInfo]
+    rules: list[RunRule]
+    extraction: RunSourceExtraction
+    execution: ExecutionSummary
+    unsupported_constructs: list
+    limitations: list[str]
+    repair_proposals: list[RepairSummary]
+    gemini: GeminiInfo
+
+
+class Export(BaseModel):
+    export_schema_version: str
+    exported_at: str
+    notice: Optional[str]
+    run: Run
+    evidence_view: EvidenceView
+    reviews: list[Review]
+    latest_human_decision: Optional[str]
+    provenance: Provenance
+
+
+# ---------- checkpoints ----------
+
+class CheckpointInfo(BaseModel):
+    id: int
+    project_id: int
+    name: str
+    created_by: str
+    created_at: str
+
+
+class CheckpointEntry(BaseModel):
+    run_id: int
+    module_path: str
+    snapshot_id: Optional[int]
+    candidate_version: Optional[int]
+    candidate_sha256: Optional[str]
+    suite_sha256: str
+    status: RunStatus
+    execution_mode: Optional[str]
+    decision: Optional[str]
+    current_candidate_sha256: Optional[str]
+    differs: bool
+    suite_changed: bool
+
+
+class Checkpoint(CheckpointInfo):
+    entries: list[CheckpointEntry]
+    runs_created_since: list[int]
+
+
+class SkippedRun(BaseModel):
+    run_id: int
+    reason: str
+
+
+class CheckpointRestored(BaseModel):
+    checkpoint_id: int
+    restored: list[int]
+    unchanged: list[int]
+    skipped: list[SkippedRun]
+    suite_changed: list[int]
+    runs_created_since: list[int]
+    reverification: dict[str, str]
+
+
+# ---------- mainframe ----------
+
+class MainframeStatus(BaseModel):
+    configured: bool
+    host: Optional[str]
+    allowed_datasets: list[str]
+    problem: Optional[str]
+
+
+class MainframeTest(BaseModel):
+    ok: bool
+    host: str
+    datasets_visible: int
+    truncated: bool
+
+
+class DatasetList(BaseModel):
+    datasets: list[str]
+    truncated: bool = Field(..., description="true: z/OSMF may have more than are listed")
+
+
+class MemberList(BaseModel):
+    dataset: str
+    members: list[str]
+    truncated: bool
+
+
+# ---------- which route returns what ----------
+
+# Success bodies of routes that declare no response model. A tuple means "one of"; [X] a list of X.
+RESPONSES: dict[tuple[str, str], Any] = {
+    ("get", "/api/health"): Health,
+    ("get", "/api/runs/{run_id}/progress"): ProgressResponse,
+    ("get", "/api/runs/{run_id}/evidence"): EvidenceView,
+    ("get", "/api/runs/{run_id}/export"): Export,
+    ("post", "/api/runs/{run_id}/candidate"): CandidateResponse,
+    ("get", "/api/runs/{run_id}/versions"): VersionList,
+    ("post", "/api/runs/{run_id}/versions/{version}/restore"): VersionRestored,
+    ("get", "/api/runs/{run_id}/rules"): RunRules,
+    ("get", "/api/runs/{run_id}/extracted-rules"): RunExtraction,
+    ("post", "/api/runs/{run_id}/rules/{rule_id}/contract"): (RunRule, ExtractedRule),
+    ("post", "/api/runs/{run_id}/contract-proposals"): ContractProposals,
+    ("get", "/api/runs/{run_id}/test-proposals"): TestProposals,
+    ("get", "/api/runs/{run_id}/repair-proposals"): [RepairProposal],
+    ("post", "/api/runs/{run_id}/repair-proposals"): RepairProposal,
+    ("post", "/api/runs/{run_id}/repair-proposals/{proposal_id}/apply"): RepairApplied,
+    ("post", "/api/runs/{run_id}/repair-proposals/{proposal_id}/reject"): RepairProposal,
+    ("post", "/api/runs/{run_id}/repair-proposals/{proposal_id}/cancel"): RepairProposal,
+    ("get", "/api/projects/{project_id}/files"): FilesResponse,
+    ("get", "/api/projects/{project_id}/dependencies"): Dependencies,
+    ("get", "/api/projects/{project_id}/graph"): Graph,
+    ("get", "/api/projects/{project_id}/rules"): ProjectRules,
+    ("post", "/api/projects/{project_id}/checkpoints"): Checkpoint,
+    ("get", "/api/projects/{project_id}/checkpoints"): [CheckpointInfo],
+    ("get", "/api/projects/{project_id}/checkpoints/{checkpoint_id}"): Checkpoint,
+    ("post", "/api/projects/{project_id}/checkpoints/{checkpoint_id}/restore"): CheckpointRestored,
+    ("get", "/api/mainframe/status"): MainframeStatus,
+    ("post", "/api/mainframe/test"): MainframeTest,
+    ("get", "/api/mainframe/datasets"): DatasetList,
+    ("get", "/api/mainframe/datasets/{dataset}/members"): MemberList,
+}
+# 202 is how a background repair answers
+ALSO_ACCEPTED = {("post", "/api/runs/{run_id}/repair-proposals"): (202, RepairProposal)}
+
+# v1 routes answer these with a string detail instead of a code.
+STRING_ERRORS: dict[tuple[str, str], dict[int, str]] = {
+    ("post", "/api/execute"): {422: "the request could exceed the server's time limit"},
+    ("get", "/api/runs/{run_id}"): {404: "run not found"},
+    ("patch", "/api/runs/{run_id}"): {404: "run not found", 422: "invalid report, or unstorable value",
+                                      409: "invalid status transition, or the run is running"},
+    ("post", "/api/runs/{run_id}/candidate"): {404: "run not found",
+                                               409: "the run is running, or 'stale: ...' candidate"},
+    ("get", "/api/runs/{run_id}/progress"): {404: "run not found"},
+    ("get", "/api/runs/{run_id}/evidence"): {404: "run not found"},
+    ("get", "/api/runs/{run_id}/export"): {404: "run not found"},
+    ("post", "/api/runs/{run_id}/reviews"): {404: "run not found",
+                                             409: "'stale: ...' candidate, or 'cannot approve: ...'"},
+    ("get", "/api/runs/{run_id}/reviews"): {404: "run not found"},
+}
+
+_PROJECT = ["project_not_found"]
+_SNAPSHOT = ["project_not_found", "snapshot_not_found"]
+_FILE = [*_SNAPSHOT, "file_not_found"]
+_MAINFRAME = {502: ["mainframe_auth_failed", "mainframe_tls_failed", "mainframe_unreachable", "mainframe_error",
+                    "mainframe_response_too_large"], 503: ["mainframe_not_configured"], 504: ["mainframe_timeout"]}
+_RUN = ["run_not_found"]
+_OPEN = [*_RUN, "proposal_not_found"]
+
+# v2 routes: {"detail": {"code": ...}}.
+CODES: dict[tuple[str, str], dict[int, list[str]]] = {
+    ("post", "/api/runs"): {404: _FILE, 422: ["unsupported_dependency"]},
+    ("get", "/api/projects/{project_id}"): {404: _PROJECT},
+    ("post", "/api/projects/{project_id}/import"): {404: _PROJECT, 422: ["invalid_import"]},
+    ("post", "/api/projects/{project_id}/import-git"): {
+        404: [*_PROJECT, "repository_not_found"], 413: ["repository_too_large"],
+        422: ["invalid_repository", "invalid_ref", "invalid_import"], 429: ["import_busy"],
+        502: ["fetch_failed", "invalid_archive", "commit_mismatch"], 504: ["fetch_timeout"]},
+    ("post", "/api/projects/{project_id}/import-zosmf"): {
+        **_MAINFRAME, 403: ["dataset_not_allowed"], 404: [*_PROJECT, "mainframe_not_found"],
+        422: ["invalid_import", "invalid_dataset", "invalid_member"]},
+    ("get", "/api/projects/{project_id}/files"): {404: _SNAPSHOT},
+    ("get", "/api/projects/{project_id}/files/content"): {404: _FILE},
+    ("get", "/api/projects/{project_id}/dependencies"): {404: _FILE},
+    ("get", "/api/projects/{project_id}/graph"): {404: _SNAPSHOT},
+    ("get", "/api/projects/{project_id}/rules"): {404: _FILE},
+    ("post", "/api/projects/{project_id}/checkpoints"): {404: _PROJECT, 409: ["no_runs"]},
+    ("get", "/api/projects/{project_id}/checkpoints"): {404: _PROJECT},
+    ("get", "/api/projects/{project_id}/checkpoints/{checkpoint_id}"): {404: [*_PROJECT, "checkpoint_not_found"]},
+    ("post", "/api/projects/{project_id}/checkpoints/{checkpoint_id}/restore"): {
+        404: [*_PROJECT, "checkpoint_not_found", "version_not_found"], 409: ["run_not_ready", "stale_candidate",
+                                                                             "already_current"]},
+    ("get", "/api/runs/{run_id}/versions"): {404: _RUN},
+    ("post", "/api/runs/{run_id}/versions/{version}/restore"): {
+        404: [*_RUN, "version_not_found"], 409: ["run_not_ready", "stale_candidate", "already_current"]},
+    ("get", "/api/runs/{run_id}/rules"): {404: _RUN},
+    ("get", "/api/runs/{run_id}/extracted-rules"): {404: _RUN},
+    ("post", "/api/runs/{run_id}/rules/{rule_id}/contract"): {404: [*_RUN, "rule_not_found"],
+                                                              422: ["invalid_contract"]},
+    ("post", "/api/runs/{run_id}/contract-proposals"): {
+        404: _RUN, 409: ["no_rules"], 422: ["budget_exceeded"], 502: ["gemini_failed"], 503: ["gemini_unavailable"]},
+    ("get", "/api/runs/{run_id}/test-proposals"): {404: _RUN},
+    ("get", "/api/runs/{run_id}/repair-proposals"): {404: _RUN},
+    ("post", "/api/runs/{run_id}/repair-proposals"): {
+        404: _RUN, 409: ["run_not_ready", "stale_candidate", "stale_evidence", "no_mismatch", "repair_in_progress",
+                         "attempts_exhausted", "repair_cancelled"], 422: ["budget_exceeded"],
+        502: ["gemini_failed", "invalid_proposal", "repair_failed"], 503: ["gemini_unavailable"]},
+    ("post", "/api/runs/{run_id}/repair-proposals/{proposal_id}/apply"): {
+        404: _OPEN, 409: ["proposal_not_open", "run_not_ready", "stale_candidate", "stale_proposal"]},
+    ("post", "/api/runs/{run_id}/repair-proposals/{proposal_id}/reject"): {404: _OPEN, 409: ["proposal_not_open"]},
+    ("post", "/api/runs/{run_id}/repair-proposals/{proposal_id}/cancel"): {404: _OPEN, 409: ["proposal_not_open"]},
+    ("post", "/api/mainframe/test"): _MAINFRAME,
+    ("get", "/api/mainframe/datasets"): _MAINFRAME,
+    ("get", "/api/mainframe/datasets/{dataset}/members"): {
+        **_MAINFRAME, 403: ["dataset_not_allowed"], 404: ["mainframe_not_found"], 422: ["invalid_dataset"]},
+}
+
+
+def error_codes(method: str, path: str) -> dict[int, list[str]]:
+    """Every coded error a route can answer, including the ones the request guard adds to all."""
+    codes = {status: list(values) for status, values in CODES.get((method, path), {}).items()}
+
+    def add(status: int, *values: str):
+        codes.setdefault(status, []).extend(v for v in values if v not in codes[status])
+
+    if path != "/api/health":
+        add(401, "unauthorized")
+        add(403, "forbidden_client", "forbidden_host")
+        if method != "get":
+            add(403, "forbidden_origin")
+    if method in ("post", "patch"):
+        add(413, "request_too_large")
+        add(422, "invalid_body")
+    return codes
+
+
+def _models(spec_of) -> list:
+    if isinstance(spec_of, (tuple, list)):
+        return list(spec_of)
+    return [spec_of]
+
+
+def _schema(spec_of) -> dict:
+    ref = lambda model: {"$ref": f"#/components/schemas/{model.__name__}"}  # noqa: E731
+    if isinstance(spec_of, list):
+        return {"type": "array", "items": ref(spec_of[0])}
+    if isinstance(spec_of, tuple):
+        return {"anyOf": [ref(m) for m in spec_of]}
+    return ref(spec_of)
+
+
+def build(app: FastAPI) -> dict:
+    spec = get_openapi(title=app.title, version=app.version, description=DESCRIPTION, routes=app.routes)
+    components = spec.setdefault("components", {})
+    schemas = components.setdefault("schemas", {})
+    wanted = [m for value in RESPONSES.values() for m in _models(value)] + [ApiError]
+    _, generated = models_json_schema([(m, "validation") for m in dict.fromkeys(wanted)],
+                                      ref_template="#/components/schemas/{model}")
+    for name, schema in generated.get("$defs", {}).items():
+        schemas.setdefault(name, schema)  # models the routes already declare keep their definition
+
+    def body(schema: dict) -> dict:
+        return {"application/json": {"schema": schema}}
+
+    for path, operations in spec["paths"].items():
+        for method, operation in operations.items():
+            key = (method, path)
+            responses = operation["responses"]
+            if key in RESPONSES:
+                success = next(s for s in ("200", "201") if s in responses)
+                responses[success]["content"] = body(_schema(RESPONSES[key]))
+            if key in ALSO_ACCEPTED:
+                status, model = ALSO_ACCEPTED[key]
+                responses[str(status)] = {"description": "Accepted; poll until the status changes",
+                                          "content": body(_schema(model))}
+            strings = STRING_ERRORS.get(key, {})
+            codes = error_codes(method, path)
+            for status in sorted(set(codes) | set(strings)):
+                parts = []
+                if status in codes:
+                    parts.append("code: " + ", ".join(codes[status]))
+                if status in strings:
+                    parts.append("string detail: " + strings[status])
+                schema = _schema(ApiError)
+                existing = responses.get(str(status), {}).get("content", {}).get("application/json", {}).get("schema")
+                if existing:  # FastAPI's request-validation list
+                    schema = {"anyOf": [existing, schema]}
+                responses[str(status)] = {"description": "; ".join(parts), "content": body(schema)}
+            if path == "/api/health":
+                operation["security"] = []
+
+    components["securitySchemes"] = {"bearerAuth": {
+        "type": "http", "scheme": "bearer",
+        "description": "Only when the server sets VERISHIFT_API_TOKEN."}}
+    spec["security"] = [{}, {"bearerAuth": []}]
+    return spec
+
+
+def install(app: FastAPI) -> None:
+    def openapi() -> dict:
+        if app.openapi_schema is None:
+            app.openapi_schema = build(app)
+        return app.openapi_schema
+
+    app.openapi = openapi

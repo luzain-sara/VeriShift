@@ -86,7 +86,7 @@ def _proposal(conn, run_id: int, proposal_id: int) -> dict:
 
 def list_proposals(run_id: int) -> list[dict]:
     with db.connect() as c:
-        run = runs._get(c, run_id)
+        run = runs.get_run_v2(c, run_id)
         rows = c.execute("SELECT * FROM repair_proposals WHERE run_id = ? ORDER BY id", (run_id,)).fetchall()
         return [view(c, dict(r), run) for r in rows]
 
@@ -95,7 +95,7 @@ def _reserve_attempt(run_id: int, expected_sha: str, model: Optional[str], limit
     """Check every precondition and record the attempt in one transaction."""
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
-        run = runs._get(c, run_id)
+        run = runs.get_run_v2(c, run_id)
         if run["status"] not in ("completed", "failed"):
             raise api_error(409, "run_not_ready", f"the run is {run['status']}; wait for verification to finish")
         current = governance.sha(run["python_source"])
@@ -150,7 +150,7 @@ def create(run_id: int, expected_sha: str, background=None) -> dict:
             raise api_error(502, "repair_failed", "no repair proposal was produced", proposal_id=proposal_id)
     background.add_task(_generate_quietly, *work)
     with db.connect() as c:
-        return view(c, _proposal(c, run_id, proposal_id), runs._get(c, run_id))
+        return view(c, _proposal(c, run_id, proposal_id), runs.get_run_v2(c, run_id))
 
 
 def _generate_quietly(*work) -> None:
@@ -198,7 +198,7 @@ def _generate(run_id, expected_sha, gateway, budget, run, failing, proposal_id) 
                         proposal_id=proposal_id)
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
-        now = runs._get(c, run_id)
+        now = runs.get_run_v2(c, run_id)
         stale = (governance.sha(now["python_source"]) != expected_sha
                  or governance.suite_sha(now["test_cases"]) != governance.suite_sha(run["test_cases"]))
         if _proposal(c, run_id, proposal_id)["status"] != "generating":
@@ -219,7 +219,7 @@ def apply(run_id: int, proposal_id: int, editor: str, expected_sha: str, comment
     """The human decision: make the proposal the new candidate version, unverified."""
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
-        run = runs._get(c, run_id)
+        run = runs.get_run_v2(c, run_id)
         row = _proposal(c, run_id, proposal_id)
         if row["status"] != "proposed":
             raise api_error(409, "proposal_not_open", f"the proposal is {row['status']}")
@@ -242,7 +242,7 @@ def apply(run_id: int, proposal_id: int, editor: str, expected_sha: str, comment
     if stale:
         raise api_error(409, "stale_proposal", "the proposal was made for another candidate or test suite")
     with db.connect() as c:
-        return view(c, _proposal(c, run_id, proposal_id), runs._get(c, run_id))
+        return view(c, _proposal(c, run_id, proposal_id), runs.get_run_v2(c, run_id))
 
 
 def cancel(run_id: int, proposal_id: int, editor: str) -> dict:
@@ -250,7 +250,7 @@ def cancel(run_id: int, proposal_id: int, editor: str) -> dict:
     answer is discarded and the attempt still counts."""
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
-        run = runs._get(c, run_id)
+        run = runs.get_run_v2(c, run_id)
         if _proposal(c, run_id, proposal_id)["status"] != "generating":
             raise api_error(409, "proposal_not_open", "only a generating proposal can be cancelled")
         c.execute("UPDATE repair_proposals SET status = 'cancelled', decided_by = ?, decided_at = ? WHERE id = ?",
@@ -261,7 +261,7 @@ def cancel(run_id: int, proposal_id: int, editor: str) -> dict:
 def reject(run_id: int, proposal_id: int, editor: str) -> dict:
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
-        run = runs._get(c, run_id)
+        run = runs.get_run_v2(c, run_id)
         row = _proposal(c, run_id, proposal_id)
         if row["status"] != "proposed":
             raise api_error(409, "proposal_not_open", f"the proposal is {row['status']}")

@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from . import contract
 from .config import settings
 from .db import init_db
 from .pipeline_runtime import start_pipeline
@@ -30,3 +31,4 @@ app.include_router(runs.router)
 app.include_router(projects.router)
 app.include_router(insights.router)
 app.include_router(mainframe.router)
+contract.install(app)  # documentation only: response shapes, error codes, authentication

@@ -10,7 +10,9 @@ cd backend && .venv/Scripts/python -c "import json; from app.main import app; op
 ```
 
 Base URL: `http://localhost:8000`. The Vite dev server proxies `/api` from `http://localhost:5173`.
-All bodies are JSON. Errors use FastAPI's `{"detail": ...}`. `detail` is a string for 404, 409 and handler-raised 422s,
+All bodies are JSON in UTF-8 (unpaired surrogates, `NaN` and infinite numbers are refused with
+`422 invalid_body`). Client authors: see [v2/INTEGRATION_GUIDE.md](v2/INTEGRATION_GUIDE.md). Errors use
+FastAPI's `{"detail": ...}`. `detail` is a string for 404, 409 and handler-raised 422s,
 and a list of validation errors for schema 422s.
 
 ---

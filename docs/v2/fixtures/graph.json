@@ -82,6 +82,7 @@
         ]
       }
     ],
+    "edges_total": 4,
     "call_cycles": [],
     "copy_cycles": [],
     "migration_order": [
@@ -150,6 +151,8 @@
         "blocking": true
       }
     ],
+    "unresolved_total": 1,
+    "programs_not_analyzed": 0,
     "order_complete": false
   }
 }

@@ -134,6 +134,14 @@ def _get(conn, run_id: int) -> dict:
     return db.row_to_dict(row)
 
 
+def get_run_v2(conn, run_id: int) -> dict:
+    """For the v2 routes, whose errors carry a code; v1 routes keep their string detail."""
+    try:
+        return _get(conn, run_id)
+    except HTTPException:
+        raise api_error(404, "run_not_found", "run not found") from None
+
+
 def _set(conn, run_id: int, fields: dict, *, origin: str = "update") -> None:
     if fields.get("python_source") is not None:
         governance.record_version(conn, run_id, fields["python_source"], origin)
