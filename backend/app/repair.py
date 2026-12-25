@@ -4,6 +4,8 @@ import difflib
 import json
 from typing import Optional
 
+from fastapi import HTTPException
+
 from . import db, governance
 from .errors import api_error
 from .pipeline.contracts import Budget, BudgetExceeded, ProtocolSpec
@@ -120,18 +122,39 @@ def _reserve_attempt(run_id: int, expected_sha: str, model: Optional[str], limit
         return run, failing, cur.lastrowid
 
 
-def _finish(proposal_id: int, **fields) -> None:
-    with db.connect() as c:
-        for key, value in fields.items():  # keys are literals in this module
-            c.execute(f"UPDATE repair_proposals SET {key} = ? WHERE id = ?", (value, proposal_id))
+def _fail(proposal_id: int, error_code: str) -> None:
+    with db.connect() as c:  # a cancelled attempt stays cancelled
+        c.execute("UPDATE repair_proposals SET status = 'failed', error_code = ? "
+                  "WHERE id = ? AND status = 'generating'", (error_code, proposal_id))
 
 
-def create(run_id: int, expected_sha: str) -> dict:
+def create(run_id: int, expected_sha: str, background=None) -> dict:
+    """Reserve an attempt and generate it, now or (with BackgroundTasks) after the response."""
     gateway = open_gateway()  # an unconfigured backend consumes no attempt
     try:
         budget = Budget(**budget_settings())
         run, failing, proposal_id = _reserve_attempt(run_id, expected_sha, getattr(gateway, "model", None),
                                                      budget.max_repairs)
+    except BaseException:
+        close_gateway(gateway)
+        raise
+    work = (run_id, expected_sha, gateway, budget, run, failing, proposal_id)
+    if background is None:
+        return _generate(*work)
+    background.add_task(_generate_quietly, *work)
+    with db.connect() as c:
+        return view(c, _proposal(c, run_id, proposal_id), runs._get(c, run_id))
+
+
+def _generate_quietly(*work) -> None:
+    try:
+        _generate(*work)
+    except HTTPException:
+        pass  # the outcome is recorded on the proposal row, which the client polls
+
+
+def _generate(run_id, expected_sha, gateway, budget, run, failing, proposal_id) -> dict:
+    try:
         stdin = {c["id"]: c.get("stdin", "") for c in run["test_cases"] or []}
         evidence = {"failing_cases": [
             {"test_case_id": f.test_case_id, "stdin": _clip(stdin.get(f.test_case_id, "")),
@@ -143,15 +166,15 @@ def create(run_id: int, expected_sha: str) -> dict:
                                         _rules(run["business_rules"], run["cobol_source"], candidate),
                                         gemini=gateway, budget=budget)
         except BudgetExceeded:
-            _finish(proposal_id, status="failed", error_code="budget_exhausted")
+            _fail(proposal_id, "budget_exhausted")
             raise api_error(422, "budget_exceeded", "the repair budget is exhausted", proposal_id=proposal_id)
         except IntelligenceError as e:
-            _finish(proposal_id, status="failed", error_code=e.code)
+            _fail(proposal_id, e.code)
             code = "budget_exceeded" if e.code == "input_budget" else "gemini_failed"
             raise api_error(422 if e.code == "input_budget" else 502, code, "no repair proposal was produced",
                             error=e.code, proposal_id=proposal_id)
         except Exception as e:  # noqa: BLE001 - type only: messages can contain source or secrets
-            _finish(proposal_id, status="failed", error_code=type(e).__name__)
+            _fail(proposal_id, type(e).__name__)
             raise api_error(502, "repair_failed", "no repair proposal was produced", proposal_id=proposal_id)
     finally:
         close_gateway(gateway)
@@ -159,7 +182,7 @@ def create(run_id: int, expected_sha: str) -> dict:
     problem = ("no_change" if suggestion.candidate == candidate
                else "unrelated_changes" if _too_broad(candidate, suggestion.candidate) else None)
     if problem:
-        _finish(proposal_id, status="failed", error_code=problem)
+        _fail(proposal_id, problem)
         raise api_error(502, "invalid_proposal", "the suggested repair was refused", error=problem,
                         proposal_id=proposal_id)
     with db.connect() as c:
@@ -167,6 +190,9 @@ def create(run_id: int, expected_sha: str) -> dict:
         now = runs._get(c, run_id)
         stale = (governance.sha(now["python_source"]) != expected_sha
                  or governance.suite_sha(now["test_cases"]) != governance.suite_sha(run["test_cases"]))
+        if _proposal(c, run_id, proposal_id)["status"] != "generating":
+            raise api_error(409, "repair_cancelled", "the repair was cancelled; its suggestion was discarded",
+                            proposal_id=proposal_id)
         c.execute("UPDATE repair_proposals SET status = ?, proposed_source = ?, proposed_sha256 = ?, reason = ?, "
                   "uncertainties = ? WHERE id = ?",
                   ("stale" if stale else "proposed", suggestion.candidate, governance.sha(suggestion.candidate),
@@ -206,6 +232,19 @@ def apply(run_id: int, proposal_id: int, editor: str, expected_sha: str, comment
         raise api_error(409, "stale_proposal", "the proposal was made for another candidate or test suite")
     with db.connect() as c:
         return view(c, _proposal(c, run_id, proposal_id), runs._get(c, run_id))
+
+
+def cancel(run_id: int, proposal_id: int, editor: str) -> dict:
+    """Stop waiting for a generating proposal. The Gemini request itself cannot be recalled; its
+    answer is discarded and the attempt still counts."""
+    with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        run = runs._get(c, run_id)
+        if _proposal(c, run_id, proposal_id)["status"] != "generating":
+            raise api_error(409, "proposal_not_open", "only a generating proposal can be cancelled")
+        c.execute("UPDATE repair_proposals SET status = 'cancelled', decided_by = ?, decided_at = ? WHERE id = ?",
+                  (editor, db.now(), proposal_id))
+        return view(c, _proposal(c, run_id, proposal_id), run)
 
 
 def reject(run_id: int, proposal_id: int, editor: str) -> dict:

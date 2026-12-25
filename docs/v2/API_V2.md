@@ -14,8 +14,19 @@ development-only; any execution result in them is a synthetic mock.
 - Behaviour change: `latest_human_decision` is null when the newest decision is an `approve` for a candidate
   or test suite that is no longer current. In v1 such an approval could stay "current" when one PATCH
   replaced the candidate and the reports together.
-- No authentication was added. Keep the backend on localhost. Browser-based clients on another origin
-  need `VERISHIFT_CORS_ORIGINS`.
+- Access control is new: see "Access and limits". Local use through the Studio proxy needs no change.
+  Browser-based clients on another origin need `VERISHIFT_CORS_ORIGINS`.
+
+## Access and limits
+
+| Setting | Effect |
+|---|---|
+| no `VERISHIFT_API_TOKEN` (default) | Only loopback peers with a loopback `Host` are answered (`403 forbidden_client`, `forbidden_host`). State-changing requests carrying a browser `Origin` must come from a local page or `VERISHIFT_CORS_ORIGINS` (`403 forbidden_origin`). `VERISHIFT_ALLOWED_HOSTS` (JSON list) adds host names. |
+| `VERISHIFT_API_TOKEN` set | Every `/api` request except `/api/health` needs `Authorization: Bearer <token>` (`401 unauthorized`). **Studio does not send a token**, so do not set it for Studio use. |
+| `VERISHIFT_MAX_BODY_BYTES` | Default 16,000,000; larger requests get `413 request_too_large` before being parsed. |
+
+The token is a single shared secret, not user accounts: `reviewer` and `editor` names are still self-declared.
+Use TLS in front of the backend if it leaves the machine.
 
 ## Projects and snapshots
 
@@ -166,16 +177,19 @@ with the full `test_cases` list including their `test_case` objects; this re-run
 
 | Route | Body |
 |---|---|
-| `POST /api/runs/{id}/repair-proposals` | `{"expected_candidate_sha256"}` |
+| `POST /api/runs/{id}/repair-proposals` | `{"expected_candidate_sha256", "background"?}` |
 | `GET /api/runs/{id}/repair-proposals` | |
 | `POST /api/runs/{id}/repair-proposals/{proposal_id}/apply` | `{"editor", "expected_candidate_sha256", "comment"?}` |
 | `POST /api/runs/{id}/repair-proposals/{proposal_id}/reject` | `{"editor"}` |
+| `POST /api/runs/{id}/repair-proposals/{proposal_id}/cancel` | `{"editor"}` |
 
-Creating one needs current evidence with a mismatch or Python error. It is synchronous and can take up to the
-Gemini request timeout. At most `VERISHIFT_MAX_REPAIRS` (default 2) attempts per candidate. Creating a proposal
+Creating one needs current evidence with a mismatch or Python error. By default it is synchronous and can take
+up to the Gemini request timeout. With `"background": true` it answers `202` with status `generating`; poll the
+list. A generating proposal can be cancelled: the Gemini request is not recalled, its answer is discarded and
+the attempt still counts. At most `VERISHIFT_MAX_REPAIRS` (default 2) attempts per candidate. Creating a proposal
 changes nothing. Applying it makes a new candidate version, clears evidence, records `needs_changes` and requests
 verification. `verification_after.status` is `pending`, `executed` (with counts and `execution_mode`) or
-`superseded`. Statuses: `generating`, `proposed`, `applied`, `rejected`, `stale`, `failed`.
+`superseded`. Statuses: `generating`, `proposed`, `applied`, `rejected`, `stale`, `failed`, `cancelled`.
 
 ## Errors on v2 routes
 
@@ -184,9 +198,9 @@ verification. `verification_after.status` is `pending`, `executed` (with counts 
 | HTTP | Codes |
 |---|---|
 | 404 | `project_not_found`, `snapshot_not_found`, `file_not_found`, `rule_not_found`, `proposal_not_found` |
-| 409 | `run_not_ready`, `stale_candidate`, `stale_evidence`, `stale_proposal`, `no_mismatch`, `no_rules`, `repair_in_progress`, `attempts_exhausted`, `proposal_not_open` |
+| 409 | `repair_cancelled`, `run_not_ready`, `stale_candidate`, `stale_evidence`, `stale_proposal`, `no_mismatch`, `no_rules`, `repair_in_progress`, `attempts_exhausted`, `proposal_not_open` |
 | 422 | `invalid_import`, `invalid_contract`, `unsupported_dependency`, `budget_exceeded` |
 | 502 | `gemini_failed`, `invalid_proposal`, `repair_failed` |
 | 503 | `gemini_unavailable` |
 
-There is no cancellation route.
+Only repair generation can be cancelled; runs cannot.

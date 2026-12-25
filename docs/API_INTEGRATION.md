@@ -341,3 +341,4 @@ Behaviour, bodies and error codes: [v2/API_V2.md](v2/API_V2.md).
 - `POST /api/runs/{id}/repair-proposals`
 - `POST /api/runs/{id}/repair-proposals/{proposal_id}/apply`
 - `POST /api/runs/{id}/repair-proposals/{proposal_id}/reject`
+- `POST /api/runs/{id}/repair-proposals/{proposal_id}/cancel`

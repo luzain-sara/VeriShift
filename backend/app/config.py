@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     max_output_files_total_bytes: int = 4_000_000  # aggregate across a case's output files
     kill_timeout_seconds: float = 10.0
     cors_origins: list[str] = ["http://localhost:5173"]
+    # v2: access control (app/security.py). Empty token: answer this machine only.
+    api_token: str = ""
+    allowed_hosts: list[str] = []
+    max_body_bytes: int = 16_000_000
 
 
 settings = Settings()

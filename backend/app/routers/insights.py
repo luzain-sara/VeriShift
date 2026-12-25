@@ -2,7 +2,7 @@
 import json
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Path
+from fastapi import APIRouter, BackgroundTasks, Path, Response
 from pydantic import BaseModel, Field, ValidationError
 
 from .. import db, governance, pipeline_hooks, repair
@@ -28,6 +28,7 @@ class ContractSubmission(BaseModel):
 
 class RepairRequest(BaseModel):
     expected_candidate_sha256: str = Field(..., min_length=64, max_length=64)
+    background: bool = False  # true: answer 202 at once and poll the proposals
 
 
 class RepairDecision(BaseModel):
@@ -138,8 +139,17 @@ def list_repairs(run_id: RunId):
 
 
 @router.post("/{run_id}/repair-proposals", status_code=201)
-def create_repair(run_id: RunId, body: RepairRequest):
-    return repair.create(run_id, body.expected_candidate_sha256)
+def create_repair(run_id: RunId, body: RepairRequest, background: BackgroundTasks, response: Response):
+    if not body.background:
+        return repair.create(run_id, body.expected_candidate_sha256)
+    proposal = repair.create(run_id, body.expected_candidate_sha256, background)
+    response.status_code = 202
+    return proposal
+
+
+@router.post("/{run_id}/repair-proposals/{proposal_id}/cancel")
+def cancel_repair(run_id: RunId, proposal_id: ProposalId, body: RepairRejection):
+    return repair.cancel(run_id, proposal_id, body.editor)
 
 
 @router.post("/{run_id}/repair-proposals/{proposal_id}/apply")

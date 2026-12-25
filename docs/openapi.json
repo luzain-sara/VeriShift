@@ -1400,6 +1400,69 @@
         }
       }
     },
+    "/api/runs/{run_id}/repair-proposals/{proposal_id}/cancel": {
+      "post": {
+        "tags": [
+          "run-insights"
+        ],
+        "summary": "Cancel Repair",
+        "operationId": "cancel_repair_api_runs__run_id__repair_proposals__proposal_id__cancel_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepairRejection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/runs/{run_id}/repair-proposals/{proposal_id}/apply": {
       "post": {
         "tags": [
@@ -2395,6 +2458,11 @@
             "maxLength": 64,
             "minLength": 64,
             "title": "Expected Candidate Sha256"
+          },
+          "background": {
+            "type": "boolean",
+            "title": "Background",
+            "default": false
           }
         },
         "type": "object",

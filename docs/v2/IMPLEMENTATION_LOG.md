@@ -79,3 +79,20 @@ files were not changed.
 Status: **no evaluation result exists.** Only a consistency check was run on the host (references equal the
 hand-derived lines on all cases; each defect differs on at least one held-out case). The COBOL has not been
 compiled. Independence is limited (same author as the implementation).
+
+## Milestone 5: reliability and security
+
+`app/security.py`: body limit applied before parsing; without a token, loopback peers and hosts only and no
+state-changing requests from foreign web pages; optional bearer token. Repairs can run in the background and be
+cancelled. SQLite writers wait 30 s for the lock. Concurrency tests cover competing candidate edits and
+imports.
+
+Changed behaviour: a backend reached from another machine now answers `403` unless a token is set; bodies over
+16,000,000 bytes get `413`.
+
+Unchanged and still true: no user accounts or roles; reviewer names are self-declared; no rate limiting; one
+backend process is assumed (the container semaphore is per process). Gemini calls were already bounded
+(2 attempts, 30 s each, token and call budgets).
+
+Results: **1013 passed, 14 skipped, 0 failed**. A temporary local server refused a cross-site post, a foreign
+`Host` and a 17 MB body, and accepted a proxy-like request.

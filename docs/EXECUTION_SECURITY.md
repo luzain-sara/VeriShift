@@ -89,7 +89,8 @@ Python runs as `python -I -S`, so it ignores the user site directory and environ
    - Remaining gap: if Docker restarts mid-run and is available again before that check, the result can still look like a program failure.
    - Reaching the host deadline is always reported as `timeout`, whichever markers are present.
 5. `docker` must be on PATH for the backend user. Anyone who can reach the Docker daemon has root-equivalent access to the host,
-   so the backend itself must not be exposed beyond localhost. CORS currently allows only `http://localhost:5173`, and the API has **no authentication**.
+   so the backend itself must not be exposed beyond localhost. CORS currently allows only `http://localhost:5173`, and by default the API has **no authentication** (it then answers loopback requests only; an optional shared
+   `VERISHIFT_API_TOKEN` exists, see [v2/API_V2.md](v2/API_V2.md)).
 6. The concurrency semaphore is per process. Running several uvicorn workers multiplies the limit.
 
 ## Disk-exhaustion mitigation (designed, not implemented)

@@ -49,12 +49,19 @@ Please report failures with the run id and the export file.
    `--suite <program>=export.json`. Report all three programs, including errors and undetected defects.
 3. Because the dataset's author also wrote the operators, please add at least a few defects of your own.
 
+### Access guard (check early: it can change how you reach the backend)
+
+Without `VERISHIFT_API_TOKEN` only loopback requests with a loopback `Host` are answered. If you open Studio
+or the API from another machine or through a tunnel, you will get `403`; see "Access and limits" in
+[API_V2.md](API_V2.md). Please confirm Studio works through the Vite proxy as before.
+
 ## Member 3: VS Code extension
 
 Read [API_V2.md](API_V2.md) and [fixtures/](fixtures/). Flow: create project, import workspace files with
 relative paths, check `dependencies`, create a run, poll `GET /api/runs/{id}/progress`, show `rules` with
 their `source_refs`, then repair and review. Always send `expected_candidate_sha256`, and always show
-`execution_mode`. Call the backend from the extension host; a webview would need a CORS entry.
+`execution_mode`. Background repair (`"background": true`) plus `.../cancel` suits a progress notification.
+Read an optional token from VS Code secret storage and send it as a bearer header. Call the backend from the extension host; a webview would need a CORS entry.
 
 Extracted rules: `GET /api/projects/{project_id}/rules?module_path=...` needs no run and suits hover or
 gutter annotations. Show `proven: false`, the contract `provenance` and any `limitations`; do not present a
