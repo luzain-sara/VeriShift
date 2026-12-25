@@ -78,6 +78,15 @@ def main() -> None:
             get("dependencies_supported", f"/api/projects/{project}/dependencies?module_path=LOANMAIN.cbl")
             get("project_rules", f"/api/projects/{project}/rules?module_path=LOANMAIN.cbl")
 
+            linked = api.post("/api/projects", json={"name": "Linked programs"}).json()["id"]
+            program = "IDENTIFICATION DIVISION.\nPROGRAM-ID. {}.\nPROCEDURE DIVISION.\n{}    STOP RUN.\n"
+            api.post(f"/api/projects/{linked}/import", json={"files": [
+                {"path": "MAIN.cbl", "content": program.format("MAIN", '    CALL "RATES".\n    CALL "AUDIT".\n')},
+                {"path": "RATES.cbl", "content": program.format("RATES", "    COPY SHARED.\n")},
+                {"path": "SHARED.cpy", "content": '    CALL "ROUNDER".\n'},
+                {"path": "ROUNDER.cbl", "content": program.format("ROUNDER", "")}]})
+            get("graph", f"/api/projects/{linked}/graph")
+
             broken = api.post("/api/projects", json={"name": "Broken"}).json()["id"]
             source = ("IDENTIFICATION DIVISION.\nPROGRAM-ID. BROKEN.\nPROCEDURE DIVISION.\n"
                       "    COPY MISSING-RULES.\n    CALL WS-TARGET.\n    STOP RUN.\n")

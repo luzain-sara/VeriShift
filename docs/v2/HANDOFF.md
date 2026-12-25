@@ -70,6 +70,9 @@ derived rule as verified. These are separate from the Gemini-listed `rules` of a
 Git import: `POST /api/projects/{project_id}/import-git` with a public `github.com` URL; show `commit_sha`
 and the `skipped` list. There is no private-repository support, so never ask the user for a token.
 
+Dependency graph: `GET /api/projects/{project_id}/graph` for a tree view; show `order_complete: false`
+prominently, since edges may be missing.
+
 ## Studio
 
 No frontend file was changed. New data to surface: `provenance` in the export, rule status, extracted rules,

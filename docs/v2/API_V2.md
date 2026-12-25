@@ -77,6 +77,21 @@ or truncated. Issue codes: `missing_copybook`, `ambiguous_copybook`, `unsupporte
 A project run's `cobol_source` is the module with its copybooks expanded. `source_map` maps its line ranges
 back to snapshot files.
 
+## Dependency graph
+
+`GET /api/projects/{project_id}/graph?snapshot_id=...` returns:
+
+- `nodes` (files, with `kind`, `program_ids`, `entry_point`) and `edges` (`copy` and `call`, each with line,
+  `status` and target paths);
+- `call_cycles` and `copy_cycles` (lists of paths);
+- `migration_order`: steps with callees first. Programs that call each other share a step (`cycle: true`).
+  Each program lists `supported`, blocking `reasons`, `calls`, `copybooks` and `blocked_dependencies`;
+- `unresolved` references and `order_complete`, false when a `CALL` or `COPY` could not be resolved (the graph
+  may then be missing edges).
+
+This is static analysis of the text. A program that calls another program is reported as unsupported for
+translation (`external_call`), because the sandbox builds one source file; the order is planning information.
+
 ## Candidate versions and stale writes
 
 `GET /api/runs/{id}/versions` lists every candidate text with its origin (`supplied`, `pipeline`, `patch`,

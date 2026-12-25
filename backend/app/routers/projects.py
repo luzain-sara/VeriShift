@@ -10,6 +10,7 @@ from ..errors import api_error
 from ..pipeline.extraction import extract
 from ..projects import git_source, store
 from ..projects.dependencies import inventory, resolve_module, source_refs
+from ..projects.graph import build_graph
 from ..projects.ingest import ImportRejected, printable, validate_files
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -211,6 +212,15 @@ def get_file(project_id: ProjectId, path: str, snapshot_id: SnapshotQuery = None
     if row is None:
         raise api_error(404, "file_not_found", "no such file in this snapshot", path=printable(path))
     return dict(row)
+
+
+@router.get("/{project_id}/graph")
+def get_graph(project_id: ProjectId, snapshot_id: SnapshotQuery = None):
+    """Program and copybook graph, cycles and a callees-first modernization order. Static only."""
+    with db.connect() as c:
+        snapshot = store.get_snapshot(c, project_id, snapshot_id)
+        contents = store.file_contents(c, snapshot["id"])
+    return {"project_id": project_id, "snapshot_id": snapshot["id"], **build_graph(contents)}
 
 
 @router.get("/{project_id}/rules")

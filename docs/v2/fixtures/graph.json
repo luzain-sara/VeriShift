@@ -1,0 +1,155 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "GET",
+    "path": "/api/projects/3/graph",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "project_id": 3,
+    "snapshot_id": 3,
+    "nodes": [
+      {
+        "path": "MAIN.cbl",
+        "kind": "program",
+        "program_ids": [
+          "MAIN"
+        ],
+        "entry_point": true
+      },
+      {
+        "path": "RATES.cbl",
+        "kind": "program",
+        "program_ids": [
+          "RATES"
+        ],
+        "entry_point": false
+      },
+      {
+        "path": "ROUNDER.cbl",
+        "kind": "program",
+        "program_ids": [
+          "ROUNDER"
+        ],
+        "entry_point": false
+      },
+      {
+        "path": "SHARED.cpy",
+        "kind": "copybook",
+        "program_ids": [],
+        "entry_point": false
+      }
+    ],
+    "edges": [
+      {
+        "kind": "call",
+        "from": "MAIN.cbl",
+        "line": 4,
+        "name": "RATES",
+        "status": "resolved",
+        "to": [
+          "RATES.cbl"
+        ]
+      },
+      {
+        "kind": "call",
+        "from": "MAIN.cbl",
+        "line": 5,
+        "name": "AUDIT",
+        "status": "missing",
+        "to": []
+      },
+      {
+        "kind": "copy",
+        "from": "RATES.cbl",
+        "line": 4,
+        "name": "SHARED",
+        "status": "resolved",
+        "to": [
+          "SHARED.cpy"
+        ]
+      },
+      {
+        "kind": "call",
+        "from": "SHARED.cpy",
+        "line": 1,
+        "name": "ROUNDER",
+        "status": "resolved",
+        "to": [
+          "ROUNDER.cbl"
+        ]
+      }
+    ],
+    "call_cycles": [],
+    "copy_cycles": [],
+    "migration_order": [
+      {
+        "step": 1,
+        "cycle": false,
+        "programs": [
+          {
+            "path": "ROUNDER.cbl",
+            "supported": true,
+            "reasons": [],
+            "calls": [],
+            "copybooks": [],
+            "blocked_dependencies": []
+          }
+        ]
+      },
+      {
+        "step": 2,
+        "cycle": false,
+        "programs": [
+          {
+            "path": "RATES.cbl",
+            "supported": false,
+            "reasons": [
+              "external_call"
+            ],
+            "calls": [
+              "ROUNDER.cbl"
+            ],
+            "copybooks": [
+              "SHARED.cpy"
+            ],
+            "blocked_dependencies": []
+          }
+        ]
+      },
+      {
+        "step": 3,
+        "cycle": false,
+        "programs": [
+          {
+            "path": "MAIN.cbl",
+            "supported": false,
+            "reasons": [
+              "external_call"
+            ],
+            "calls": [
+              "RATES.cbl"
+            ],
+            "copybooks": [],
+            "blocked_dependencies": [
+              "RATES.cbl"
+            ]
+          }
+        ]
+      }
+    ],
+    "unresolved": [
+      {
+        "code": "missing_call",
+        "path": "MAIN.cbl",
+        "line": 5,
+        "name": "AUDIT",
+        "message": "CALL AUDIT: no program in the snapshot",
+        "blocking": true
+      }
+    ],
+    "order_complete": false
+  }
+}

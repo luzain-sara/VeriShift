@@ -96,3 +96,9 @@ backend process is assumed (the container semaphore is per process). Gemini call
 
 Results: **1013 passed, 14 skipped, 0 failed**. A temporary local server refused a cross-site post, a foreign
 `Host` and a 17 MB body, and accepted a proxy-like request.
+
+## Milestone 6: repository intelligence
+
+`projects/graph.py` and `GET /api/projects/{project_id}/graph`: copy and call edges, cycles, callees-first
+order, unresolved references. Static text analysis only; no `CALL` is executed, and modules that call other
+programs are still unsupported for translation.
