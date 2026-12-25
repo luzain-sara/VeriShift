@@ -9,7 +9,7 @@ from .. import checkpoints, db, pipeline_hooks
 from ..errors import api_error
 from ..pipeline.extraction import extract
 from ..projects import git_source, store
-from ..projects.dependencies import inventory, resolve_module, source_refs
+from ..projects.dependencies import MAX_EDGES, cap_issues, inventory, resolve_module, source_refs
 from ..projects.graph import build_graph
 from ..projects.ingest import ImportRejected, printable, validate_files
 
@@ -292,7 +292,10 @@ def get_dependencies(project_id: ProjectId, snapshot_id: SnapshotQuery = None,
     with db.connect() as c:
         snapshot = store.get_snapshot(c, project_id, snapshot_id)
         contents = store.file_contents(c, snapshot["id"])
-    result = {"project_id": project_id, "snapshot_id": snapshot["id"], **inventory(contents), "module": None}
+    listing = inventory(contents)
+    result = {"project_id": project_id, "snapshot_id": snapshot["id"], "files": listing["files"],
+              "edges": listing["edges"][:MAX_EDGES], "edges_total": len(listing["edges"]),
+              "issues": cap_issues(listing["issues"]), "issues_total": len(listing["issues"]), "module": None}
     if module_path is not None:
         if module_path not in contents:
             raise api_error(404, "file_not_found", "no such file in this snapshot", path=printable(module_path))

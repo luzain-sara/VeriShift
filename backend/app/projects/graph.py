@@ -1,7 +1,10 @@
 """Repository view over the static inventory: which program needs which, cycles, and an order for
 modernizing them with callees first. Read from source text only. No CALL is executed, and a dynamic
 or unresolved CALL means the graph may be missing edges, which the result says."""
-from .dependencies import inventory, resolve_module
+from .dependencies import MAX_EDGES, cap_issues, inventory, resolve_module
+
+# Every program is expanded to see whether it can be modernized, so the total is bounded too.
+MAX_GRAPH_LINES = 2_000_000
 
 
 def _components(nodes: list[str], edges: dict[str, set]) -> list[list[str]]:
@@ -64,17 +67,22 @@ def build_graph(files: dict[str, str]) -> dict:
         # A CALL written in a copybook belongs to every program that includes it.
         depends[program] = {t for path in closure for t in calls.get(path, ()) if t in programs and t != program}
 
-    order, blocked, cache = [], set(), {}
+    order, blocked, cache, lines, skipped = [], set(), {}, 0, 0
     for component in _components(programs, depends):
         members = set(component)
         entries = []
         for program in component:
-            resolved = resolve_module(files, program, cache)
-            reasons = sorted({i["code"] for i in resolved["issues"] if i["blocking"]})
+            if lines >= MAX_GRAPH_LINES:  # not analyzed is never reported as supported
+                supported, reasons = False, ["analysis_budget"]
+                skipped += 1
+            else:
+                resolved = resolve_module(files, program, cache)
+                lines += resolved["visited_lines"]
+                supported, reasons = resolved["supported"], list(resolved["blocking_codes"])
             if len(component) > 1:
                 reasons.append("call_cycle")
             waiting = sorted((depends[program] - members) & blocked)
-            entries.append({"path": program, "supported": resolved["supported"], "reasons": reasons,
+            entries.append({"path": program, "supported": supported, "reasons": reasons,
                             "calls": sorted(depends[program]), "copybooks": copybooks[program],
                             "blocked_dependencies": waiting})
         if any(not e["supported"] or e["blocked_dependencies"] for e in entries):
@@ -84,6 +92,7 @@ def build_graph(files: dict[str, str]) -> dict:
     unresolved = [i for i in listing["issues"]
                   if i["code"].startswith(("missing_", "ambiguous_", "dynamic_"))]
     return {"nodes": [{k: f[k] for k in ("path", "kind", "program_ids", "entry_point")} for f in listing["files"]],
-            "edges": listing["edges"], "call_cycles": _cycles(programs, depends),
-            "copy_cycles": _cycles(sorted(files), copies), "migration_order": order, "unresolved": unresolved,
-            "order_complete": not unresolved}
+            "edges": listing["edges"][:MAX_EDGES], "edges_total": len(listing["edges"]),
+            "call_cycles": _cycles(programs, depends), "copy_cycles": _cycles(sorted(files), copies),
+            "migration_order": order, "unresolved": cap_issues(unresolved), "unresolved_total": len(unresolved),
+            "programs_not_analyzed": skipped, "order_complete": not unresolved and not skipped}

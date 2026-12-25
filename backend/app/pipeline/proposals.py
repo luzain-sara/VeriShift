@@ -47,8 +47,8 @@ def propose(cases: list[dict], contracts: dict[str, object], mutants: list[dict]
     """cases: the run's suite; contracts: reviewed contract per rule id; mutants: the recorded
     survivors; mismatched: case ids where the candidate differed from COBOL; derived: unreviewed
     (rule id, contract) pairs read from the source, used to choose inputs and never expectations."""
-    existing = {c["stdin"] for c in cases}
-    parsed = {c["id"]: parse_inputs(c["stdin"]) for c in cases}
+    existing = {c.get("stdin", "") for c in cases}  # a PATCH stores only the keys it sent
+    parsed = {c["id"]: parse_inputs(c.get("stdin", "")) for c in cases}
     seed = next((r for records in parsed.values() if records for r in records
                  if r["balance"] > 0 and 0 <= r["rate"] <= 100), _DEFAULT_SEED)
     found: dict[str, dict] = {}

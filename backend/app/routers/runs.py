@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from pydantic import Field, ValidationError, field_validator, model_validator
 
 from .. import db, governance, pipeline_hooks
+from ..encodable import has_unencodable
 from ..errors import api_error
 from ..governance import SYSTEM_TARGET
 from ..pipeline.review import build_review_report
@@ -235,6 +236,8 @@ def apply_update(run_id: int, body: RunResultsUpdate,
                 raise HTTPException(422, f"invalid {k} report: {e}")
     if "progress" in fields and fields["progress"] is not None:
         fields["progress"]["updated_at"] = db.now()
+    if has_unencodable(fields):
+        raise HTTPException(422, "the update contains an unpaired surrogate or a non-finite number")
 
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")  # check and write under one lock; the pipeline writes too

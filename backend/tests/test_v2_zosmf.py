@@ -65,7 +65,7 @@ def test_discovery_and_import(api, server):
     status = api.get("/api/mainframe/status")
     assert status.json()["host"] == "mainframe.example:443" and SECRET not in status.text and not server.requests
     assert api.post("/api/mainframe/test").json() == {"ok": True, "host": "mainframe.example:443",
-                                                      "datasets_visible": 2}
+                                                      "datasets_visible": 2, "truncated": False}
     assert api.get("/api/mainframe/datasets").json()["datasets"] == ["IBMUSER.DEMO.CBL", "IBMUSER.DEMO.CPY"]
     assert api.get("/api/mainframe/datasets/ibmuser.demo.cbl/members").json()["members"] == ["MAIN"]
 

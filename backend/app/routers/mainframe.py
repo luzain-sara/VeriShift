@@ -48,17 +48,20 @@ def status():
 def test_connection():
     """Connect, authenticate and list the allowed datasets."""
     connection = _call(zosmf.profile)
-    return {"ok": True, "host": connection.host, "datasets_visible": len(_call(zosmf.list_datasets, connection))}
+    names, truncated = _call(zosmf.list_datasets, connection)
+    return {"ok": True, "host": connection.host, "datasets_visible": len(names), "truncated": truncated}
 
 
 @router.get("/mainframe/datasets")
 def datasets():
-    return {"datasets": _call(zosmf.list_datasets, _call(zosmf.profile))}
+    names, truncated = _call(zosmf.list_datasets, _call(zosmf.profile))
+    return {"datasets": names, "truncated": truncated}
 
 
 @router.get("/mainframe/datasets/{dataset}/members")
 def members(dataset: str):
-    return {"dataset": dataset.upper(), "members": _call(zosmf.list_members, _call(zosmf.profile), dataset)}
+    names, truncated = _call(zosmf.list_members, _call(zosmf.profile), dataset)
+    return {"dataset": dataset.upper(), "members": names, "truncated": truncated}
 
 
 @router.post("/projects/{project_id}/import-zosmf", response_model=ImportResponse, status_code=201,

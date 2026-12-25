@@ -7,6 +7,7 @@ from typing import Optional
 from fastapi import HTTPException
 
 from . import db, governance
+from .encodable import has_unencodable
 from .errors import api_error
 from .pipeline.contracts import Budget, BudgetExceeded, ProtocolSpec
 from .pipeline.intelligence import GoogleGeminiGateway, IntelligenceError, suggest_repair
@@ -140,7 +141,13 @@ def create(run_id: int, expected_sha: str, background=None) -> dict:
         raise
     work = (run_id, expected_sha, gateway, budget, run, failing, proposal_id)
     if background is None:
-        return _generate(*work)
+        try:
+            return _generate(*work)
+        except HTTPException:
+            raise  # the outcome is already on the proposal row
+        except Exception as e:  # noqa: BLE001 - never leave a row 'generating': it would block new repairs
+            _fail(proposal_id, type(e).__name__)
+            raise api_error(502, "repair_failed", "no repair proposal was produced", proposal_id=proposal_id)
     background.add_task(_generate_quietly, *work)
     with db.connect() as c:
         return view(c, _proposal(c, run_id, proposal_id), runs._get(c, run_id))
@@ -181,7 +188,9 @@ def _generate(run_id, expected_sha, gateway, budget, run, failing, proposal_id) 
     finally:
         close_gateway(gateway)
 
-    problem = ("no_change" if suggestion.candidate == candidate
+    problem = ("unusable_text" if has_unencodable([suggestion.candidate, suggestion.reason,
+                                                     list(suggestion.uncertainties)])
+               else "no_change" if suggestion.candidate == candidate
                else "unrelated_changes" if _too_broad(candidate, suggestion.candidate) else None)
     if problem:
         _fail(proposal_id, problem)

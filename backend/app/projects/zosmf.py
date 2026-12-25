@@ -6,7 +6,9 @@ listed or read. TLS is always verified, redirects are refused (they would carry 
 response bodies from the mainframe are never copied into errors. Nothing is ever written."""
 import base64
 from dataclasses import dataclass
+import http.client
 import json
+import os
 import re
 import socket
 import ssl
@@ -17,6 +19,7 @@ import urllib.request
 
 from ..config import settings
 from .ingest import MAX_FILE_BYTES, MAX_FILES, MAX_TOTAL_BYTES, ImportRejected, validate_files
+from .net import read_limited
 
 SOCKET_SECONDS = 20
 IMPORT_SECONDS = 120
@@ -76,8 +79,16 @@ def profile() -> Profile:
         if not _DATASET.fullmatch(base):
             raise MainframeError(503, "mainframe_not_configured",
                                  "an allowlist entry must be a dataset name, optionally ending in .**")
-    return Profile(url, settings.zosmf_user, settings.zosmf_password.get_secret_value(), allowed,
-                   settings.zosmf_ca_file)
+    ca_file = settings.zosmf_ca_file
+    if ca_file:
+        try:
+            if not os.path.isfile(ca_file):
+                raise OSError
+            ssl.create_default_context(cafile=ca_file)
+        except OSError:  # ssl.SSLError is one too
+            raise MainframeError(503, "mainframe_not_configured",
+                                 "VERISHIFT_ZOSMF_CA_FILE is not a readable PEM certificate file")
+    return Profile(url, settings.zosmf_user, settings.zosmf_password.get_secret_value(), allowed, ca_file)
 
 
 def is_allowed(dataset: str, allowed: tuple[str, ...]) -> bool:
@@ -96,13 +107,16 @@ def open_url(request: urllib.request.Request, ca_file: str):
     return opener.open(request, timeout=SOCKET_SECONDS)
 
 
-def _get(connection: Profile, path: str, limit: int, headers: dict | None = None) -> bytes:
+def _get(connection: Profile, path: str, limit: int, headers: dict | None = None,
+         deadline: float | None = None) -> bytes:
+    if deadline is None:
+        deadline = time.monotonic() + IMPORT_SECONDS
     token = base64.b64encode(f"{connection.user}:{connection.password}".encode("utf-8")).decode("ascii")
     request = urllib.request.Request(connection.url + path, method="GET", headers={
         "Authorization": f"Basic {token}", "X-CSRF-ZOSMF-HEADER": "true", **(headers or {})})
     try:
         with open_url(request, connection.ca_file) as response:
-            body = response.read(limit + 1)
+            body = read_limited(response, limit, deadline)
     except urllib.error.HTTPError as error:
         if error.code == 401:
             raise MainframeError(502, "mainframe_auth_failed", "z/OSMF rejected the configured credentials")
@@ -120,29 +134,35 @@ def _get(connection: Profile, path: str, limit: int, headers: dict | None = None
         if isinstance(reason, (TimeoutError, socket.timeout)):
             raise MainframeError(504, "mainframe_timeout", "z/OSMF did not answer in time")
         raise MainframeError(502, "mainframe_unreachable", "z/OSMF could not be reached")
+    except http.client.HTTPException:  # includes a connection closed before the whole body arrived
+        raise MainframeError(502, "mainframe_error", "z/OSMF sent an incomplete or invalid response")
     if len(body) > limit:
         raise MainframeError(502, "mainframe_response_too_large", "the response exceeds the size limit")
     return body
 
 
-def _items(connection: Profile, path: str, key: str) -> list[str]:
-    body = _get(connection, path, MAX_JSON_BYTES, {"X-IBM-Max-Items": str(MAX_LIST)})
+def _items(connection: Profile, path: str, key: str, deadline: float | None = None) -> tuple[list[str], bool]:
+    """The names, and whether the list may be incomplete: a full page or z/OSMF saying there is more."""
+    body = _get(connection, path, MAX_JSON_BYTES, {"X-IBM-Max-Items": str(MAX_LIST)}, deadline)
     try:
-        names = [item[key] for item in json.loads(body)["items"]]
-        if not all(isinstance(n, str) for n in names):
+        document = json.loads(body)
+        names = [item[key] for item in document["items"]]
+        if not all(isinstance(n, str) and n.isascii() for n in names):
             raise ValueError
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, RecursionError):
         raise MainframeError(502, "mainframe_error", "z/OSMF returned an unexpected document")
-    return names
+    return names, len(names) >= MAX_LIST or document.get("moreRows") is True
 
 
-def list_datasets(connection: Profile) -> list[str]:
+def list_datasets(connection: Profile) -> tuple[list[str], bool]:
     found: set[str] = set()
+    truncated = False
     for pattern in connection.allowed:
         query = urllib.parse.urlencode({"dslevel": pattern})
-        found.update(name for name in _items(connection, f"/zosmf/restfiles/ds?{query}", "dsname")
-                     if is_allowed(name, connection.allowed))
-    return sorted(found)
+        names, more = _items(connection, f"/zosmf/restfiles/ds?{query}", "dsname")
+        truncated |= more
+        found.update(name for name in names if is_allowed(name, connection.allowed))
+    return sorted(found), truncated
 
 
 def _permitted(connection: Profile, dataset: str) -> str:
@@ -152,27 +172,32 @@ def _permitted(connection: Profile, dataset: str) -> str:
     return name
 
 
-def list_members(connection: Profile, dataset: str) -> list[str]:
+def list_members(connection: Profile, dataset: str, deadline: float | None = None) -> tuple[list[str], bool]:
     name = _permitted(connection, dataset)
-    return _items(connection, f"/zosmf/restfiles/ds/{urllib.parse.quote(name, safe='.')}/member", "member")
+    return _items(connection, f"/zosmf/restfiles/ds/{urllib.parse.quote(name, safe='.')}/member", "member", deadline)
 
 
 def fetch_sources(connection: Profile, sources: list[tuple[str, list[str] | None, str]]) -> list[dict]:
     """sources: (dataset, members or None for all, "program" | "copybook"). Returns validated records."""
     wanted = []
+    deadline = time.monotonic() + IMPORT_SECONDS  # one limit for listing and retrieval together
     for dataset, members, kind in sources:
         name = _permitted(connection, dataset)
-        names = list_members(connection, name) if members is None else members
+        names = members
+        if names is None:
+            names, truncated = list_members(connection, name, deadline)
+            if truncated:  # importing part of a dataset would look like all of it
+                raise ImportRejected([{"path": None, "reason": "the member list was cut off; name the members needed"}])
         wanted.extend((name, member_name(m), ".cbl" if kind == "program" else ".cpy") for m in names)
         if len(wanted) > MAX_FILES:
             raise ImportRejected([{"path": None, "reason": f"more than {MAX_FILES} members; name the ones needed"}])
-    deadline = time.monotonic() + IMPORT_SECONDS
     files, total = [], 0
     for dataset, member, suffix in wanted:
         if time.monotonic() > deadline:
             raise MainframeError(504, "mainframe_timeout", "the import did not finish in time")
         path = urllib.parse.quote(f"{dataset}({member})", safe=".()")
-        body = _get(connection, f"/zosmf/restfiles/ds/{path}", MAX_FILE_BYTES, {"X-IBM-Data-Type": "text"})
+        body = _get(connection, f"/zosmf/restfiles/ds/{path}", MAX_FILE_BYTES, {"X-IBM-Data-Type": "text"},
+                    deadline)
         total += len(body)
         if total > MAX_TOTAL_BYTES:
             raise ImportRejected([{"path": None, "reason": f"import exceeds {MAX_TOTAL_BYTES} bytes in total"}])
