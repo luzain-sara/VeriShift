@@ -1,0 +1,16 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "GET",
+    "path": "/api/mainframe/status",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "configured": false,
+    "host": null,
+    "allowed_datasets": [],
+    "problem": "set VERISHIFT_ZOSMF_URL, VERISHIFT_ZOSMF_USER, VERISHIFT_ZOSMF_PASSWORD, VERISHIFT_ZOSMF_ALLOWED_DATASETS"
+  }
+}

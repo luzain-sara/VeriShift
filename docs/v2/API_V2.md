@@ -65,6 +65,32 @@ not accepted.
 `GET /api/projects/{project_id}/files`, `GET /api/projects/{project_id}/files/content?path=...`.
 `snapshot_id` is an optional query parameter on the read routes (default: newest) and required to create a run.
 
+### Import from z/OS (optional)
+
+A read-only connector to the z/OSMF data set REST API (the service Zowe uses; neither Zowe CLI nor an SDK is
+needed, and Zowe team configuration files are not read). **It has been tested only against a fake z/OSMF, not
+a real system.**
+
+Server environment, all required except the CA file:
+
+| Variable | Value |
+|---|---|
+| `VERISHIFT_ZOSMF_URL` | `https://host:port` (a gateway base path may be included) |
+| `VERISHIFT_ZOSMF_USER`, `VERISHIFT_ZOSMF_PASSWORD` | a read-only account is enough |
+| `VERISHIFT_ZOSMF_ALLOWED_DATASETS` | JSON list, e.g. `["IBMUSER.VERISHIFT.**", "PROD.COPYLIB"]` |
+| `VERISHIFT_ZOSMF_CA_FILE` | CA bundle for a private certificate; verification cannot be switched off |
+
+`GET /api/mainframe/status`, `POST /api/mainframe/test`, `GET /api/mainframe/datasets`,
+`GET /api/mainframe/datasets/{dataset}/members`, and
+`POST /api/projects/{project_id}/import-zosmf`
+`{"sources": [{"dataset": "IBMUSER.VERISHIFT.CBL", "members"?: ["LOANMAIN"], "kind": "program" | "copybook"}]}`.
+
+Members become `<DATASET>/<MEMBER>.cbl` or `.cpy`, with the upload limits. Everyone who can call this API uses
+the configured account, so keep the allowlist narrow. Errors: `503 mainframe_not_configured`;
+`403 dataset_not_allowed`; `404 mainframe_not_found`; `422 invalid_dataset`, `invalid_member`,
+`invalid_import`; `502 mainframe_auth_failed`, `mainframe_tls_failed`, `mainframe_unreachable`,
+`mainframe_error`; `504 mainframe_timeout`. Upload and Git import work whether or not a mainframe is reachable.
+
 ### Supported dependencies
 
 `COPY name.` alone on its line, matching exactly one file, nested allowed. `CALL` only to a program inside the

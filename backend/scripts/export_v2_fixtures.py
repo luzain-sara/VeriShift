@@ -15,13 +15,14 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from app import pipeline_runtime, repair
 from app.config import settings
 from app.executor import sandbox
 from app.main import app
 from app.pipeline.intelligence import GoogleGeminiGateway
-from app.projects import git_source
+from app.projects import git_source, zosmf
 from tests.pipeline.test_core_integration import candidate_source
 from tests.test_pipeline_runtime import CASES, FakeGeminiClient, fake_docker, wait
 
@@ -73,6 +74,17 @@ def main() -> None:
             other = api.post("/api/projects", json={"name": "From GitHub"}).json()["id"]
             post("import_git_mock", f"/api/projects/{other}/import-git",
                  {"repository_url": "https://github.com/example-org/demo", "ref": "main"})
+
+            get("mainframe_status_unconfigured", "/api/mainframe/status")
+            settings.zosmf_url, settings.zosmf_user = "https://mainframe.example", "EXAMPLE"
+            settings.zosmf_password, settings.zosmf_allowed_datasets = SecretStr("example"), ["EXAMPLE.**"]
+            zosmf.open_url = lambda request, ca_file: io.BytesIO(  # no network
+                json.dumps({"items": [{"member": "HELLO"}]}).encode() if request.full_url.endswith("/member")
+                else b"IDENTIFICATION DIVISION.\nPROGRAM-ID. HELLO.\nPROCEDURE DIVISION.\n    STOP RUN.\n")
+            get("mainframe_status_mock", "/api/mainframe/status")
+            zos = api.post("/api/projects", json={"name": "From z/OS"}).json()["id"]
+            post("import_zosmf_mock", f"/api/projects/{zos}/import-zosmf",
+                 {"sources": [{"dataset": "EXAMPLE.COBOL"}]})
 
             get("files", f"/api/projects/{project}/files")
             get("dependencies_supported", f"/api/projects/{project}/dependencies?module_path=LOANMAIN.cbl")

@@ -3,13 +3,13 @@
   "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
   "request": {
     "method": "GET",
-    "path": "/api/projects/3/graph",
+    "path": "/api/projects/4/graph",
     "body": null
   },
   "status": 200,
   "response": {
-    "project_id": 3,
-    "snapshot_id": 3,
+    "project_id": 4,
+    "snapshot_id": 4,
     "nodes": [
       {
         "path": "MAIN.cbl",

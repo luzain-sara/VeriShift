@@ -1926,6 +1926,170 @@
           }
         }
       }
+    },
+    "/api/mainframe/status": {
+      "get": {
+        "tags": [
+          "mainframe"
+        ],
+        "summary": "Status",
+        "description": "Whether a profile is configured. Makes no connection and reveals no user or password.",
+        "operationId": "status_api_mainframe_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mainframe/test": {
+      "post": {
+        "tags": [
+          "mainframe"
+        ],
+        "summary": "Test Connection",
+        "description": "Connect, authenticate and list the allowed datasets.",
+        "operationId": "test_connection_api_mainframe_test_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mainframe/datasets": {
+      "get": {
+        "tags": [
+          "mainframe"
+        ],
+        "summary": "Datasets",
+        "operationId": "datasets_api_mainframe_datasets_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mainframe/datasets/{dataset}/members": {
+      "get": {
+        "tags": [
+          "mainframe"
+        ],
+        "summary": "Members",
+        "operationId": "members_api_mainframe_datasets__dataset__members_get",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/import-zosmf": {
+      "post": {
+        "tags": [
+          "mainframe"
+        ],
+        "summary": "Import Members",
+        "description": "Snapshot dataset members. Paths are <DATASET>/<MEMBER>.cbl or .cpy.",
+        "operationId": "import_members_api_projects__project_id__import_zosmf_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MainframeImport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "identical snapshot already exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2062,6 +2226,45 @@
           "contract"
         ],
         "title": "ContractSubmission"
+      },
+      "DatasetSelection": {
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "maxLength": 44,
+            "title": "Dataset"
+          },
+          "members": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Members",
+            "description": "default: all members"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "program",
+              "copybook"
+            ],
+            "title": "Kind",
+            "default": "program"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset"
+        ],
+        "title": "DatasetSelection"
       },
       "ExecResult": {
         "properties": {
@@ -2468,6 +2671,24 @@
           "python"
         ],
         "title": "Language"
+      },
+      "MainframeImport": {
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/DatasetSelection"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Sources"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sources"
+        ],
+        "title": "MainframeImport"
       },
       "NewRun": {
         "properties": {

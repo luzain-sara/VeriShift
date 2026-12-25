@@ -1,0 +1,18 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "GET",
+    "path": "/api/mainframe/status",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "configured": true,
+    "host": "mainframe.example",
+    "allowed_datasets": [
+      "EXAMPLE.**"
+    ],
+    "problem": null
+  }
+}

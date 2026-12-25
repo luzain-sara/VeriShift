@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from .db import init_db
 from .pipeline_runtime import start_pipeline
-from .routers import execute, health, insights, projects, runs
+from .routers import execute, health, insights, mainframe, projects, runs
 from .security import RequestGuard
 
 
@@ -29,3 +29,4 @@ app.include_router(execute.router)
 app.include_router(runs.router)
 app.include_router(projects.router)
 app.include_router(insights.router)
+app.include_router(mainframe.router)

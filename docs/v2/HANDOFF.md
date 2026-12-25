@@ -60,6 +60,14 @@ or the API from another machine or through a tunnel, you will get `403`; see "Ac
 With a real pipeline: checkpoint a project, edit a candidate, restore the checkpoint, and confirm the run is
 reverified from a new candidate version and no earlier approval is shown as current.
 
+### Mainframe connector (only if a z/OS system is available)
+
+Set the `VERISHIFT_ZOSMF_*` variables (see [API_V2.md](API_V2.md)) with a read-only account, then
+`POST /api/mainframe/test`, list datasets and members, and import one program with its copybooks. This has
+never run against real z/OSMF: check the dataset and member listing shapes, character conversion, and whether
+sequence numbers in columns 73-80 affect parsing. Without a mainframe, say in the demo that it is untested.
+Never put the credentials in the repository.
+
 ## Member 3: VS Code extension
 
 Read [API_V2.md](API_V2.md) and [fixtures/](fixtures/). Flow: create project, import workspace files with
@@ -81,6 +89,9 @@ prominently, since edges may be missing.
 Restore: `POST /api/runs/{id}/versions/{version}/restore` and the checkpoint routes. Show that a restored
 candidate is unverified until the new run finishes. `GET .../versions` now also has origins `restore` and
 `checkpoint`.
+
+Mainframe: call `GET /api/mainframe/status` and offer the import only when `configured` is true. Never ask the
+user for mainframe credentials; they are server configuration.
 
 ## Studio
 

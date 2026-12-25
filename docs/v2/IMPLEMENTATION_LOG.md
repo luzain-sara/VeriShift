@@ -109,3 +109,12 @@ programs are still unsupported for translation.
 `POST /api/runs/{id}/versions/{version}/restore`. A restore appends a version, clears evidence, records
 `needs_changes` and requests verification; a checkpoint restore is all-or-nothing. Checkpoints cover Python
 candidates, not test suites; they are records in the database, not Git commits or tags.
+
+## Milestone 8: z/OSMF connector
+
+`projects/zosmf.py` and `routers/mainframe.py`: status, connection test, allowlisted dataset and member
+discovery, and import into the same snapshot store. Read-only; server-side profile; TLS verification; no
+redirects; bounded sizes and times.
+
+**Not verified against any mainframe.** All tests use a fake server written from the public API description.
+No Zowe CLI, SDK, team configuration or API ML login token support.

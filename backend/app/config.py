@@ -1,5 +1,6 @@
 """Runtime settings. Override with VERISHIFT_* environment variables."""
 from pathlib import Path
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -31,6 +32,12 @@ class Settings(BaseSettings):
     api_token: str = ""
     allowed_hosts: list[str] = []
     max_body_bytes: int = 16_000_000
+    # v2: optional z/OSMF connector (app/projects/zosmf.py)
+    zosmf_url: str = ""
+    zosmf_user: str = ""
+    zosmf_password: SecretStr = SecretStr("")
+    zosmf_allowed_datasets: list[str] = []
+    zosmf_ca_file: str = ""
 
 
 settings = Settings()
