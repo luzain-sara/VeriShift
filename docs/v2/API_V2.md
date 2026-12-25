@@ -224,6 +224,9 @@ A rule has `id` (`X-...`), `kind` (`validation`, `range_constraint`, `threshold`
 Range checks performed in another paragraph, `EVALUATE` tier tables and other arithmetic are listed as rules
 without contracts. Extraction does not read outside one program and does not follow `CALL`.
 
+Output is bounded: the first 2000 rules (a limitation says so), 20 `reached_via` sites per rule, and after 20
+`WHEN` branches a later branch's guards are reported as unsupported instead of listing every earlier one.
+
 To adopt a derived contract as a human expectation, submit it with
 `POST /api/runs/{id}/rules/{rule_id}/contract` using the `X-...` id.
 

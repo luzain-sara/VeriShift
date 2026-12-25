@@ -9,6 +9,7 @@ import re
 from app.projects.dependencies import _code, detect_format
 
 MAX_DEPTH = 40
+MAX_SENTENCE = 10_000  # characters of one data description entry
 VERBS = frozenset("""ACCEPT ADD ALTER CALL CANCEL CLOSE COMPUTE CONTINUE DELETE DISPLAY DIVIDE EVALUATE EXIT GO
 GOBACK IF INITIALIZE INSPECT MERGE MOVE MULTIPLY NEXT OPEN PERFORM READ RELEASE RETURN REWRITE SEARCH SET SORT
 START STOP STRING SUBTRACT UNSTRING WRITE""".split())
@@ -101,8 +102,11 @@ def _data_items(lines: list[tuple[int, str]], problems: list) -> tuple[dict, boo
         code = re.sub(r"\"[^\"]*\"|'[^']*'", hide, code).split("*>")[0]
         if not buffer.strip():
             start = number
-        buffer += " " + code
-        pieces = re.split(r"\.(?=\s|$)", buffer)
+        if not re.search(r"\.(?=\s|$)", code):
+            if len(buffer) < MAX_SENTENCE:  # keeps a file without periods linear
+                buffer += " " + code
+            continue
+        pieces = re.split(r"\.(?=\s|$)", buffer + " " + code)
         buffer = pieces.pop()
         for sentence in pieces:
             match = re.match(r"^\s*(\d{1,2})\s+(?:([A-Za-z0-9][A-Za-z0-9-]*))?(.*)$", sentence, re.DOTALL)
@@ -562,8 +566,10 @@ def parse(source: str) -> Program:
     paragraphs = []
     for name, content, line in sections:
         # Drop the period that closed a header, and the word SECTION.
-        while content and (content[0].kind == "period" or content[0].upper == "SECTION"):
-            content = content[1:]
+        begin = 0
+        while begin < len(content) and (content[begin].kind == "period" or content[begin].upper == "SECTION"):
+            begin += 1
+        content = content[begin:]
         parser = _Parser(content, items, problems, unreliable)
         statements = []
         while parser.pos < len(content):

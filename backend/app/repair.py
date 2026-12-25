@@ -151,6 +151,8 @@ def _generate_quietly(*work) -> None:
         _generate(*work)
     except HTTPException:
         pass  # the outcome is recorded on the proposal row, which the client polls
+    except Exception as e:  # noqa: BLE001 - never leave a row 'generating': it would block new repairs
+        _fail(work[-1], type(e).__name__)
 
 
 def _generate(run_id, expected_sha, gateway, budget, run, failing, proposal_id) -> dict:

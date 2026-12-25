@@ -215,12 +215,19 @@ def _segments(line_refs: list[tuple[str, int]]) -> list[dict]:
     return segments
 
 
-def resolve_module(files: dict[str, str], module_path: str) -> dict:
+def resolve_module(files: dict[str, str], module_path: str, cache: dict | None = None) -> dict:
     """Expand one program. Returns {source, source_map, issues, supported}; `source` is None when
     anything blocking was found, so partial context is never presented as the whole program."""
     if module_path not in files:
         raise KeyError(module_path)
-    main = scan(files[module_path])
+    cache = {} if cache is None else cache  # share one when resolving many modules of the same files
+
+    def scanned(path: str, default_format: str | None = None) -> Scan:
+        if (path, default_format) not in cache:
+            cache[path, default_format] = scan(files[path], default_format)
+        return cache[path, default_format]
+
+    main = scanned(module_path)
     issues: list[dict] = []
     refs: list[tuple[str, int]] = []
     out: list[str] = []
@@ -237,7 +244,7 @@ def resolve_module(files: dict[str, str], module_path: str) -> dict:
         expansions += 1
         content = files[path]
         if path not in scans:
-            scans[path] = scan(content, main.source_format)
+            scans[path] = scanned(path, main.source_format)
         result = scans[path]
         lines = content.splitlines()
         if path != module_path:

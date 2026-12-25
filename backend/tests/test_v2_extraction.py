@@ -1,12 +1,13 @@
 """Deterministic rule extraction. No compiler, Docker or model is involved here; executions come from
 the mock pipeline used by the other runtime tests."""
 from decimal import Decimal
+import json
 from pathlib import Path
 
 import pytest
 
 from app.pipeline.cobol_syntax import parse
-from app.pipeline.extraction import extract, render
+from app.pipeline.extraction import MAX_CALLERS, MAX_EARLIER_WHENS, MAX_RULES, extract, render
 from app.pipeline.rule_contracts import CONTRACT, expected_output
 from tests.test_pipeline_runtime import api, create, gemini, wait  # noqa: F401  (fixtures)
 
@@ -185,6 +186,17 @@ def test_unsupported_semantics_are_reported():
 def test_malformed_input_never_raises(source):
     report = extract(source)
     assert contracts(report) == {} and isinstance(report["rules"], list)
+
+
+@pytest.mark.parametrize("source", [
+    "PROCEDURE DIVISION.\nM.\n" + "PERFORM P\n" * 4000 + "STOP RUN.\nP.\n" + "IF A = 1 CONTINUE END-IF\n" * 4000,
+    "PROCEDURE DIVISION.\nEVALUATE X\n" + "WHEN 1 CONTINUE\n" * 3000 + "END-EVALUATE.\n",
+])
+def test_output_stays_proportionate_to_the_source(source):
+    report = extract(source)
+    assert len(report["rules"]) <= MAX_RULES and len(json.dumps(report)) < 10_000_000
+    assert all(len(r["reached_via"]) <= MAX_CALLERS and len(r["guards"]) <= MAX_EARLIER_WHENS
+               for r in report["rules"])
 
 
 def test_render_and_parse_round_trip_of_words():

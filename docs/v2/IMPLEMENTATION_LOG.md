@@ -118,3 +118,13 @@ redirects; bounded sizes and times.
 
 **Not verified against any mainframe.** All tests use a fake server written from the public API description.
 No Zowe CLI, SDK, team configuration or API ML login token support.
+
+## Self-review fixes after milestone 8
+
+Adversarial inputs showed that extraction could produce a 685 MB response (many callers of one paragraph), not
+finish within 40 s (a 3000-branch `EVALUATE`) and take 27 s on bare periods; the graph took 29 s when many
+programs shared one large copybook. Output limits and linear parsing paths were added (all extraction cases now
+under 0.5 s, the graph case 3.7 s). A background repair can no longer be left `generating` by an unexpected error.
+
+Final results: **1039 passed, 14 skipped, 0 failed**. Still not run: frontend tests, Docker, GnuCOBOL, live
+Gemini, a real mainframe.

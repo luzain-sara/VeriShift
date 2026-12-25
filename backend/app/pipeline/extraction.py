@@ -12,6 +12,10 @@ from .cobol_syntax import Program, Statement, parse
 from .rule_contracts import CONTRACT
 
 EXTRACTOR = "veriShift-subset-1"  # change when a rule or contract could come out differently
+# A response must stay proportionate to its source, whatever the source looks like.
+MAX_RULES = 2000
+MAX_CALLERS = 20
+MAX_EARLIER_WHENS = 20
 _ARITHMETIC = ("COMPUTE", "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE")
 _INVERSE = {"<": ">=", ">": "<=", "<=": ">", ">=": "<", "=": "<>", "<>": "="}
 _MIRROR = {"<": ">", ">": "<", "<=": ">=", ">=": "<=", "=": "=", "<>": "<>"}
@@ -65,6 +69,13 @@ def _problems_in(*nodes) -> list[str]:
     return list(dict.fromkeys(n["unknown"] for node in nodes for n in _walk(node) if "unknown" in n))
 
 
+def _negated(earlier: list) -> list[dict]:
+    """What a WHEN branch implies about the branches before it."""
+    if len(earlier) > MAX_EARLIER_WHENS:
+        return [{"unknown": f"more than {MAX_EARLIER_WHENS} earlier WHEN branches"}]
+    return [{"op": "not", "args": [e]} for e in earlier]
+
+
 def _children(statement: Statement):
     """(guard, statements) pairs below a statement."""
     if statement.verb == "IF":
@@ -73,7 +84,7 @@ def _children(statement: Statement):
     elif statement.verb == "EVALUATE":
         earlier = []
         for condition, body, _ in statement.whens:
-            guards = [{"op": "not", "args": [e]} for e in earlier]
+            guards = _negated(earlier)
             if condition is not None:
                 guards.append(condition)
                 earlier.append(condition)
@@ -145,7 +156,7 @@ def _extract_rules(program: Program) -> tuple[list[dict], dict]:
         elif verb == "EVALUATE":
             earlier = []
             for condition, body, line in statement.whens:
-                before = [{"op": "not", "args": [e]} for e in earlier]
+                before = _negated(earlier)
                 made.append(_rule("evaluate_branch", paragraph, statement, (*guards, *before), condition=condition,
                                   actions=_actions(body), line=line,
                                   last=max([line, *(s.end_line for s in body)])))
@@ -169,7 +180,7 @@ def _extract_rules(program: Program) -> tuple[list[dict], dict]:
             callers.setdefault(statement.target, []).append(
                 {"from": paragraph, "line": statement.line, "guards": [render(g) for g in guards]})
     for rule in rules:
-        rule["reached_via"] = callers.get(rule["paragraph"], [])
+        rule["reached_via"] = callers.get(rule["paragraph"], [])[:MAX_CALLERS]
     return rules, by_statement
 
 
@@ -514,6 +525,9 @@ def extract(source: str) -> dict:
         program = parse(source)
         rules, by_statement = _extract_rules(program)
         notes = _derive(program, by_statement)
+        if len(rules) > MAX_RULES:
+            notes.append(f"Only the first {MAX_RULES} of {len(rules)} rules are listed.")
+            rules = rules[:MAX_RULES]
     except (RecursionError, ValueError, KeyError, IndexError, StopIteration, AttributeError, TypeError) as error:
         # A parser defect must not break the run or its export; it is reported, never hidden.
         return _empty(f"Extraction failed on this source ({type(error).__name__}); no rules were derived.")

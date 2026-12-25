@@ -64,12 +64,12 @@ def build_graph(files: dict[str, str]) -> dict:
         # A CALL written in a copybook belongs to every program that includes it.
         depends[program] = {t for path in closure for t in calls.get(path, ()) if t in programs and t != program}
 
-    order, blocked = [], set()
+    order, blocked, cache = [], set(), {}
     for component in _components(programs, depends):
         members = set(component)
         entries = []
         for program in component:
-            resolved = resolve_module(files, program)
+            resolved = resolve_module(files, program, cache)
             reasons = sorted({i["code"] for i in resolved["issues"] if i["blocking"]})
             if len(component) > 1:
                 reasons.append("call_cycle")
