@@ -11,7 +11,313 @@
     "run_id": 1,
     "evidence_current": false,
     "execution_mode": null,
-    "proposals": [],
+    "proposals": [
+      {
+        "test_case": {
+          "id": "P-1d36258d3e67bfff",
+          "stdin": "P001|0.01|5.00|0\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of balance"
+        },
+        "rationale": [
+          "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of balance"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-d4f0839fbfca6c7e",
+          "stdin": "P001|0.00|5.00|0\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of balance"
+        },
+        "rationale": [
+          "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of balance",
+          "X-e03caae3f955 (derived from source, unreviewed): zero balance"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-75f4e08b8805647e",
+          "stdin": "P001|-0.01|5.00|0\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of balance"
+        },
+        "rationale": [
+          "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of balance"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-8ee56ff2da5d4275",
+          "stdin": "P001|1000.00|0.01|0\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of rate"
+        },
+        "rationale": [
+          "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of rate"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-812b13b035570107",
+          "stdin": "P001|1000.00|0.00|0\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of rate"
+        },
+        "rationale": [
+          "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of rate"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-0eb929277e043b68",
+          "stdin": "P001|1000.00|-0.01|0\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of rate"
+        },
+        "rationale": [
+          "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of rate"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-3c01a84d96a832ff",
+          "stdin": "P001|1000.00|99.99|0\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-5c459f0ec280 (derived from source, unreviewed): range bound 100 of rate"
+        },
+        "rationale": [
+          "X-5c459f0ec280 (derived from source, unreviewed): range bound 100 of rate"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-cced0691cba0c68f",
+          "stdin": "P001|1000.00|100.00|0\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-5c459f0ec280 (derived from source, unreviewed): range bound 100 of rate"
+        },
+        "rationale": [
+          "X-5c459f0ec280 (derived from source, unreviewed): range bound 100 of rate"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-1f8b89412eda31e2",
+          "stdin": "P001|1000.00|100.01|0\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-5c459f0ec280 (derived from source, unreviewed): range bound 100 of rate"
+        },
+        "rationale": [
+          "X-5c459f0ec280 (derived from source, unreviewed): range bound 100 of rate"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-632da41594206a1e",
+          "stdin": "P001|1000.00|5.00|1\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of days"
+        },
+        "rationale": [
+          "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of days"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-d96254b869544b45",
+          "stdin": "P001|1000.00|5.00|0\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of days"
+        },
+        "rationale": [
+          "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of days"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-25279b79cd1ca5f0",
+          "stdin": "P001|1000.00|5.00|-1\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of days"
+        },
+        "rationale": [
+          "X-5c459f0ec280 (derived from source, unreviewed): range bound 0 of days"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-9eb480af3e2ea07a",
+          "stdin": "P001|100.10|5.00|0\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-e03caae3f955 (derived from source, unreviewed): half-cent rounding case"
+        },
+        "rationale": [
+          "X-e03caae3f955 (derived from source, unreviewed): half-cent rounding case"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-e6efd1657f78c34a",
+          "stdin": "P001|-0.01|5.00|31\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-f515fcf30a39 (derived from source, unreviewed): boundary of balance > 0"
+        },
+        "rationale": [
+          "X-f515fcf30a39 (derived from source, unreviewed): boundary of balance > 0"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-26a873dd67641342",
+          "stdin": "P001|0.00|5.00|31\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-f515fcf30a39 (derived from source, unreviewed): boundary of balance > 0"
+        },
+        "rationale": [
+          "X-f515fcf30a39 (derived from source, unreviewed): boundary of balance > 0"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-9ba195c1ae17689b",
+          "stdin": "P001|0.01|5.00|31\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-f515fcf30a39 (derived from source, unreviewed): boundary of balance > 0"
+        },
+        "rationale": [
+          "X-f515fcf30a39 (derived from source, unreviewed): boundary of balance > 0"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-e051c55f6eaaf3df",
+          "stdin": "P001|1000.00|5.00|29\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-f515fcf30a39 (derived from source, unreviewed): boundary of days > 30"
+        },
+        "rationale": [
+          "X-f515fcf30a39 (derived from source, unreviewed): boundary of days > 30"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-b0b3fd8f5b14afc1",
+          "stdin": "P001|1000.00|5.00|30\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-f515fcf30a39 (derived from source, unreviewed): boundary of days > 30"
+        },
+        "rationale": [
+          "X-f515fcf30a39 (derived from source, unreviewed): boundary of days > 30"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      },
+      {
+        "test_case": {
+          "id": "P-d39f9cd592cc5c97",
+          "stdin": "P001|1000.00|5.00|31\nEND\n",
+          "origin": "manual",
+          "rule_ids": [],
+          "description": "X-f515fcf30a39 (derived from source, unreviewed): boundary of days > 30"
+        },
+        "rationale": [
+          "X-f515fcf30a39 (derived from source, unreviewed): boundary of days > 30"
+        ],
+        "target_mutant_ids": [],
+        "expected": null,
+        "expected_source": "original_cobol_execution_required",
+        "status": "not_run"
+      }
+    ],
     "surviving_mutants_without_reviewed_contract": []
   }
 }

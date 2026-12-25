@@ -42,9 +42,11 @@ def boundary_records(contract, seed: dict):
         yield seed | {"balance": Decimal("0.00")}, "zero balance"
 
 
-def propose(cases: list[dict], contracts: dict[str, object], mutants: list[dict], mismatched: list[str]) -> dict:
+def propose(cases: list[dict], contracts: dict[str, object], mutants: list[dict], mismatched: list[str],
+            derived: list[tuple[str, object]] = ()) -> dict:
     """cases: the run's suite; contracts: reviewed contract per rule id; mutants: the recorded
-    survivors; mismatched: case ids where the candidate differed from COBOL."""
+    survivors; mismatched: case ids where the candidate differed from COBOL; derived: unreviewed
+    (rule id, contract) pairs read from the source, used to choose inputs and never expectations."""
     existing = {c["stdin"] for c in cases}
     parsed = {c["id"]: parse_inputs(c["stdin"]) for c in cases}
     seed = next((r for records in parsed.values() if records for r in records
@@ -67,7 +69,8 @@ def propose(cases: list[dict], contracts: dict[str, object], mutants: list[dict]
             entry["rationale"].append(rationale)
         if rule_id is None:
             return
-        if rule_id not in entry["test_case"]["rule_ids"]:
+        # Extracted ids are not run business rules, which is what a test case's rule_ids refer to.
+        if not rule_id.startswith("X-") and rule_id not in entry["test_case"]["rule_ids"]:
             entry["test_case"]["rule_ids"].append(rule_id)
         entry["target_mutant_ids"] = sorted(set(entry["target_mutant_ids"])
                                             | {m["id"] for m in mutants if rule_id in m["rule_ids"]})
@@ -89,5 +92,9 @@ def propose(cases: list[dict], contracts: dict[str, object], mutants: list[dict]
     for rule_id in sorted(contracts, key=lambda r: (r not in targeted, r)):
         for record, rationale in boundary_records(contracts[rule_id], seed):
             add(record, f"{rule_id}: {rationale}", rule_id, contracts[rule_id])
+    for rule_id, contract in derived:
+        if rule_id not in contracts:
+            for record, rationale in boundary_records(contract, seed):
+                add(record, f"{rule_id} (derived from source, unreviewed): {rationale}")
     unaddressed = [m["id"] for m in mutants if not set(m["rule_ids"]) & set(contracts)]
     return {"proposals": list(found.values()), "surviving_mutants_without_reviewed_contract": unaddressed}

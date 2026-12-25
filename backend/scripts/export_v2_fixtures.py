@@ -62,6 +62,7 @@ def main() -> None:
                  {"files": [{"path": "../escape.cbl", "content": "X"}]})
             get("files", f"/api/projects/{project}/files")
             get("dependencies_supported", f"/api/projects/{project}/dependencies?module_path=LOANMAIN.cbl")
+            get("project_rules", f"/api/projects/{project}/rules?module_path=LOANMAIN.cbl")
 
             broken = api.post("/api/projects", json={"name": "Broken"}).json()["id"]
             source = ("IDENTIFICATION DIVISION.\nPROGRAM-ID. BROKEN.\nPROCEDURE DIVISION.\n"
@@ -88,6 +89,7 @@ def main() -> None:
                      "when": [{"field": "days", "op": ">", "value": "30"},
                               {"field": "balance", "op": ">", "value": "0"}]}})
             get("run_completed_mock", f"/api/runs/{rid}")
+            get("extracted_rules_mock", f"/api/runs/{rid}/extracted-rules")
             get("test_proposals_mock", f"/api/runs/{rid}/test-proposals")
             sha = api.get(f"/api/runs/{rid}/evidence").json()["candidate_sha256"]
 

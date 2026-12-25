@@ -80,7 +80,7 @@
             "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
             "stderr": "",
             "output_files": {},
-            "duration_ms": 16,
+            "duration_ms": 0,
             "truncated": false,
             "execution_mode": "mock"
           },
@@ -91,7 +91,7 @@
             "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
             "stderr": "",
             "output_files": {},
-            "duration_ms": 15,
+            "duration_ms": 0,
             "truncated": false,
             "execution_mode": "mock"
           },
@@ -174,7 +174,7 @@
               "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
               "stderr": "",
               "output_files": {},
-              "duration_ms": 16,
+              "duration_ms": 0,
               "truncated": false,
               "execution_mode": "mock"
             },
@@ -185,7 +185,7 @@
               "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
               "stderr": "",
               "output_files": {},
-              "duration_ms": 15,
+              "duration_ms": 0,
               "truncated": false,
               "execution_mode": "mock"
             },

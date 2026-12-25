@@ -8,11 +8,12 @@ from pydantic import BaseModel, Field, ValidationError
 from .. import db, governance, pipeline_hooks, repair
 from ..errors import api_error
 from ..pipeline.contracts import Budget, BudgetExceeded
+from ..pipeline.extraction import extract
 from ..pipeline.intelligence import IntelligenceError
 from ..pipeline.proposals import propose
 from ..pipeline.rule_contracts import CONTRACT, suggest_contracts
 from ..pipeline_runtime.limits import budget_settings
-from ..provenance import current_evidence, reviewed_contracts, rules_view
+from ..provenance import current_evidence, extracted_view, reviewed_contracts, rules_view
 from . import runs
 
 router = APIRouter(prefix="/api/runs", tags=["run-insights"])
@@ -57,6 +58,14 @@ def list_rules(run_id: RunId):
         return {"run_id": run_id, "rules": rules_view(c, run)}
 
 
+@router.get("/{run_id}/extracted-rules")
+def extracted_rules(run_id: RunId):
+    """Rules parsed from the COBOL itself (no model). Unreviewed; see docs/v2/API_V2.md."""
+    with db.connect() as c:
+        run = runs._get(c, run_id)
+        return {"run_id": run_id, **extracted_view(c, run)}
+
+
 @router.post("/{run_id}/rules/{rule_id}/contract", status_code=201)
 def submit_contract(run_id: RunId, rule_id: str, body: ContractSubmission):
     """A person states what a rule requires. Append-only; the newest one applies."""
@@ -68,13 +77,16 @@ def submit_contract(run_id: RunId, rule_id: str, body: ContractSubmission):
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
         run = runs._get(c, run_id)
-        if rule_id not in [r.get("id") for r in run["business_rules"] or []]:
+        listed = rule_id in [r.get("id") for r in run["business_rules"] or []]
+        if not listed and rule_id not in [r["id"] for r in extract(run["cobol_source"])["rules"]]:
             raise api_error(404, "rule_not_found", "the run has no rule with this id")
         c.execute("INSERT INTO rule_contracts (run_id, rule_id, cobol_sha256, provenance, reviewer, contract, "
                   "created_at) VALUES (?, ?, ?, 'human_reviewed', ?, ?, ?)",
                   (run_id, rule_id, governance.sha(run["cobol_source"]), body.reviewer,
                    json.dumps(contract.model_dump(mode="json")), db.now()))
-        return next(v for v in rules_view(c, run) if v["rule_id"] == rule_id)
+        if listed:
+            return next(v for v in rules_view(c, run) if v["rule_id"] == rule_id)
+        return next(r for r in extracted_view(c, run)["rules"] if r["id"] == rule_id)
 
 
 @router.post("/{run_id}/contract-proposals")
@@ -113,9 +125,11 @@ def test_proposals(run_id: RunId):
         mismatched = [case.test_case_id for case in evidence.verification.cases if case.verdict == "mismatch"]
         if evidence.mutation is not None:
             mutants = [m.model_dump(mode="json") for m in evidence.mutation.mutants if m.status == "survived"]
+    derived = [(rule["id"], CONTRACT.validate_python(item["contract"], strict=False))
+               for rule in extract(run["cobol_source"])["rules"] for item in rule["contracts"]]
     return {"run_id": run_id, "evidence_current": evidence is not None,
             "execution_mode": evidence.execution_mode if evidence else None,
-            **propose(run["test_cases"] or [], contracts, mutants, mismatched)}
+            **propose(run["test_cases"] or [], contracts, mutants, mismatched, derived)}
 
 
 @router.get("/{run_id}/repair-proposals")

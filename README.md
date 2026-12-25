@@ -60,8 +60,8 @@ The integrated release candidate is undergoing final release QA. See [release va
 
 ## Projects and repair (v2, in integration)
 
-The backend can import a COBOL file set as an immutable snapshot, expand supported copybooks, trace rules to
-files, and propose bounded repairs that a person applies. It is not yet validated against real Docker or live
+The backend can import a COBOL file set as an immutable snapshot, expand supported copybooks, parse business
+rules from the COBOL (a documented subset), trace them to files, and propose bounded repairs that a person applies. It is not yet validated against real Docker or live
 Gemini. See [docs/v2/API_V2.md](docs/v2/API_V2.md) and [docs/v2/HANDOFF.md](docs/v2/HANDOFF.md).
 
 ## Running it locally

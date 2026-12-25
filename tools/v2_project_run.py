@@ -63,8 +63,18 @@ def main() -> int:
           {k: mutation[k] for k in ("total", "killed", "survived", "timeout", "invalid", "score")})
     print("limitations:", *export["provenance"]["limitations"], sep="\n  - ")
     counts = execution["verification"]
+    # Contracts read from the source must agree with what the original COBOL actually did.
+    wrong = []
+    print("derived contracts:")
+    for rule in export["provenance"]["extraction"]["rules"]:
+        for item in rule["contracts"]:
+            contract, status = item["contract"], item["verification_status"]
+            name = f"{rule['id']} {contract['type']} {contract.get('field') or contract.get('output')}"
+            print(f"  - {name}: {status}")
+            if status == "reference_contradicts_contract":
+                wrong.append(name)
     ok = (run["status"] == "completed" and execution["status"] == "real_sandbox"
-          and counts["mismatched"] == counts["errored"] == 0)
+          and counts["mismatched"] == counts["errored"] == 0 and not wrong)
     print("RESULT:", "PASS" if ok else "NOT PASSED")
     return 0 if ok else 1
 

@@ -817,6 +817,78 @@
         }
       }
     },
+    "/api/projects/{project_id}/rules": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Get Rules",
+        "description": "Business rules parsed from one module with its copybooks expanded. Nothing is executed.",
+        "operationId": "get_rules_api_projects__project_id__rules_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "module_path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Module Path"
+            }
+          },
+          {
+            "name": "snapshot_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9223372036854775807,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "default: newest",
+              "title": "Snapshot Id"
+            },
+            "description": "default: newest"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}/dependencies": {
       "get": {
         "tags": [
@@ -945,6 +1017,49 @@
         ],
         "summary": "List Rules",
         "operationId": "list_rules_api_runs__run_id__rules_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/extracted-rules": {
+      "get": {
+        "tags": [
+          "run-insights"
+        ],
+        "summary": "Extracted Rules",
+        "description": "Rules parsed from the COBOL itself (no model). Unreviewed; see docs/v2/API_V2.md.",
+        "operationId": "extracted_rules_api_runs__run_id__extracted_rules_get",
         "parameters": [
           {
             "name": "run_id",

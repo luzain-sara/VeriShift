@@ -10,7 +10,7 @@ development-only; any execution result in them is a synthetic mock.
 - Runs that belong to a project also carry `project_id`, `snapshot_id`, `module_path`, `source_map`,
   `candidate_version`.
 - Review objects gain `candidate_sha256`, `suite_sha256`, `candidate_version`, `snapshot_id` (null on old rows).
-- The export gains a `provenance` object.
+- The export gains a `provenance` object, including the source-extracted rules (`provenance.extraction`).
 - Behaviour change: `latest_human_decision` is null when the newest decision is an `approve` for a candidate
   or test suite that is no longer current. In v1 such an approval could stay "current" when one PATCH
   replaced the candidate and the reports together.
@@ -78,16 +78,67 @@ Always show `execution_mode` beside the status: `mock` is not real evidence.
 {"type": "sum", "output": "total", "terms": ["balance", "interest", "penalty"]}
 ```
 
+`rounded_product` and `sum` take an optional `when` list: the contract says nothing about a record unless every
+condition holds.
+
 Inputs are `balance`, `rate`, `days`; outputs `interest`, `penalty`, `total`. Truncation on overflow is not
 modelled: such records are reported as unsupported.
 
 `POST /api/runs/{id}/contract-proposals` asks Gemini for suggestions. They are returned with `"trusted": false`,
 not stored, and used only if a person submits one.
 
+## Rules extracted from the source
+
+Two routes parse the COBOL itself. No model is involved and nothing is executed.
+
+- `GET /api/projects/{project_id}/rules?module_path=...&snapshot_id=...`: before a run exists, with copybooks
+  expanded. `complete: false` means the module has unsupported dependencies; no contracts are returned then.
+- `GET /api/runs/{id}/extracted-rules`: the run's source. Each contract also carries `verification_status`
+  and `evaluation` against the recorded executions.
+
+These are separate from `GET /api/runs/{id}/rules`, which describes the rules Gemini listed during
+translation. Do not merge the two without keeping their labels:
+
+| Origin | How it is labelled |
+|---|---|
+| parsed from source | rule `extraction: "deterministic"`, contract `provenance: "derived_from_source"` |
+| suggested by Gemini | `"model_proposed"`, `trusted: false`, never stored |
+| submitted by a person | `"human_reviewed"` with `reviewer` |
+
+Every extracted rule has `proven: false`. "Deterministic" means the same source gives the same result; it
+does not mean the reading is correct. A `reference_contradicts_contract` status on a derived contract is an
+extraction defect (or an input the contract vocabulary does not model) and should be reported.
+
+A rule has `id` (`X-...`), `kind` (`validation`, `range_constraint`, `threshold`, `decision`,
+`evaluate_branch`, `calculation`, `conversion`, `record_processing`), `paragraph`, `condition` (tree) and
+`condition_text`, `guards`, `actions`, `otherwise`, `variables`, `lines`, `source_refs`, `reached_via`,
+`semantics` (`supported` or `ambiguous`) with `reasons`, and `contracts`. The response also has
+`data_items` (picture, sign, digits, 88-level values), `unsupported` (line and construct), `limitations`
+(why no contract was derived) and `extractor` (version label).
+
+**Rules** are listed for `IF`, `EVALUATE`, `PERFORM ... UNTIL`, `COMPUTE`, `ADD`, `SUBTRACT`, `MULTIPLY` and
+`DIVIDE`. **Contracts** are derived only when all of these hold; otherwise `limitations` says what failed:
+
+- the `loan-processing-v1` shape: one `UNSTRING` of four `|` fields, a `|SUCCESS|` line showing three amounts
+  and a `|REJECTED|` line;
+- no `GO TO`, `ALTER`, `SEARCH`, `SORT`, `EXIT`, `PERFORM THRU/VARYING/TIMES`, `SECTION`, `ON SIZE ERROR`,
+  `AT END`, `REDEFINES` or `RENAMES`;
+- inputs converted once by `FUNCTION NUMVAL` into signed level-01/77 variables large enough for the field;
+- one validity flag, set to `"Y"` once per record, that alone guards the calculation;
+- each amount assigned in the calculation paragraph in one of these forms: initial constant plus one guarded
+  constant, an `IF`/`ELSE` pair of constants, a product of inputs divided by a power of ten, or a sum.
+
+Range checks performed in another paragraph, `EVALUATE` tier tables and other arithmetic are listed as rules
+without contracts. Extraction does not read outside one program and does not follow `CALL`.
+
+To adopt a derived contract as a human expectation, submit it with
+`POST /api/runs/{id}/rules/{rule_id}/contract` using the `X-...` id.
+
 ## Test proposals
 
 `GET /api/runs/{id}/test-proposals` returns up to 30 unexecuted inputs with reasons. `expected` is filled only
-from a reviewed contract; otherwise the oracle is COBOL execution. To adopt proposals, `PATCH /api/runs/{id}`
+from a reviewed contract; otherwise the oracle is COBOL execution. Derived, unreviewed contracts choose
+boundary inputs only and never fill `expected`. To adopt proposals, `PATCH /api/runs/{id}`
 with the full `test_cases` list including their `test_case` objects; this re-runs verification.
 
 ## Repair proposals

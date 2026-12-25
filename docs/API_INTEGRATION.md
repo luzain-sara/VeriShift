@@ -329,10 +329,12 @@ Behaviour, bodies and error codes: [v2/API_V2.md](v2/API_V2.md).
 - `GET /api/projects/{project_id}/files`
 - `GET /api/projects/{project_id}/files/content`
 - `GET /api/projects/{project_id}/dependencies`
+- `GET /api/projects/{project_id}/rules`
 - `GET /api/runs/{id}/versions`
 - `GET /api/runs/{id}/rules`
 - `POST /api/runs/{id}/rules/{rule_id}/contract`
 - `POST /api/runs/{id}/contract-proposals`
+- `GET /api/runs/{id}/extracted-rules`
 - `GET /api/runs/{id}/test-proposals`
 - `GET /api/runs/{id}/repair-proposals`
 - `POST /api/runs/{id}/repair-proposals`

@@ -28,6 +28,14 @@ environment, `backend/requirements.txt` and `backend/requirements-core.txt`.
    `pipeline/mutation.py` (extended operators). `pipeline_runtime/` was not edited; the new routes import
    its `limits.py` settings.
 
+7. Rule extraction against real COBOL: step 2 now also prints `derived contracts:`. With real execution, six
+   are expected (range rejection of balance, rate and days; interest; penalty; total). None may say
+   `reference_contradicts_contract`: that would mean the extractor read the COBOL wrongly. `not_exercised`
+   means the initial suite does not reach it; take the boundary inputs from
+   `GET /api/runs/{id}/test-proposals`, `PATCH` them into the suite and check again.
+8. Compile the two extraction fixtures (`cobc -x -free samples/v2/rules/shipping_tiers.cbl`, inside the
+   sandbox image). They were written without a compiler. `unsupported_flow.cbl` must also compile.
+
 Please report failures with the run id and the export file.
 
 ## Member 3: VS Code extension
@@ -37,10 +45,14 @@ relative paths, check `dependencies`, create a run, poll `GET /api/runs/{id}/pro
 their `source_refs`, then repair and review. Always send `expected_candidate_sha256`, and always show
 `execution_mode`. Call the backend from the extension host; a webview would need a CORS entry.
 
+Extracted rules: `GET /api/projects/{project_id}/rules?module_path=...` needs no run and suits hover or
+gutter annotations. Show `proven: false`, the contract `provenance` and any `limitations`; do not present a
+derived rule as verified. These are separate from the Gemini-listed `rules` of a run.
+
 ## Studio
 
-No frontend file was changed. New data to surface: `provenance` in the export, rule status, repair
-proposals. `frontend/src/api/types.ts` does not yet list the new optional fields.
+No frontend file was changed. New data to surface: `provenance` in the export, rule status, extracted rules,
+repair proposals. `frontend/src/api/types.ts` does not yet list the new optional fields.
 
 ## Evaluation
 

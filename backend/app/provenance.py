@@ -3,6 +3,7 @@ import json
 from typing import Optional
 
 from . import db, governance
+from .pipeline.extraction import extract
 from .pipeline.review import build_review_report
 from .pipeline.rule_contracts import CONTRACT, evaluate, rule_status
 from .projects import store as project_store
@@ -70,6 +71,33 @@ def rules_view(conn, run: dict) -> list[dict]:
     return views
 
 
+def extracted_view(conn, run: dict) -> dict:
+    """Rules read from the source itself, with their contracts checked against recorded executions."""
+    report = extract(run["cobol_source"])
+    reviewed = reviewed_contracts(conn, run)
+    evidence = current_evidence(run)
+    stdin = {c["id"]: c.get("stdin", "") for c in run.get("test_cases") or []}
+
+    def check(contract: dict) -> dict:
+        if evidence is None:
+            return {"verification_status": "not_run", "evaluation": None}
+        parsed = CONTRACT.validate_python(contract, strict=False)
+        sides = {side: evaluate(parsed, [(c.test_case_id, stdin.get(c.test_case_id, ""), getattr(c, key))
+                                         for c in evidence.verification.cases])
+                 for side, key in (("reference", "cobol"), ("candidate", "python"))}
+        return {"verification_status": rule_status(sides["reference"], sides["candidate"]), "evaluation": sides}
+
+    for rule in report["rules"]:
+        rule["source_refs"] = source_refs(run.get("source_map"), rule["lines"])
+        rule["contracts"] = [c | check(c["contract"]) for c in rule["contracts"]]
+        stored = reviewed.get(rule["id"])
+        if stored:
+            rule["contracts"].append({k: stored[k] for k in ("contract", "provenance", "reviewer", "created_at")}
+                                     | check(stored["contract"]))
+    return report | {"cobol_sha256": governance.sha(run["cobol_source"]),
+                     "execution_mode": evidence.execution_mode if evidence else None}
+
+
 def execution_summary(run: dict) -> dict:
     evidence = current_evidence(run)
     if evidence is None:
@@ -107,6 +135,7 @@ def build_provenance(conn, run: dict) -> dict:
         "project": project,
         "candidate_versions": versions,
         "rules": rules_view(conn, run),
+        "extraction": extracted_view(conn, run),
         "execution": execution_summary(run),
         "unsupported_constructs": run.get("unsupported_constructs") or [],
         "limitations": evidence.get("limitations") or [],

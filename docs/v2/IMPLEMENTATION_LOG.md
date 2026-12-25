@@ -32,3 +32,24 @@ derivation from COBOL, Zowe connector, record-filter mutations, cancellation.
 **926 passed, 14 skipped, 0 failed.** Skipped: 13 real Docker tests ("docker not found") and 1 migration test
 that needs a pre-existing developer database. Not run: frontend tests (no frontend change), Docker, GnuCOBOL,
 live Gemini.
+
+## Milestone 2: deterministic rule extraction
+
+Added `pipeline/cobol_syntax.py` (subset parser) and `pipeline/extraction.py` (rules and contract derivation),
+`GET /api/projects/{project_id}/rules`, `GET /api/runs/{id}/extracted-rules`, `provenance.extraction` in the
+export, an optional `when` on `rounded_product` and `sum` contracts, and development fixtures in
+`samples/v2/rules/`. Extracted rules are not fed to Gemini, so translation behaviour is unchanged.
+
+Decisions: a contract is derived only for the loan protocol and only when the data flow leaves one reading;
+otherwise the rule is listed with a limitation. Derived contracts choose test inputs but never expected values.
+
+Limitations:
+- A subset parser, not a compiler. It does not validate the program.
+- Contracts for general programs are not derived; the contract vocabulary only has the loan fields.
+- No checks across `CALL`, no `PERFORM THRU/VARYING`, no subscripts or reference modification, no
+  abbreviated combined relations, no `EVALUATE ALSO`; these are reported.
+- The derived loan contracts match a hand reading of the source. They have not been checked against GnuCOBOL.
+- `samples/v2/rules/*.cbl` have not been compiled.
+
+Test results (same command and machine as milestone 1): **959 passed, 14 skipped, 0 failed**; the 14 skips are
+unchanged. Not run: frontend tests, Docker, GnuCOBOL, live Gemini.

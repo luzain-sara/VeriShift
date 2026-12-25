@@ -66,6 +66,7 @@ class RoundedProduct(Contract):
     divisor: Number = "1"
     scale: int = Field(default=2, ge=0, le=4)
     rounding: Literal["ROUND_HALF_UP", "ROUND_DOWN"]
+    when: tuple[Condition, ...] = Field(default=(), max_length=4)  # says nothing unless all hold
 
     @model_validator(mode="after")
     def _divisor(self):
@@ -79,6 +80,7 @@ class Sum(Contract):
     type: Literal["sum"]
     output: OutputField
     terms: tuple[Literal["balance", "interest", "penalty"], ...] = Field(min_length=2, max_length=3)
+    when: tuple[Condition, ...] = Field(default=(), max_length=4)
 
 
 ExecutableContract = Annotated[Union[RangeRejection, ConditionalAmount, RoundedProduct, Sum],
@@ -100,6 +102,8 @@ def expected_output(contract, inputs: dict, outputs: Optional[dict] = None) -> O
         if all(c.holds(inputs) for c in contract.when):
             return {contract.output: Decimal(contract.then)}
         return None if contract.otherwise is None else {contract.output: Decimal(contract.otherwise)}
+    if not all(c.holds(inputs) for c in contract.when):
+        return None
     with localcontext() as context:
         context.prec = 60
         if isinstance(contract, RoundedProduct):

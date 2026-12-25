@@ -6,8 +6,9 @@ from pydantic import BaseModel, Field, field_validator
 
 from .. import db
 from ..errors import api_error
+from ..pipeline.extraction import extract
 from ..projects import store
-from ..projects.dependencies import inventory, resolve_module
+from ..projects.dependencies import inventory, resolve_module, source_refs
 from ..projects.ingest import ImportRejected, printable, validate_files
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -146,6 +147,27 @@ def get_file(project_id: ProjectId, path: str, snapshot_id: SnapshotQuery = None
     if row is None:
         raise api_error(404, "file_not_found", "no such file in this snapshot", path=printable(path))
     return dict(row)
+
+
+@router.get("/{project_id}/rules")
+def get_rules(project_id: ProjectId, module_path: str, snapshot_id: SnapshotQuery = None):
+    """Business rules parsed from one module with its copybooks expanded. Nothing is executed."""
+    with db.connect() as c:
+        snapshot = store.get_snapshot(c, project_id, snapshot_id)
+        contents = store.file_contents(c, snapshot["id"])
+    if module_path not in contents:
+        raise api_error(404, "file_not_found", "no such file in this snapshot", path=printable(module_path))
+    resolved = resolve_module(contents, module_path)
+    report = extract(resolved["source"])
+    for rule in report["rules"]:
+        rule["source_refs"] = source_refs(resolved["source_map"], rule["lines"])
+        if not resolved["supported"]:
+            rule["contracts"] = []
+    if not resolved["supported"]:
+        report["limitations"] = ["No contract derived: the module has unsupported dependencies.",
+                                 *report["limitations"]]
+    return {"project_id": project_id, "snapshot_id": snapshot["id"], "module_path": module_path,
+            "complete": resolved["supported"], "dependency_issues": resolved["issues"], **report}
 
 
 @router.get("/{project_id}/dependencies")
