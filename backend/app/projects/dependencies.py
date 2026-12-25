@@ -1,0 +1,325 @@
+"""Conservative COBOL dependency scan and copybook expansion.
+
+This is NOT a COBOL parser. It recognizes comments, literals, PROGRAM-ID, COPY, CALL, EXEC and
+REPLACE well enough to resolve a small supported subset, and reports everything else instead of
+guessing. Nothing is executed.
+
+Supported for modernization: `COPY name.` or `COPY "name.ext".` alone on its line, resolved to
+exactly one file in the snapshot (nested copies allowed), and CALLs to programs contained in the
+same source file. The sandbox compiles a single source file, so other CALLs block."""
+from dataclasses import dataclass, field
+import re
+
+from .ingest import COPYBOOK_SUFFIXES, PROGRAM_SUFFIXES
+
+MAX_DEPTH = 10
+MAX_RESOLVED_CHARS = 500_000
+MAX_EXPANSIONS = 500  # copybooks that only COPY each other emit no text, so count them too
+LOAN_PROMPT = "ENTER RECORD: ID|BALANCE|RATE|DAYS"
+_TOKEN = re.compile(r"""("(?:[^"]|"")*"?|'(?:[^']|'')*'?)|(\*>.*)|(\.(?=\s|$))|((?:(?!\.(?:\s|$))[^\s"',;])+)""")
+_DIRECTIVE = re.compile(r">>\s*SOURCE\s+(?:FORMAT\s+)?(?:IS\s+)?(FREE|FIXED)", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Token:
+    kind: str   # "word" | "literal" | "period"
+    text: str
+    line: int
+
+
+@dataclass
+class Scan:
+    source_format: str                 # "free" | "fixed"
+    declared_format: str | None
+    program_ids: list = field(default_factory=list)   # [(NAME, line)]
+    copies: list = field(default_factory=list)        # [(name, line, problem | None)]
+    calls: list = field(default_factory=list)         # [(target, line, "literal" | "dynamic")]
+    unsupported: list = field(default_factory=list)   # [(construct, line, blocking)]
+    has_procedure: bool = False
+    has_loan_prompt: bool = False
+
+
+def detect_format(content: str) -> tuple[str, str | None]:
+    declared = _DIRECTIVE.search(content)
+    if declared:
+        return declared.group(1).lower(), declared.group(1).lower()
+    for line in content.splitlines():
+        head = line[:6]
+        if len(line) > 6 and line[6] == "*" and line[7:8] != ">" and (not head.strip() or head.isdigit()):
+            return "fixed", None
+        if len(head) == 6 and head.isdigit():
+            return "fixed", None
+    return "free", None
+
+
+def _code(line: str, source_format: str) -> str:
+    """The part of a line that can hold code."""
+    if source_format == "fixed":
+        if len(line) <= 6 or line[6] in "*/Dd":
+            return ""
+        return line[7:72]
+    stripped = line.lstrip("\ufeff \t")
+    return "" if stripped.startswith("*") else stripped
+
+
+def _tokens(lines: list[str], source_format: str):
+    for number, line in enumerate(lines, 1):
+        for literal, comment, period, word in _TOKEN.findall(_code(line, source_format)):
+            if literal:
+                yield Token("literal", literal[1:-1] if len(literal) > 1 else "", number)
+            elif period:
+                yield Token("period", ".", number)
+            elif word:
+                yield Token("word", word, number)
+            elif comment:
+                break
+
+
+def scan(content: str, default_format: str | None = None) -> Scan:
+    source_format, declared = detect_format(content)
+    if declared is None and default_format:
+        source_format = default_format
+    lines = content.splitlines()
+    result = Scan(source_format, declared)
+    tokens = list(_tokens(lines, source_format))
+    per_line: dict[int, int] = {}
+    for t in tokens:
+        per_line[t.line] = per_line.get(t.line, 0) + 1
+
+    def at(i):
+        return tokens[i] if i < len(tokens) else None
+
+    for i, token in enumerate(tokens):
+        if token.kind == "literal":
+            result.has_loan_prompt |= token.text == LOAN_PROMPT
+            continue
+        if token.kind != "word":
+            continue
+        word, following = token.text.upper(), at(i + 1)
+        if word == "PROGRAM-ID":
+            j = i + 1
+            while at(j) and at(j).kind == "period":
+                j += 1
+            if at(j):
+                result.program_ids.append((at(j).text.upper(), token.line))
+        elif word == "PROCEDURE" and following and following.text.upper() == "DIVISION":
+            result.has_procedure = True
+        elif word == "COPY":
+            end = at(i + 2)
+            if following is None or following.kind == "period":
+                result.copies.append(("", token.line, "COPY has no name"))
+                continue
+            problem = None
+            if end is None or end.kind != "period":
+                problem = "COPY with OF/IN/REPLACING/SUPPRESS or no terminating period is unsupported"
+            elif not (following.line == end.line == token.line and per_line[token.line] == 3):
+                problem = "COPY must be alone on its own line"
+            result.copies.append((following.text, token.line, problem))
+        elif word == "CALL":
+            if following is None:
+                continue
+            kind = "literal" if following.kind == "literal" else "dynamic"
+            result.calls.append((following.text, token.line, kind))
+        elif word == "EXEC" and following:
+            result.unsupported.append((f"EXEC {following.text.upper()}", token.line, True))
+        elif word == "REPLACE":
+            result.unsupported.append(("REPLACE text substitution", token.line, True))
+        elif word in ("SELECT", "FD") and (word == "FD" or (at(i + 2) and at(i + 2).text.upper() == "ASSIGN")):
+            result.unsupported.append(("file I/O (outside the stdin/stdout protocol)", token.line, False))
+    for number, line in enumerate(lines, 1):
+        code = _code(line, source_format).strip()
+        if code.startswith(">>") and not _DIRECTIVE.match(code):
+            result.unsupported.append(("compiler directive " + code.split()[0], number, True))
+    return result
+
+
+def _stem(path: str) -> str:
+    return path.rsplit("/", 1)[-1].rsplit(".", 1)[0].casefold()
+
+
+def copy_candidates(name: str, paths: list[str]) -> list[str]:
+    """Every snapshot file a COPY name could mean. More than one is ambiguous: never pick."""
+    wanted = name.replace("\\", "/").casefold()
+    if "." in wanted or "/" in wanted:
+        return sorted(p for p in paths if p.casefold() == wanted or p.casefold().endswith("/" + wanted))
+    suffixes = COPYBOOK_SUFFIXES + PROGRAM_SUFFIXES
+    return sorted(p for p in paths if _stem(p) == wanted and p.casefold().endswith(suffixes))
+
+
+def _issue(code, path, line, name, message, blocking=True) -> dict:
+    return {"code": code, "path": path, "line": line, "name": name, "message": message, "blocking": blocking}
+
+
+def inventory(files: dict[str, str]) -> dict:
+    """Programs, copybooks, dependency edges and unresolved references of one snapshot."""
+    paths = sorted(files)
+    scans = {p: scan(files[p]) for p in paths}
+    programs: dict[str, list[str]] = {}
+    for path, result in scans.items():
+        for name, _ in result.program_ids:
+            programs.setdefault(name, []).append(path)
+    edges, issues, called = [], [], set()
+    for path, result in scans.items():
+        for name, line, problem in result.copies:
+            found = copy_candidates(name, paths) if name else []
+            status = ("unsupported" if problem else "missing" if not found
+                      else "ambiguous" if len(found) > 1 else "resolved")
+            edges.append({"kind": "copy", "from": path, "line": line, "name": name, "status": status,
+                          "to": found})
+            if status != "resolved":
+                message = problem or (f"COPY {name}: no file in the snapshot" if not found
+                                      else f"COPY {name}: matches " + ", ".join(found))
+                issues.append(_issue(f"{status}_copybook", path, line, name, message))
+        own = {name for name, _ in result.program_ids}
+        for target, line, kind in result.calls:
+            upper = target.upper()
+            if kind == "dynamic":
+                found, status, message = [], "dynamic", f"CALL {target}: target is only known at run time"
+            elif upper in own:
+                found, status, message = [path], "internal", ""
+            else:
+                found = sorted(set(programs.get(upper, [])))
+                status = "missing" if not found else "ambiguous" if len(found) > 1 else "resolved"
+                called.update(found)
+                message = (f"CALL {target}: no program in the snapshot" if not found
+                           else f"CALL {target}: matches " + ", ".join(found) if len(found) > 1
+                           else f"CALL {target}: separate programs cannot be linked into the single-source sandbox")
+            edges.append({"kind": "call", "from": path, "line": line, "name": target, "status": status, "to": found})
+            if status != "internal":
+                code = "external_call" if status == "resolved" else f"{status}_call"
+                issues.append(_issue(code, path, line, target, message))
+        for construct, line, blocking in result.unsupported:
+            issues.append(_issue("unsupported_construct", path, line, construct,
+                                 f"{construct} is not supported", blocking))
+    listed = []
+    for path in paths:
+        result = scans[path]
+        is_program = bool(result.program_ids) and not path.casefold().endswith(COPYBOOK_SUFFIXES)
+        listed.append({"path": path, "kind": "program" if is_program else "copybook",
+                       "source_format": result.source_format,
+                       "program_ids": [name for name, _ in result.program_ids],
+                       "entry_point": is_program and result.has_procedure and path not in called})
+    return {"files": listed, "edges": edges, "issues": issues}
+
+
+def _segments(line_refs: list[tuple[str, int]]) -> list[dict]:
+    """Compress per-line origins into contiguous ranges."""
+    segments: list[dict] = []
+    for number, (path, original) in enumerate(line_refs, 1):
+        last = segments[-1] if segments else None
+        if last and last["path"] == path and last["path_end"] == original - 1:
+            last["end"], last["path_end"] = number, original
+        else:
+            segments.append({"start": number, "end": number, "path": path,
+                             "path_start": original, "path_end": original})
+    return segments
+
+
+def resolve_module(files: dict[str, str], module_path: str) -> dict:
+    """Expand one program. Returns {source, source_map, issues, supported}; `source` is None when
+    anything blocking was found, so partial context is never presented as the whole program."""
+    if module_path not in files:
+        raise KeyError(module_path)
+    main = scan(files[module_path])
+    issues: list[dict] = []
+    refs: list[tuple[str, int]] = []
+    out: list[str] = []
+    used: list[str] = []
+    paths = sorted(files)
+    size = expansions = 0
+    scans = {module_path: main}
+
+    if not main.program_ids or module_path.casefold().endswith(COPYBOOK_SUFFIXES):
+        issues.append(_issue("not_a_program", module_path, 1, module_path, "no PROGRAM-ID; not a program module"))
+
+    def expand(path: str, stack: tuple[str, ...]):
+        nonlocal size, expansions
+        expansions += 1
+        content = files[path]
+        if path not in scans:
+            scans[path] = scan(content, main.source_format)
+        result = scans[path]
+        lines = content.splitlines()
+        if path != module_path:
+            used.append(path)
+            if result.declared_format and result.declared_format != main.source_format:
+                issues.append(_issue("format_mismatch", path, 1, path,
+                                     f"{result.declared_format}-format copybook in a {main.source_format}-format program"))
+            elif main.source_format == "free":
+                for n, line in enumerate(lines, 1):
+                    s = line.lstrip("\ufeff \t")
+                    if s.startswith("*") and not s.startswith("*>") or (line[:6].isdigit() and len(line) > 6):
+                        issues.append(_issue("format_mismatch", path, n, path,
+                                             "fixed-format line in a free-format expansion"))
+                        break
+        own = {name for name, _ in result.program_ids}
+        for construct, line, blocking in result.unsupported:
+            issues.append(_issue("unsupported_construct", path, line, construct,
+                                 f"{construct} is not supported", blocking))
+        for target, line, kind in result.calls:
+            if kind == "dynamic":
+                issues.append(_issue("dynamic_call", path, line, target,
+                                     f"CALL {target}: target is only known at run time"))
+            elif target.upper() not in own and target.upper() not in {n for n, _ in main.program_ids}:
+                issues.append(_issue("external_call", path, line, target,
+                                     f"CALL {target}: cannot be linked into the single-source sandbox"))
+        copies = {line: (name, problem) for name, line, problem in result.copies}
+        for number, line in enumerate(lines, 1):
+            if number in copies:
+                name, problem = copies[number]
+                found = copy_candidates(name, paths) if name and not problem else []
+                if problem:
+                    issues.append(_issue("unsupported_copybook", path, number, name, problem))
+                elif not found:
+                    issues.append(_issue("missing_copybook", path, number, name, f"COPY {name}: no file in the snapshot"))
+                elif len(found) > 1:
+                    issues.append(_issue("ambiguous_copybook", path, number, name,
+                                         f"COPY {name}: matches " + ", ".join(found)))
+                elif found[0] in stack:
+                    issues.append(_issue("copy_cycle", path, number, name,
+                                         "COPY cycle: " + " -> ".join((*stack, found[0]))))
+                elif len(stack) >= MAX_DEPTH:
+                    issues.append(_issue("copy_depth", path, number, name, f"COPY nesting exceeds {MAX_DEPTH}"))
+                elif size <= MAX_RESOLVED_CHARS and expansions <= MAX_EXPANSIONS:
+                    expand(found[0], (*stack, found[0]))
+                continue
+            text = line if path == module_path else line.lstrip("\ufeff")
+            size += len(text) + 1
+            if size > MAX_RESOLVED_CHARS:
+                return
+            out.append(text)
+            refs.append((path, number))
+
+    expand(module_path, (module_path,))
+    if size > MAX_RESOLVED_CHARS or expansions > MAX_EXPANSIONS:
+        issues.append(_issue("context_budget", module_path, 1, module_path,
+                             f"expansion exceeds {MAX_RESOLVED_CHARS} characters or {MAX_EXPANSIONS} copies; "
+                             "nothing is truncated"))
+    if not main.has_loan_prompt:
+        everything = [files[p] for p in [module_path, *used]]
+        if not any(LOAN_PROMPT in text for text in everything):
+            issues.append(_issue("protocol_unsupported", module_path, 1, module_path,
+                                 "automated translation and gap generation support only the loan-processing-v1 "
+                                 "protocol", blocking=False))
+    issues = list({(i["code"], i["path"], i["line"], i["name"]): i for i in issues}.values())
+    supported = not any(i["blocking"] for i in issues)
+    # Without any COPY the original text is used byte for byte.
+    source = None if not supported else files[module_path] if not used else "\n".join(out) + "\n"
+    return {"source": source, "source_map": _segments(refs) if supported else None,
+            "used_files": [module_path, *dict.fromkeys(used)], "issues": issues, "supported": supported}
+
+
+def source_refs(source_map: list[dict] | None, lines: list[int]) -> list[dict]:
+    """Map resolved line numbers back to file line ranges. Unmapped lines are left out, not guessed."""
+    refs: list[dict] = []
+    for number in lines:
+        for seg in source_map or []:
+            if seg["start"] <= number <= seg["end"]:
+                original = seg["path_start"] + number - seg["start"]
+                last = refs[-1] if refs else None
+                if last and last["path"] == seg["path"] and last["end_line"] == original - 1:
+                    last["end_line"] = original
+                else:
+                    refs.append({"path": seg["path"], "start_line": original, "end_line": original})
+                break
+    return refs

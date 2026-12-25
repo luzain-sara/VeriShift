@@ -1,0 +1,120 @@
+# VeriShift v2 API contract (additions to v1)
+
+For client authors (Studio and Connect). `docs/openapi.json` is the schema source of truth; this page
+explains behaviour. Example requests and responses are in [fixtures/](fixtures/). Fixtures are
+development-only; any execution result in them is a synthetic mock.
+
+## Compatibility
+
+- Every v1 route, request and status code still works. Single-source run JSON is unchanged.
+- Runs that belong to a project also carry `project_id`, `snapshot_id`, `module_path`, `source_map`,
+  `candidate_version`.
+- Review objects gain `candidate_sha256`, `suite_sha256`, `candidate_version`, `snapshot_id` (null on old rows).
+- The export gains a `provenance` object.
+- Behaviour change: `latest_human_decision` is null when the newest decision is an `approve` for a candidate
+  or test suite that is no longer current. In v1 such an approval could stay "current" when one PATCH
+  replaced the candidate and the reports together.
+- No authentication was added. Keep the backend on localhost. Browser-based clients on another origin
+  need `VERISHIFT_CORS_ORIGINS`.
+
+## Projects and snapshots
+
+1. `POST /api/projects` `{"name", "description"?}`
+2. `POST /api/projects/{project_id}/import` `{"files": [{"path", "content"}]}`
+3. `GET /api/projects/{project_id}/dependencies?module_path=...`
+4. `POST /api/runs` `{"name", "project_id", "snapshot_id", "module_path", "test_cases"?, "python_source"?, "business_rules"?}`
+
+Import rules: relative paths only; `.cbl .cob .cobol .cpy .copy`; UTF-8 text; at most 200 files, 500,000 bytes
+per file, 2,000,000 bytes in total. All files are accepted or none. The same file set returns the existing
+snapshot with `200` and `"created": false`. Snapshots cannot be changed. Server paths, archives and Git URLs
+are not accepted.
+
+`GET /api/projects`, `GET /api/projects/{project_id}` (snapshots and runs),
+`GET /api/projects/{project_id}/files`, `GET /api/projects/{project_id}/files/content?path=...`.
+`snapshot_id` is an optional query parameter on the read routes (default: newest) and required to create a run.
+
+### Supported dependencies
+
+`COPY name.` alone on its line, matching exactly one file, nested allowed. `CALL` only to a program inside the
+same source file. A module with anything else is refused with `422 unsupported_dependency`; nothing is guessed
+or truncated. Issue codes: `missing_copybook`, `ambiguous_copybook`, `unsupported_copybook`, `copy_cycle`,
+`copy_depth`, `format_mismatch`, `not_a_program`, `dynamic_call`, `external_call`, `missing_call` and
+`ambiguous_call` (inventory only), `unsupported_construct`, `context_budget`, and the non-blocking
+`protocol_unsupported`. Automated translation supports only the `loan-processing-v1` input/output protocol.
+
+A project run's `cobol_source` is the module with its copybooks expanded. `source_map` maps its line ranges
+back to snapshot files.
+
+## Candidate versions and stale writes
+
+`GET /api/runs/{id}/versions` lists every candidate text with its origin (`supplied`, `pipeline`, `patch`,
+`edit`, `repair`, or `earlier` for text that predates v2). Send `expected_candidate_sha256` (the
+`candidate_sha256` from `GET /api/runs/{id}/evidence`) with `POST .../reviews` and `POST .../candidate`; a
+mismatch returns `409` with a string detail starting `stale:`.
+
+## Rules and contracts
+
+`GET /api/runs/{id}/rules` returns each rule with `source_refs` (file and lines) and `verification_status`:
+
+| Status | Meaning |
+|---|---|
+| `no_contract` | nobody has stated an executable expectation |
+| `not_run` | contract present, no current execution evidence |
+| `not_exercised` | no recorded test reaches it |
+| `consistent_on_tested_inputs` | COBOL and candidate satisfy it on the recorded tests only |
+| `candidate_violates_contract` | the Python differs from the stated rule |
+| `reference_contradicts_contract` | the original COBOL differs; the contract or rule is wrong |
+
+Always show `execution_mode` beside the status: `mock` is not real evidence.
+
+`POST /api/runs/{id}/rules/{rule_id}/contract` `{"reviewer", "contract"}`. Numbers are strings. Types:
+
+```json
+{"type": "range_rejection", "field": "rate", "min": "0", "max": "100", "accept_inside": false}
+{"type": "conditional_amount", "output": "penalty", "then": "500.00", "otherwise": "0.00",
+ "when": [{"field": "days", "op": ">", "value": "30"}]}
+{"type": "rounded_product", "output": "interest", "factors": ["balance", "rate"], "divisor": "100",
+ "scale": 2, "rounding": "ROUND_HALF_UP"}
+{"type": "sum", "output": "total", "terms": ["balance", "interest", "penalty"]}
+```
+
+Inputs are `balance`, `rate`, `days`; outputs `interest`, `penalty`, `total`. Truncation on overflow is not
+modelled: such records are reported as unsupported.
+
+`POST /api/runs/{id}/contract-proposals` asks Gemini for suggestions. They are returned with `"trusted": false`,
+not stored, and used only if a person submits one.
+
+## Test proposals
+
+`GET /api/runs/{id}/test-proposals` returns up to 30 unexecuted inputs with reasons. `expected` is filled only
+from a reviewed contract; otherwise the oracle is COBOL execution. To adopt proposals, `PATCH /api/runs/{id}`
+with the full `test_cases` list including their `test_case` objects; this re-runs verification.
+
+## Repair proposals
+
+| Route | Body |
+|---|---|
+| `POST /api/runs/{id}/repair-proposals` | `{"expected_candidate_sha256"}` |
+| `GET /api/runs/{id}/repair-proposals` | |
+| `POST /api/runs/{id}/repair-proposals/{proposal_id}/apply` | `{"editor", "expected_candidate_sha256", "comment"?}` |
+| `POST /api/runs/{id}/repair-proposals/{proposal_id}/reject` | `{"editor"}` |
+
+Creating one needs current evidence with a mismatch or Python error. It is synchronous and can take up to the
+Gemini request timeout. At most `VERISHIFT_MAX_REPAIRS` (default 2) attempts per candidate. Creating a proposal
+changes nothing. Applying it makes a new candidate version, clears evidence, records `needs_changes` and requests
+verification. `verification_after.status` is `pending`, `executed` (with counts and `execution_mode`) or
+`superseded`. Statuses: `generating`, `proposed`, `applied`, `rejected`, `stale`, `failed`.
+
+## Errors on v2 routes
+
+`{"detail": {"code", "message", ...}}`. Request-schema errors keep FastAPI's list form.
+
+| HTTP | Codes |
+|---|---|
+| 404 | `project_not_found`, `snapshot_not_found`, `file_not_found`, `rule_not_found`, `proposal_not_found` |
+| 409 | `run_not_ready`, `stale_candidate`, `stale_evidence`, `stale_proposal`, `no_mismatch`, `no_rules`, `repair_in_progress`, `attempts_exhausted`, `proposal_not_open` |
+| 422 | `invalid_import`, `invalid_contract`, `unsupported_dependency`, `budget_exceeded` |
+| 502 | `gemini_failed`, `invalid_proposal`, `repair_failed` |
+| 503 | `gemini_unavailable` |
+
+There is no cancellation route.

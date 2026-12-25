@@ -1,0 +1,19 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "POST",
+    "path": "/api/projects",
+    "body": {
+      "name": "Loan modernization"
+    }
+  },
+  "status": 201,
+  "response": {
+    "id": 1,
+    "name": "Loan modernization",
+    "description": "",
+    "target_runtime": "python-3.11",
+    "created_at": "2026-01-01T00:00:00Z"
+  }
+}

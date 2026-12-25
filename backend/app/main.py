@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from .db import init_db
 from .pipeline_runtime import start_pipeline
-from .routers import execute, health, runs
+from .routers import execute, health, insights, projects, runs
 
 
 @asynccontextmanager
@@ -25,3 +25,5 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
 app.include_router(health.router)
 app.include_router(execute.router)
 app.include_router(runs.router)
+app.include_router(projects.router)
+app.include_router(insights.router)

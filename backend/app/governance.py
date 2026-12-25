@@ -1,0 +1,66 @@
+"""Candidate version history and the binding of human decisions to what was reviewed."""
+import hashlib
+from typing import Optional
+
+from . import db
+from .pipeline.review import test_suite_sha256
+from .schemas import TestCase
+
+# Reviews with this target are written by the server when inputs change, never by people.
+SYSTEM_TARGET = "system:inputs-changed"
+
+
+def sha(source: Optional[str]) -> Optional[str]:
+    return hashlib.sha256(source.encode("utf-8")).hexdigest() if source is not None else None
+
+
+def suite_sha(cases: Optional[list]) -> str:
+    return test_suite_sha256([TestCase.model_validate(c) for c in cases or []])
+
+
+def record_version(conn, run_id: int, source: str, origin: str) -> None:
+    """Call BEFORE runs.python_source is overwritten, in the same transaction. A new version is
+    recorded only when the content changes; the replaced text of a pre-v2 run is kept first."""
+    run = conn.execute("SELECT python_source FROM runs WHERE id = ?", (run_id,)).fetchone()
+    last = conn.execute("SELECT version, candidate_sha256 FROM target_versions WHERE run_id = ? "
+                        "ORDER BY version DESC LIMIT 1", (run_id,)).fetchone()
+    version = last["version"] if last else 0
+    latest = last["candidate_sha256"] if last else None
+
+    def add(text: str, how: str):
+        nonlocal version, latest
+        version, latest = version + 1, sha(text)
+        conn.execute("INSERT INTO target_versions (run_id, version, candidate_sha256, python_source, origin, "
+                     "created_at) VALUES (?, ?, ?, ?, ?, ?)", (run_id, version, latest, text, how, db.now()))
+        conn.execute("UPDATE runs SET candidate_version = ? WHERE id = ?", (version, run_id))
+
+    if last is None and run["python_source"] is not None and run["python_source"] != source:
+        add(run["python_source"], "earlier")
+    if latest != sha(source):
+        add(source, origin)
+
+
+def add_review(conn, run_id: int, reviewer: str, decision: str, comment: str, target: Optional[str]) -> int:
+    """Insert a decision bound to the candidate, suite and snapshot it was made about."""
+    run = db.row_to_dict(conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone())
+    cur = conn.execute(
+        "INSERT INTO reviews (run_id, reviewer, decision, comment, target, created_at, candidate_sha256, "
+        "suite_sha256, candidate_version, snapshot_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (run_id, reviewer, decision, comment, target, db.now(), sha(run["python_source"]),
+         suite_sha(run["test_cases"]), run["candidate_version"], run["snapshot_id"]))
+    return cur.lastrowid
+
+
+def current_decision(reviews: list[dict], run: dict) -> Optional[str]:
+    """The newest decision since inputs last changed. An approval bound to another candidate or
+    suite is not current. Rows from before v2 carry no binding and keep their old meaning."""
+    latest = None
+    for review in reviews:
+        latest = None if review["target"] == SYSTEM_TARGET else review
+    if latest is None:
+        return None
+    if (latest["decision"] == "approve" and latest.get("candidate_sha256") is not None
+            and (latest["candidate_sha256"] != sha(run["python_source"])
+                 or latest["suite_sha256"] != suite_sha(run["test_cases"]))):
+        return None
+    return latest["decision"]

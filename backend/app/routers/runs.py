@@ -1,17 +1,21 @@
-import hashlib
 import json
 from datetime import datetime, timezone
 from typing import Annotated, Callable, Optional
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Path
 from fastapi.responses import JSONResponse
-from pydantic import ValidationError, field_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 
-from .. import db, pipeline_hooks
+from .. import db, governance, pipeline_hooks
+from ..errors import api_error
+from ..governance import SYSTEM_TARGET
 from ..pipeline.review import build_review_report
+from ..projects import store as project_store
+from ..projects.dependencies import resolve_module
+from ..provenance import build_provenance
 from ..reports import validate_versioned
-from ..schemas import (CandidateEdit, Review, ReviewCreate, ReviewDecision, Run, RunCreate,
-                       RunResultsUpdate, RunStatus, TestCase)
+from ..schemas import ReviewCreate, ReviewDecision, RunCreate, RunResultsUpdate, RunStatus, TestCase
+from ..schemas_v2 import CandidateEdit, Review, Run
 
 router = APIRouter(prefix="/api/runs", tags=["runs"])
 
@@ -32,8 +36,7 @@ MAX_SOURCE = 500_000  # the same limit as POST /api/execute
 MAX_CASES = 500
 # SQLite stores 64-bit integers; a larger id would raise OverflowError (a 500) instead of a 404.
 RunId = Annotated[int, Path(ge=1, le=2**63 - 1)]
-# Reviews with this target are written by the server when inputs change, never by people.
-SYSTEM_TARGET = "system:inputs-changed"
+PROJECT_REFS = ("project_id", "snapshot_id", "module_path")
 
 
 def _check_cases(cases: Optional[list[TestCase]]) -> Optional[list[TestCase]]:
@@ -55,7 +58,26 @@ def _check_source(v: Optional[str]) -> Optional[str]:
 
 class NewRun(RunCreate):
     """POST /api/runs input. The rules live here, not on RunCreate, because Run inherits RunCreate
-    and stored rows that predate them must stay readable."""
+    and stored rows that predate them must stay readable.
+
+    Send either cobol_source, or project_id + snapshot_id + module_path: the server then takes the
+    source from that immutable snapshot, with its copybooks expanded."""
+    cobol_source: Optional[str] = None
+    project_id: Optional[int] = Field(default=None, ge=1, le=project_store.MAX_ID)
+    snapshot_id: Optional[int] = Field(default=None, ge=1, le=project_store.MAX_ID)
+    module_path: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _one_source(self):
+        refs = [getattr(self, k) is not None for k in PROJECT_REFS]
+        if any(refs):
+            if not all(refs):
+                raise ValueError("project_id, snapshot_id and module_path must be given together")
+            if self.cobol_source is not None:
+                raise ValueError("cobol_source cannot be combined with a project snapshot")
+        elif self.cobol_source is None:
+            raise ValueError("cobol_source is required unless a project snapshot module is referenced")
+        return self
 
     @field_validator("name")
     @classmethod
@@ -68,7 +90,9 @@ class NewRun(RunCreate):
 
     @field_validator("cobol_source")
     @classmethod
-    def _cobol(cls, v: str) -> str:
+    def _cobol(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
         if not v.strip():
             raise ValueError("COBOL source must not be empty")
         return _check_source(v)
@@ -91,16 +115,15 @@ class ResultsPatch(RunResultsUpdate):
 
 
 class ReviewInput(ReviewCreate):
+    # v2: when given, the decision is refused if the candidate is no longer this one
+    expected_candidate_sha256: Optional[str] = None
+
     @field_validator("target")
     @classmethod
     def _target(cls, v):
         if v is not None and v.startswith("system:"):
             raise ValueError("targets starting with 'system:' are reserved for the server")
         return v
-
-
-def _sha(s: Optional[str]) -> Optional[str]:
-    return hashlib.sha256(s.encode()).hexdigest() if s is not None else None
 
 
 def _get(conn, run_id: int) -> dict:
@@ -110,7 +133,9 @@ def _get(conn, run_id: int) -> dict:
     return db.row_to_dict(row)
 
 
-def _set(conn, run_id: int, fields: dict) -> None:
+def _set(conn, run_id: int, fields: dict, *, origin: str = "update") -> None:
+    if fields.get("python_source") is not None:
+        governance.record_version(conn, run_id, fields["python_source"], origin)
     for k, v in fields.items():
         if k in db.JSON_COLS and v is not None:
             v = json.dumps(v, default=str)
@@ -135,6 +160,11 @@ def _mark_inputs_changed(conn, run_id: int, message: str) -> None:
         "VALUES (?, 'verishift', 'needs_changes', ?, ?, ?)", (run_id, message, SYSTEM_TARGET, db.now()))
 
 
+def _check_expected(run: dict, expected: Optional[str]) -> None:
+    if expected is not None and expected != governance.sha(run["python_source"]):
+        raise HTTPException(409, "stale: the Python candidate changed since it was read; reload the run")
+
+
 def _suite(cases) -> Optional[list]:
     """Test cases in one canonical JSON form, so stored and new lists compare by content."""
     return None if cases is None else [TestCase.model_validate(c).model_dump(mode="json") for c in cases]
@@ -143,19 +173,38 @@ def _suite(cases) -> Optional[list]:
 @router.post("", response_model=Run, status_code=201)
 def create_run(body: NewRun, background: BackgroundTasks):
     d = body.model_dump(mode="json")
+    source_map = None
     with db.connect() as c:
+        if d["project_id"] is not None:
+            d["cobol_source"], source_map = _module_source(c, d["project_id"], d["snapshot_id"], d["module_path"])
         cur = c.execute(
-            "INSERT INTO runs (name, cobol_source, python_source, business_rules, test_cases, "
-            "unsupported_constructs, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (d["name"], d["cobol_source"], d["python_source"],
+            "INSERT INTO runs (name, cobol_source, business_rules, test_cases, unsupported_constructs, "
+            "created_at, project_id, snapshot_id, module_path, source_map) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (d["name"], d["cobol_source"],
              *(json.dumps(d[k]) if d[k] is not None else None
                for k in ("business_rules", "test_cases", "unsupported_constructs")),
-             db.now()))
+             db.now(), d["project_id"], d["snapshot_id"], d["module_path"],
+             json.dumps(source_map) if source_map is not None else None))
         run_id = cur.lastrowid
+        if d["python_source"] is not None:
+            _set(c, run_id, {"python_source": d["python_source"]}, origin="supplied")
         # Background tasks run after the response, so the run is committed before the pipeline reads it.
         if body.test_cases and pipeline_hooks.request_initial(run_id, background) == "queued":
             _set(c, run_id, {"progress": _queued("Waiting for the verification pipeline")})
         return _get(c, run_id)
+
+
+def _module_source(conn, project_id: int, snapshot_id: int, module_path: str) -> tuple[str, list]:
+    """The expanded source of one snapshot module, or a structured refusal."""
+    snapshot = project_store.get_snapshot(conn, project_id, snapshot_id)
+    contents = project_store.file_contents(conn, snapshot["id"])
+    if module_path not in contents:
+        raise api_error(404, "file_not_found", "no such file in this snapshot")
+    resolved = resolve_module(contents, module_path)
+    if not resolved["supported"]:
+        raise api_error(422, "unsupported_dependency", "the module cannot be modernized; no run was created",
+                        issues=resolved["issues"])
+    return resolved["source"], resolved["source_map"]
 
 
 @router.get("", response_model=list[Run])
@@ -203,7 +252,7 @@ def apply_update(run_id: int, body: RunResultsUpdate,
             raise HTTPException(409, "cannot change the Python candidate or test cases while the run is running; "
                                      "wait for it to finish")
         edited = bool(changed) and not internal and not any(k in fields for k in REPORT_KEYS)
-        _set(c, run_id, fields)
+        _set(c, run_id, fields, origin="pipeline" if internal else "patch")
         if edited:
             what = " and ".join({"python_source": "Python candidate", "test_cases": "test cases"}[k] for k in changed)
             _invalidate(c, run_id, f"{what[0].upper()}{what[1:]} changed; previous reports cleared")
@@ -235,12 +284,11 @@ def edit_candidate(run_id: RunId, body: CandidateEdit, background: BackgroundTas
         cur = _get(c, run_id)
         if cur["status"] == RunStatus.running.value:
             raise HTTPException(409, "cannot edit the candidate while the run is running")
-        _set(c, run_id, {"python_source": body.python_source})
+        _check_expected(cur, body.expected_candidate_sha256)
+        _set(c, run_id, {"python_source": body.python_source}, origin="edit")
         _invalidate(c, run_id, f"Candidate edited by {body.editor}; reverification required")
-        c.execute(
-            "INSERT INTO reviews (run_id, reviewer, decision, comment, target, created_at) "
-            "VALUES (?, ?, 'needs_changes', ?, 'candidate', ?)",
-            (run_id, body.editor, body.comment or "Edited Python candidate", db.now()))
+        governance.add_review(c, run_id, body.editor, "needs_changes",
+                              body.comment or "Edited Python candidate", "candidate")
         run = _get(c, run_id)
     status = pipeline_hooks.request_reverify(run_id, background)
     return {"run": Run.model_validate(run).model_dump(mode="json"), "reverification": status}
@@ -254,7 +302,7 @@ def get_progress(run_id: RunId):
 
 
 def _evidence_view(r: dict) -> dict:
-    cand = _sha(r["python_source"])
+    cand = governance.sha(r["python_source"])
     stale = []
     for k in REPORT_KEYS:
         rep = r.get(k)
@@ -280,6 +328,7 @@ def export_run(run_id: RunId):
         r = _get(c, run_id)
         reviews = [dict(x) for x in c.execute(
             "SELECT * FROM reviews WHERE run_id = ? ORDER BY id", (run_id,))]
+        provenance = build_provenance(c, r)
     view = _evidence_view(r)
     doc = {
         "export_schema_version": "1",
@@ -290,17 +339,11 @@ def export_run(run_id: RunId):
         "evidence_view": view,
         "reviews": reviews,
         # Only decisions made since the inputs last changed are current.
-        "latest_human_decision": _current_decision(reviews),
+        "latest_human_decision": governance.current_decision(reviews, r),
+        "provenance": provenance,
     }
     return JSONResponse(doc, headers={
         "Content-Disposition": f'attachment; filename="verishift-run-{run_id}.json"'})
-
-
-def _current_decision(reviews: list[dict]) -> Optional[str]:
-    latest = None
-    for x in reviews:
-        latest = None if x["target"] == SYSTEM_TARGET else x["decision"]
-    return latest
 
 
 def approval_blockers(r: dict) -> list[str]:
@@ -320,15 +363,13 @@ def add_review(run_id: RunId, body: ReviewInput):
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")  # the run cannot change between the check and the insert
         r = _get(c, run_id)
+        _check_expected(r, body.expected_candidate_sha256)
         if body.decision == ReviewDecision.approve:
             blockers = approval_blockers(r)
             if blockers:
                 raise HTTPException(409, "cannot approve: the run is not ready for review (" + "; ".join(blockers) + ")")
-        cur = c.execute(
-            "INSERT INTO reviews (run_id, reviewer, decision, comment, target, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (run_id, body.reviewer, body.decision.value, body.comment, body.target, db.now()))
-        return dict(c.execute("SELECT * FROM reviews WHERE id = ?", (cur.lastrowid,)).fetchone())
+        review_id = governance.add_review(c, run_id, body.reviewer, body.decision.value, body.comment, body.target)
+        return dict(c.execute("SELECT * FROM reviews WHERE id = ?", (review_id,)).fetchone())
 
 
 @router.get("/{run_id}/reviews", response_model=list[Review])

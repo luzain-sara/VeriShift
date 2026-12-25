@@ -29,6 +29,10 @@ class MutationPlan:
 
 
 _COMPARISONS = {ast.Gt: (">", ">="), ast.Lt: ("<", "<="), ast.Eq: ("==", "!=")}
+# Extended operators (opt-in). Priority 4 keeps every base plan, and its order, first.
+_ARITHMETIC = {ast.Add: ("+", "-"), ast.Sub: ("-", "+"), ast.Mult: ("*", "/"), ast.Div: ("/", "*")}
+_BOOLEAN = {ast.And: ("and", "or"), ast.Or: ("or", "and")}
+_ROUNDING = ("ROUND_DOWN", "ROUND_HALF_EVEN")
 _RELATIONS = {ast.Gt: numeric_operator.gt, ast.GtE: numeric_operator.ge,
               ast.Lt: numeric_operator.lt, ast.LtE: numeric_operator.le,
               ast.Eq: numeric_operator.eq, ast.NotEq: numeric_operator.ne}
@@ -158,17 +162,67 @@ def _numeric(node: ast.AST) -> tuple[Decimal, bool] | None:
     return None
 
 
-def generate_mutants(candidate: str, rules: list[RuleContract], *, budget: Budget) -> list[MutationPlan]:
+def _extended_edits(candidate, tree, tokens, rules, *, budget):
+    """Arithmetic and boolean operators on rule-mapped lines, and ROUND_HALF_UP arguments."""
+    lines = candidate.splitlines(keepends=True)
+
+    def offset(position):
+        return _offset(candidate, position[0], len(lines[position[0] - 1][:position[1]].encode("utf-8")))
+
+    def operator_between(kind, text, left, right):
+        low, high = _span(candidate, left)[1], _span(candidate, right)[0]
+        for token in tokens:
+            if token.type == kind and token.string == text and low <= offset(token.start) < high:
+                return token
+        return None
+
+    tests = {id(part) for node in ast.walk(tree) if isinstance(node, (ast.If, ast.IfExp))
+             for part in ast.walk(node.test)}
+    for node in ast.walk(tree):
+        budget.remaining_seconds()
+        if isinstance(node, ast.BinOp) and type(node.op) in _ARITHMETIC:
+            old, new, left, right = *_ARITHMETIC[type(node.op)], node.left, node.right
+            kind, label = tokenize.OP, "arithmetic_operator"
+            if not _rule_ids(node, rules) or any(isinstance(n, ast.Constant) and isinstance(n.value, str)
+                                                 or isinstance(n, ast.JoinedStr) for n in ast.walk(node)):
+                continue
+        elif isinstance(node, ast.BoolOp) and id(node) in tests:
+            old, new, left, right = *_BOOLEAN[type(node.op)], node.values[0], node.values[1]
+            kind, label = tokenize.NAME, "boolean_operator"
+            if not _rule_ids(node, rules):
+                continue
+        elif isinstance(node, ast.Call):
+            for argument in [*node.args, *(k.value for k in node.keywords)]:
+                name = argument.id if isinstance(argument, ast.Name) else getattr(argument, "attr", None)
+                if name != "ROUND_HALF_UP":
+                    continue
+                start, end = _span(candidate, argument)
+                for mode in _ROUNDING:
+                    # decimal's rounding constants are their own names, so a literal needs no import.
+                    yield (4, start, end, repr(mode), "rounding_mode", _rule_ids(node, rules), argument.lineno,
+                           argument.col_offset, f"ROUND_HALF_UP -> {mode}", (start, end))
+            continue
+        else:
+            continue
+        token = operator_between(kind, old, left, right)
+        if token is not None:
+            start = offset(token.start)
+            yield (4, start, start + len(old), new, label, _rule_ids(node, rules), token.start[0], token.start[1],
+                   f"{old} -> {new}", _span(candidate, node))
+
+
+def generate_mutants(candidate: str, rules: list[RuleContract], *, budget: Budget,
+                     extended: bool = False) -> list[MutationPlan]:
     """Build stable single-edit plans from unchanged source; consumes mutant reservations.
 
     Mapped numeric comparisons precede constants and unmapped sites, with fair site/rule
     allocation. Deferred parsing/rejection coverage is reported by mutate, never discarded
     as general program equivalence. This remains a bounded operator set.
     """
-    return _generate_mutants(candidate, rules, budget=budget)[0]
+    return _generate_mutants(candidate, rules, budget=budget, extended=extended)[0]
 
 
-def _generate_mutants(candidate, rules, *, budget):
+def _generate_mutants(candidate, rules, *, budget, extended=False):
     if len(candidate) > 500_000:
         raise ValueError("candidate exceeds source limit")
     tree = ast.parse(candidate, feature_version=(3, 11))
@@ -245,6 +299,8 @@ def _generate_mutants(candidate, rules, *, budget):
         replacement = repr(format(changed, "f")) if decimal_call else format(changed, "f")
         edits.append((2, start, end, replacement, "numeric_constant", associated,
                       target.lineno, target.col_offset, f"constant {value} -> {changed}", _span(candidate, node)))
+    if extended:
+        edits.extend(_extended_edits(candidate, tree, tokens, rules, budget=budget))
     plans, seen = [], {source_sha256(candidate)}
     for _, start, end, replacement, operator, associated, line, col, description, site in _fair_edits(edits):
         budget.remaining_seconds()
@@ -289,14 +345,14 @@ def _baseline(candidate: str, cases: list[TestCase], baseline: VerificationRepor
 
 def mutate(candidate: str, rules: list[RuleContract], cases: list[TestCase], *,
            baseline: VerificationReport, execute: Executor, policy: ComparisonPolicy,
-           budget: Budget) -> MutationArtifacts:
+           budget: Budget, extended: bool = False) -> MutationArtifacts:
     """Score independent temporary mutants against successful cached candidate outputs.
 
     The caller must retain the original TestCase inputs: public baseline reports bind
     source hashes and case IDs but do not contain stdin/file hashes.
     """
     _baseline(candidate, cases, baseline, policy)
-    plans, unresolved = _generate_mutants(candidate, rules, budget=budget)
+    plans, unresolved = _generate_mutants(candidate, rules, budget=budget, extended=extended)
     selected_rules = {identifier for plan in plans for identifier in plan.rule_ids}
     for rule in rules:
         if rule.id not in selected_rules:

@@ -28,8 +28,81 @@ CREATE TABLE IF NOT EXISTS reviews (
   created_at TEXT NOT NULL
 );
 """
+
+# v2 tables: projects, immutable source snapshots, candidate versions and governance records.
+SCHEMA_V2 = """
+CREATE TABLE IF NOT EXISTS projects (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  target_runtime TEXT NOT NULL DEFAULT 'python-3.11',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS snapshots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  digest TEXT NOT NULL,
+  file_count INTEGER NOT NULL,
+  total_bytes INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (project_id, digest)
+);
+CREATE TABLE IF NOT EXISTS snapshot_files (
+  snapshot_id INTEGER NOT NULL REFERENCES snapshots(id),
+  path TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  content TEXT NOT NULL,
+  PRIMARY KEY (snapshot_id, path)
+);
+CREATE TRIGGER IF NOT EXISTS snapshots_immutable BEFORE UPDATE ON snapshots
+  BEGIN SELECT RAISE(ABORT, 'snapshots are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS snapshot_files_immutable BEFORE UPDATE ON snapshot_files
+  BEGIN SELECT RAISE(ABORT, 'snapshots are immutable'); END;
+CREATE TABLE IF NOT EXISTS target_versions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  candidate_sha256 TEXT NOT NULL,
+  python_source TEXT NOT NULL,
+  origin TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (run_id, version)
+);
+CREATE TABLE IF NOT EXISTS rule_contracts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  rule_id TEXT NOT NULL,
+  cobol_sha256 TEXT NOT NULL,
+  provenance TEXT NOT NULL,
+  reviewer TEXT,
+  contract TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS repair_proposals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  snapshot_id INTEGER,
+  base_version INTEGER,
+  base_sha256 TEXT NOT NULL,
+  suite_sha256 TEXT NOT NULL,
+  attempt INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  proposed_source TEXT,
+  proposed_sha256 TEXT,
+  reason TEXT NOT NULL DEFAULT '',
+  uncertainties TEXT,
+  mismatched_before INTEGER NOT NULL DEFAULT 0,
+  execution_mode_before TEXT,
+  error_code TEXT,
+  model TEXT,
+  created_at TEXT NOT NULL,
+  decided_by TEXT,
+  decided_at TEXT
+);
+"""
 JSON_COLS = ("business_rules", "verification", "mutation",
-             "test_cases", "unsupported_constructs", "progress", "evidence")
+             "test_cases", "unsupported_constructs", "progress", "evidence", "source_map")
 
 # v1 additive columns. Added to existing databases by migrate(); never dropped.
 V1_COLUMNS = {
@@ -37,6 +110,14 @@ V1_COLUMNS = {
     "unsupported_constructs": "TEXT",
     "progress": "TEXT",
     "evidence": "TEXT",
+}
+
+
+V2_COLUMNS = {
+    "runs": {"project_id": "INTEGER", "snapshot_id": "INTEGER", "module_path": "TEXT",
+             "source_map": "TEXT", "candidate_version": "INTEGER"},
+    "reviews": {"candidate_sha256": "TEXT", "suite_sha256": "TEXT", "candidate_version": "INTEGER",
+                "snapshot_id": "INTEGER"},
 }
 
 
@@ -68,10 +149,27 @@ def migrate(conn: sqlite3.Connection) -> list[str]:
     return added
 
 
+def migrate_v2(conn: sqlite3.Connection) -> list[str]:
+    """Idempotently add the v2 tables and columns. Existing rows keep NULL in the new columns."""
+    conn.executescript(SCHEMA_V2)
+    added = []
+    for table, columns in V2_COLUMNS.items():
+        existing = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        for col, typ in columns.items():
+            if col not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")  # names from constants only
+                added.append(f"{table}.{col}")
+    return added
+
+
 def init_db() -> None:
     with connect() as c:
         c.executescript(SCHEMA)
         migrate(c)
+        migrate_v2(c)
+        # One backend process per database: a proposal still "generating" at startup was interrupted.
+        c.execute("UPDATE repair_proposals SET status = 'failed', error_code = 'interrupted' "
+                  "WHERE status = 'generating'")
 
 
 def row_to_dict(row: sqlite3.Row) -> dict:

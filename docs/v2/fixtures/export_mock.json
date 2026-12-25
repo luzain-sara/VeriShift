@@ -1,0 +1,1074 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "GET",
+    "path": "/api/runs/2/export",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "export_schema_version": "1",
+    "exported_at": "2026-01-01T00:00:00Z",
+    "notice": "Reports marked execution_mode='mock' were NOT produced by real sandbox execution.",
+    "run": {
+      "name": "mock run",
+      "cobol_source": "\n       >>SOURCE FORMAT FREE\nIDENTIFICATION DIVISION.\nPROGRAM-ID. LOAN-PROCESSING.\n\nENVIRONMENT DIVISION.\n\nDATA DIVISION.\nWORKING-STORAGE SECTION.\n\n01 WS-INPUT-LINE       PIC X(120).\n01 WS-LOAN-ID          PIC X(10).\n01 WS-BALANCE-TEXT     PIC X(20).\n01 WS-RATE-TEXT        PIC X(12).\n01 WS-DAYS-TEXT        PIC X(10).\n\n01 WS-OUTSTANDING      PIC S9(9)V99.\n01 WS-INTEREST-RATE    PIC S9(3)V99.\n01 WS-DAYS-OVERDUE     PIC S9(4).\n01 WS-INTEREST         PIC 9(9)V99.\n01 WS-PENALTY          PIC 9(9)V99.\n01 WS-TOTAL-DUE        PIC 9(9)V99.\n\n01 WS-INTEREST-EDIT    PIC Z(9)9.99.\n01 WS-PENALTY-EDIT     PIC Z(9)9.99.\n01 WS-TOTAL-EDIT       PIC Z(9)9.99.\n\n01 WS-VALID            PIC X.\n01 WS-RECORD-COUNT     PIC 9(4) VALUE ZERO.\n\nPROCEDURE DIVISION.\n\nMAIN-PROCESS.\n    PERFORM UNTIL WS-INPUT-LINE = \"END\"\n        DISPLAY \"ENTER RECORD: ID|BALANCE|RATE|DAYS\"\n        ACCEPT WS-INPUT-LINE\n\n        IF WS-INPUT-LINE NOT = \"END\"\n            PERFORM PROCESS-RECORD\n        END-IF\n    END-PERFORM\n\n    DISPLAY \"BATCH_COMPLETE\"\n    DISPLAY \"RECORDS_PROCESSED|\" WS-RECORD-COUNT\n\n    STOP RUN.\n\nPROCESS-RECORD.\n    MOVE SPACES TO WS-LOAN-ID\n                   WS-BALANCE-TEXT\n                   WS-RATE-TEXT\n                   WS-DAYS-TEXT\n\n    UNSTRING WS-INPUT-LINE\n        DELIMITED BY \"|\"\n        INTO WS-LOAN-ID\n             WS-BALANCE-TEXT\n             WS-RATE-TEXT\n             WS-DAYS-TEXT\n    END-UNSTRING\n\n    MOVE \"Y\" TO WS-VALID\n\n    IF WS-LOAN-ID = SPACES\n        MOVE \"N\" TO WS-VALID\n    END-IF\n\n    IF FUNCTION TEST-NUMVAL(WS-BALANCE-TEXT) NOT = ZERO\n        MOVE \"N\" TO WS-VALID\n    END-IF\n\n    IF FUNCTION TEST-NUMVAL(WS-RATE-TEXT) NOT = ZERO\n        MOVE \"N\" TO WS-VALID\n    END-IF\n\n    IF FUNCTION TEST-NUMVAL(WS-DAYS-TEXT) NOT = ZERO\n        MOVE \"N\" TO WS-VALID\n    END-IF\n\n    IF WS-VALID = \"Y\"\n        COMPUTE WS-OUTSTANDING =\n            FUNCTION NUMVAL(WS-BALANCE-TEXT)\n\n        COMPUTE WS-INTEREST-RATE =\n            FUNCTION NUMVAL(WS-RATE-TEXT)\n\n        COMPUTE WS-DAYS-OVERDUE =\n            FUNCTION NUMVAL(WS-DAYS-TEXT)\n\n        IF WS-OUTSTANDING < ZERO\n           OR WS-INTEREST-RATE < ZERO\n           OR WS-INTEREST-RATE > 100\n           OR WS-DAYS-OVERDUE < ZERO\n            MOVE \"N\" TO WS-VALID\n        END-IF\n    END-IF\n\n    IF WS-VALID = \"Y\"\n        PERFORM CALCULATE-LOAN\n    ELSE\n        DISPLAY \"RESULT|\"\n            FUNCTION TRIM(WS-LOAN-ID)\n            \"|REJECTED|0.00|0.00|0.00\"\n    END-IF\n\n    ADD 1 TO WS-RECORD-COUNT.\n\nCALCULATE-LOAN.\n    MOVE ZERO TO WS-INTEREST\n                 WS-PENALTY\n                 WS-TOTAL-DUE\n\n    IF WS-OUTSTANDING > ZERO\n        COMPUTE WS-INTEREST ROUNDED =\n            WS-OUTSTANDING * WS-INTEREST-RATE / 100\n\n        IF WS-DAYS-OVERDUE > 30\n            MOVE 500.00 TO WS-PENALTY\n        END-IF\n    END-IF\n\n    COMPUTE WS-TOTAL-DUE ROUNDED =\n        WS-OUTSTANDING + WS-INTEREST + WS-PENALTY\n\n    MOVE WS-INTEREST TO WS-INTEREST-EDIT\n    MOVE WS-PENALTY TO WS-PENALTY-EDIT\n    MOVE WS-TOTAL-DUE TO WS-TOTAL-EDIT\n\n    DISPLAY \"RESULT|\"\n        FUNCTION TRIM(WS-LOAN-ID)\n        \"|SUCCESS|\"\n        FUNCTION TRIM(WS-INTEREST-EDIT)\n        \"|\"\n        FUNCTION TRIM(WS-PENALTY-EDIT)\n        \"|\"\n        FUNCTION TRIM(WS-TOTAL-EDIT).\n",
+      "python_source": "from decimal import Decimal, ROUND_HALF_UP\nimport sys\ndef penalty(days):\n    return 500 if days > 30 else 0\ncount = 0\nwhile True:\n    print(\"ENTER RECORD: ID|BALANCE|RATE|DAYS\")\n    line = sys.stdin.readline().rstrip(\"\\n\")\n    if line == \"END\":\n        break\n    loan_id, balance, rate, days = line.split(\"|\")\n    balance, rate, days = Decimal(balance), Decimal(rate), int(days)\n    interest = (balance * rate / 100).quantize(Decimal(\"0.01\"), rounding=ROUND_HALF_UP)\n    fee = Decimal(penalty(days)) if balance > 0 else Decimal(0)\n    total = balance + interest + fee\n    print(f\"RESULT|{loan_id}|SUCCESS|{interest:.2f}|{fee:.2f}|{total:.2f}\")\n    count += 1\nprint(\"BATCH_COMPLETE\")\nprint(f\"RECORDS_PROCESSED|{count:04d}\")\n",
+      "business_rules": [
+        {
+          "id": "R-PENALTY",
+          "description": "Overdue fee after 30 days",
+          "cobol_lines": [
+            117
+          ],
+          "python_lines": [],
+          "name": "",
+          "variables": [],
+          "condition": "Not supplied by existing metadata",
+          "expected_behavior": "Overdue fee after 30 days",
+          "valid_domain": "",
+          "boundaries": [],
+          "uncertainties": [
+            "Python mapping not bound to the current candidate; mapping cleared.",
+            "Python mapping not bound to the current candidate; mapping cleared."
+          ],
+          "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634"
+        }
+      ],
+      "test_cases": [
+        {
+          "id": "I10",
+          "stdin": "L001|100.00|5.00|10\nEND\n",
+          "files": {},
+          "output_files": [],
+          "origin": "initial",
+          "rule_ids": [],
+          "description": null
+        },
+        {
+          "id": "I60",
+          "stdin": "L001|100.00|5.00|60\nEND\n",
+          "files": {},
+          "output_files": [],
+          "origin": "initial",
+          "rule_ids": [],
+          "description": null
+        }
+      ],
+      "unsupported_constructs": null,
+      "id": 2,
+      "status": "completed",
+      "created_at": "2026-01-01T00:00:00Z",
+      "verification": {
+        "schema_version": "1",
+        "execution_mode": "mock",
+        "cobol_sha256": "b44a4f105dcb7013c57596721dc390e43c08eb973098e73cf89b2eb67ad55013",
+        "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+        "policy": {
+          "exact": true,
+          "allowed_normalizations": []
+        },
+        "total": 2,
+        "matched": 2,
+        "mismatched": 0,
+        "errored": 0,
+        "cases": [
+          {
+            "test_case_id": "I10",
+            "origin": "initial",
+            "verdict": "match",
+            "cobol": {
+              "test_case_id": "I10",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 0,
+              "truncated": false,
+              "execution_mode": "mock"
+            },
+            "python": {
+              "test_case_id": "I10",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 0,
+              "truncated": false,
+              "execution_mode": "mock"
+            },
+            "diffs": [],
+            "normalizations_applied": []
+          },
+          {
+            "test_case_id": "I60",
+            "origin": "initial",
+            "verdict": "match",
+            "cobol": {
+              "test_case_id": "I60",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|500.00|605.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 15,
+              "truncated": false,
+              "execution_mode": "mock"
+            },
+            "python": {
+              "test_case_id": "I60",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|500.00|605.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 0,
+              "truncated": false,
+              "execution_mode": "mock"
+            },
+            "diffs": [],
+            "normalizations_applied": []
+          }
+        ]
+      },
+      "mutation": {
+        "schema_version": "1",
+        "execution_mode": "mock",
+        "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+        "total": 7,
+        "killed": 0,
+        "survived": 7,
+        "timeout": 0,
+        "invalid": 0,
+        "suspected_equivalent": 0,
+        "score": 0.0,
+        "mutants": [
+          {
+            "id": "M-bac1c14038c9e87a",
+            "operator": "comparison_boundary",
+            "rule_ids": [],
+            "line": 4,
+            "col": 23,
+            "description": "> -> >=",
+            "source_sha256": "bac1c14038c9e87a256ca5865167f5cb56eb1eaf706be78002c631bb31128cc1",
+            "status": "survived",
+            "killed_by": []
+          },
+          {
+            "id": "M-a38c8000d8ac9fc1",
+            "operator": "comparison_boundary",
+            "rule_ids": [],
+            "line": 9,
+            "col": 12,
+            "description": "== -> !=",
+            "source_sha256": "a38c8000d8ac9fc1ecc7794e3871522353fc62463db7790ab1df7b68309c27c6",
+            "status": "survived",
+            "killed_by": []
+          },
+          {
+            "id": "M-6034ef3b5da9fe4b",
+            "operator": "comparison_boundary",
+            "rule_ids": [],
+            "line": 14,
+            "col": 44,
+            "description": "> -> >=",
+            "source_sha256": "6034ef3b5da9fe4b1013f74bcadb0c677f4919f17f84076903851cf39f08e2e1",
+            "status": "survived",
+            "killed_by": []
+          },
+          {
+            "id": "M-59c080530027832e",
+            "operator": "threshold_minus_one",
+            "rule_ids": [],
+            "line": 4,
+            "col": 25,
+            "description": "threshold 30 -> 29",
+            "source_sha256": "59c080530027832e4428aaf8dbf9ac35d3d43e1f2baa53662c192cc2adfa3c9e",
+            "status": "survived",
+            "killed_by": []
+          },
+          {
+            "id": "M-22a718615129b19a",
+            "operator": "threshold_minus_one",
+            "rule_ids": [],
+            "line": 14,
+            "col": 46,
+            "description": "threshold 0 -> -1",
+            "source_sha256": "22a718615129b19a6e69acc65d02c76d17d86233e615928020ad03616343448b",
+            "status": "survived",
+            "killed_by": []
+          },
+          {
+            "id": "M-d5a5f16b840ba12c",
+            "operator": "threshold_plus_one",
+            "rule_ids": [],
+            "line": 4,
+            "col": 25,
+            "description": "threshold 30 -> 31",
+            "source_sha256": "d5a5f16b840ba12cd7b7b2f05c1b7dad1d331c33135946d4dae5f2390b7b56d8",
+            "status": "survived",
+            "killed_by": []
+          },
+          {
+            "id": "M-1b782d3d7edfd6ee",
+            "operator": "threshold_plus_one",
+            "rule_ids": [],
+            "line": 14,
+            "col": 46,
+            "description": "threshold 0 -> 1",
+            "source_sha256": "1b782d3d7edfd6ee151143ac143894db7ecd9ed5e65f69c31752c4f7312c4794",
+            "status": "survived",
+            "killed_by": []
+          }
+        ]
+      },
+      "progress": {
+        "stage": "awaiting_review",
+        "completed": null,
+        "total": null,
+        "message": "Human review required; passing tests do not prove equivalence.",
+        "updated_at": "2026-01-01T00:00:00Z"
+      },
+      "evidence": {
+        "schema_version": "1",
+        "run_id": 2,
+        "execution_mode": "mock",
+        "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+        "verification": {
+          "schema_version": "1",
+          "execution_mode": "mock",
+          "cobol_sha256": "b44a4f105dcb7013c57596721dc390e43c08eb973098e73cf89b2eb67ad55013",
+          "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+          "policy": {
+            "exact": true,
+            "allowed_normalizations": []
+          },
+          "total": 2,
+          "matched": 2,
+          "mismatched": 0,
+          "errored": 0,
+          "cases": [
+            {
+              "test_case_id": "I10",
+              "origin": "initial",
+              "verdict": "match",
+              "cobol": {
+                "test_case_id": "I10",
+                "status": "ok",
+                "exit_code": 0,
+                "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+                "stderr": "",
+                "output_files": {},
+                "duration_ms": 0,
+                "truncated": false,
+                "execution_mode": "mock"
+              },
+              "python": {
+                "test_case_id": "I10",
+                "status": "ok",
+                "exit_code": 0,
+                "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+                "stderr": "",
+                "output_files": {},
+                "duration_ms": 0,
+                "truncated": false,
+                "execution_mode": "mock"
+              },
+              "diffs": [],
+              "normalizations_applied": []
+            },
+            {
+              "test_case_id": "I60",
+              "origin": "initial",
+              "verdict": "match",
+              "cobol": {
+                "test_case_id": "I60",
+                "status": "ok",
+                "exit_code": 0,
+                "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|500.00|605.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+                "stderr": "",
+                "output_files": {},
+                "duration_ms": 15,
+                "truncated": false,
+                "execution_mode": "mock"
+              },
+              "python": {
+                "test_case_id": "I60",
+                "status": "ok",
+                "exit_code": 0,
+                "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|500.00|605.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+                "stderr": "",
+                "output_files": {},
+                "duration_ms": 0,
+                "truncated": false,
+                "execution_mode": "mock"
+              },
+              "diffs": [],
+              "normalizations_applied": []
+            }
+          ]
+        },
+        "mutation": {
+          "schema_version": "1",
+          "execution_mode": "mock",
+          "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+          "total": 7,
+          "killed": 0,
+          "survived": 7,
+          "timeout": 0,
+          "invalid": 0,
+          "suspected_equivalent": 0,
+          "score": 0.0,
+          "mutants": [
+            {
+              "id": "M-bac1c14038c9e87a",
+              "operator": "comparison_boundary",
+              "rule_ids": [],
+              "line": 4,
+              "col": 23,
+              "description": "> -> >=",
+              "source_sha256": "bac1c14038c9e87a256ca5865167f5cb56eb1eaf706be78002c631bb31128cc1",
+              "status": "survived",
+              "killed_by": []
+            },
+            {
+              "id": "M-a38c8000d8ac9fc1",
+              "operator": "comparison_boundary",
+              "rule_ids": [],
+              "line": 9,
+              "col": 12,
+              "description": "== -> !=",
+              "source_sha256": "a38c8000d8ac9fc1ecc7794e3871522353fc62463db7790ab1df7b68309c27c6",
+              "status": "survived",
+              "killed_by": []
+            },
+            {
+              "id": "M-6034ef3b5da9fe4b",
+              "operator": "comparison_boundary",
+              "rule_ids": [],
+              "line": 14,
+              "col": 44,
+              "description": "> -> >=",
+              "source_sha256": "6034ef3b5da9fe4b1013f74bcadb0c677f4919f17f84076903851cf39f08e2e1",
+              "status": "survived",
+              "killed_by": []
+            },
+            {
+              "id": "M-59c080530027832e",
+              "operator": "threshold_minus_one",
+              "rule_ids": [],
+              "line": 4,
+              "col": 25,
+              "description": "threshold 30 -> 29",
+              "source_sha256": "59c080530027832e4428aaf8dbf9ac35d3d43e1f2baa53662c192cc2adfa3c9e",
+              "status": "survived",
+              "killed_by": []
+            },
+            {
+              "id": "M-22a718615129b19a",
+              "operator": "threshold_minus_one",
+              "rule_ids": [],
+              "line": 14,
+              "col": 46,
+              "description": "threshold 0 -> -1",
+              "source_sha256": "22a718615129b19a6e69acc65d02c76d17d86233e615928020ad03616343448b",
+              "status": "survived",
+              "killed_by": []
+            },
+            {
+              "id": "M-d5a5f16b840ba12c",
+              "operator": "threshold_plus_one",
+              "rule_ids": [],
+              "line": 4,
+              "col": 25,
+              "description": "threshold 30 -> 31",
+              "source_sha256": "d5a5f16b840ba12cd7b7b2f05c1b7dad1d331c33135946d4dae5f2390b7b56d8",
+              "status": "survived",
+              "killed_by": []
+            },
+            {
+              "id": "M-1b782d3d7edfd6ee",
+              "operator": "threshold_plus_one",
+              "rule_ids": [],
+              "line": 14,
+              "col": 46,
+              "description": "threshold 0 -> 1",
+              "source_sha256": "1b782d3d7edfd6ee151143ac143894db7ecd9ed5e65f69c31752c4f7312c4794",
+              "status": "survived",
+              "killed_by": []
+            }
+          ]
+        },
+        "generated_tests": [],
+        "repairs": [],
+        "unsupported_constructs": [],
+        "limitations": [
+          "Python mapping not bound to the current candidate; mapping cleared.",
+          "EOF without END, malformed numeric syntax, fractional days and field truncation unsupported",
+          "Numeric overflow and representation-edge semantics require real COBOL validation",
+          "MOCK execution evidence; no real COBOL or Python sandbox execution is established.",
+          "R-PENALTY: no selected supported mutation under this operator/site budget; no rule coverage inferred.",
+          "M-bac1c14038c9e87a: source-linked business-rule association unavailable",
+          "M-a38c8000d8ac9fc1: source-linked business-rule association unavailable",
+          "M-6034ef3b5da9fe4b: source-linked business-rule association unavailable",
+          "M-59c080530027832e: source-linked business-rule association unavailable",
+          "M-22a718615129b19a: source-linked business-rule association unavailable",
+          "M-d5a5f16b840ba12c: source-linked business-rule association unavailable",
+          "M-1b782d3d7edfd6ee: source-linked business-rule association unavailable",
+          "M-bac1c14038c9e87a: missing source-linked rule context; no guessed test",
+          "M-a38c8000d8ac9fc1: missing source-linked rule context; no guessed test",
+          "M-6034ef3b5da9fe4b: missing source-linked rule context; no guessed test",
+          "M-59c080530027832e: missing source-linked rule context; no guessed test",
+          "M-22a718615129b19a: missing source-linked rule context; no guessed test",
+          "M-d5a5f16b840ba12c: missing source-linked rule context; no guessed test",
+          "M-1b782d3d7edfd6ee: missing source-linked rule context; no guessed test",
+          "Input-suite SHA256: 38dd6e8dca39f90c4930aff95ab0f347016922b24c193d13459a88fc9e9af67c"
+        ],
+        "final_decision": null
+      },
+      "project_id": 1,
+      "snapshot_id": 1,
+      "module_path": "LOANMAIN.cbl",
+      "source_map": [
+        {
+          "start": 1,
+          "end": 10,
+          "path": "LOANMAIN.cbl",
+          "path_start": 1,
+          "path_end": 10
+        },
+        {
+          "start": 11,
+          "end": 16,
+          "path": "copybooks/LOAN-RECORD.cpy",
+          "path_start": 1,
+          "path_end": 6
+        },
+        {
+          "start": 17,
+          "end": 29,
+          "path": "copybooks/LOAN-AMOUNTS.cpy",
+          "path_start": 1,
+          "path_end": 13
+        },
+        {
+          "start": 30,
+          "end": 107,
+          "path": "LOANMAIN.cbl",
+          "path_start": 12,
+          "path_end": 89
+        },
+        {
+          "start": 108,
+          "end": 136,
+          "path": "copybooks/CALC-LOAN.cpy",
+          "path_start": 1,
+          "path_end": 29
+        }
+      ],
+      "candidate_version": 2
+    },
+    "evidence_view": {
+      "run_id": 2,
+      "status": "completed",
+      "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+      "evidence": {
+        "schema_version": "1",
+        "run_id": 2,
+        "execution_mode": "mock",
+        "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+        "verification": {
+          "schema_version": "1",
+          "execution_mode": "mock",
+          "cobol_sha256": "b44a4f105dcb7013c57596721dc390e43c08eb973098e73cf89b2eb67ad55013",
+          "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+          "policy": {
+            "exact": true,
+            "allowed_normalizations": []
+          },
+          "total": 2,
+          "matched": 2,
+          "mismatched": 0,
+          "errored": 0,
+          "cases": [
+            {
+              "test_case_id": "I10",
+              "origin": "initial",
+              "verdict": "match",
+              "cobol": {
+                "test_case_id": "I10",
+                "status": "ok",
+                "exit_code": 0,
+                "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+                "stderr": "",
+                "output_files": {},
+                "duration_ms": 0,
+                "truncated": false,
+                "execution_mode": "mock"
+              },
+              "python": {
+                "test_case_id": "I10",
+                "status": "ok",
+                "exit_code": 0,
+                "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+                "stderr": "",
+                "output_files": {},
+                "duration_ms": 0,
+                "truncated": false,
+                "execution_mode": "mock"
+              },
+              "diffs": [],
+              "normalizations_applied": []
+            },
+            {
+              "test_case_id": "I60",
+              "origin": "initial",
+              "verdict": "match",
+              "cobol": {
+                "test_case_id": "I60",
+                "status": "ok",
+                "exit_code": 0,
+                "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|500.00|605.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+                "stderr": "",
+                "output_files": {},
+                "duration_ms": 15,
+                "truncated": false,
+                "execution_mode": "mock"
+              },
+              "python": {
+                "test_case_id": "I60",
+                "status": "ok",
+                "exit_code": 0,
+                "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|500.00|605.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+                "stderr": "",
+                "output_files": {},
+                "duration_ms": 0,
+                "truncated": false,
+                "execution_mode": "mock"
+              },
+              "diffs": [],
+              "normalizations_applied": []
+            }
+          ]
+        },
+        "mutation": {
+          "schema_version": "1",
+          "execution_mode": "mock",
+          "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+          "total": 7,
+          "killed": 0,
+          "survived": 7,
+          "timeout": 0,
+          "invalid": 0,
+          "suspected_equivalent": 0,
+          "score": 0.0,
+          "mutants": [
+            {
+              "id": "M-bac1c14038c9e87a",
+              "operator": "comparison_boundary",
+              "rule_ids": [],
+              "line": 4,
+              "col": 23,
+              "description": "> -> >=",
+              "source_sha256": "bac1c14038c9e87a256ca5865167f5cb56eb1eaf706be78002c631bb31128cc1",
+              "status": "survived",
+              "killed_by": []
+            },
+            {
+              "id": "M-a38c8000d8ac9fc1",
+              "operator": "comparison_boundary",
+              "rule_ids": [],
+              "line": 9,
+              "col": 12,
+              "description": "== -> !=",
+              "source_sha256": "a38c8000d8ac9fc1ecc7794e3871522353fc62463db7790ab1df7b68309c27c6",
+              "status": "survived",
+              "killed_by": []
+            },
+            {
+              "id": "M-6034ef3b5da9fe4b",
+              "operator": "comparison_boundary",
+              "rule_ids": [],
+              "line": 14,
+              "col": 44,
+              "description": "> -> >=",
+              "source_sha256": "6034ef3b5da9fe4b1013f74bcadb0c677f4919f17f84076903851cf39f08e2e1",
+              "status": "survived",
+              "killed_by": []
+            },
+            {
+              "id": "M-59c080530027832e",
+              "operator": "threshold_minus_one",
+              "rule_ids": [],
+              "line": 4,
+              "col": 25,
+              "description": "threshold 30 -> 29",
+              "source_sha256": "59c080530027832e4428aaf8dbf9ac35d3d43e1f2baa53662c192cc2adfa3c9e",
+              "status": "survived",
+              "killed_by": []
+            },
+            {
+              "id": "M-22a718615129b19a",
+              "operator": "threshold_minus_one",
+              "rule_ids": [],
+              "line": 14,
+              "col": 46,
+              "description": "threshold 0 -> -1",
+              "source_sha256": "22a718615129b19a6e69acc65d02c76d17d86233e615928020ad03616343448b",
+              "status": "survived",
+              "killed_by": []
+            },
+            {
+              "id": "M-d5a5f16b840ba12c",
+              "operator": "threshold_plus_one",
+              "rule_ids": [],
+              "line": 4,
+              "col": 25,
+              "description": "threshold 30 -> 31",
+              "source_sha256": "d5a5f16b840ba12cd7b7b2f05c1b7dad1d331c33135946d4dae5f2390b7b56d8",
+              "status": "survived",
+              "killed_by": []
+            },
+            {
+              "id": "M-1b782d3d7edfd6ee",
+              "operator": "threshold_plus_one",
+              "rule_ids": [],
+              "line": 14,
+              "col": 46,
+              "description": "threshold 0 -> 1",
+              "source_sha256": "1b782d3d7edfd6ee151143ac143894db7ecd9ed5e65f69c31752c4f7312c4794",
+              "status": "survived",
+              "killed_by": []
+            }
+          ]
+        },
+        "generated_tests": [],
+        "repairs": [],
+        "unsupported_constructs": [],
+        "limitations": [
+          "Python mapping not bound to the current candidate; mapping cleared.",
+          "EOF without END, malformed numeric syntax, fractional days and field truncation unsupported",
+          "Numeric overflow and representation-edge semantics require real COBOL validation",
+          "MOCK execution evidence; no real COBOL or Python sandbox execution is established.",
+          "R-PENALTY: no selected supported mutation under this operator/site budget; no rule coverage inferred.",
+          "M-bac1c14038c9e87a: source-linked business-rule association unavailable",
+          "M-a38c8000d8ac9fc1: source-linked business-rule association unavailable",
+          "M-6034ef3b5da9fe4b: source-linked business-rule association unavailable",
+          "M-59c080530027832e: source-linked business-rule association unavailable",
+          "M-22a718615129b19a: source-linked business-rule association unavailable",
+          "M-d5a5f16b840ba12c: source-linked business-rule association unavailable",
+          "M-1b782d3d7edfd6ee: source-linked business-rule association unavailable",
+          "M-bac1c14038c9e87a: missing source-linked rule context; no guessed test",
+          "M-a38c8000d8ac9fc1: missing source-linked rule context; no guessed test",
+          "M-6034ef3b5da9fe4b: missing source-linked rule context; no guessed test",
+          "M-59c080530027832e: missing source-linked rule context; no guessed test",
+          "M-22a718615129b19a: missing source-linked rule context; no guessed test",
+          "M-d5a5f16b840ba12c: missing source-linked rule context; no guessed test",
+          "M-1b782d3d7edfd6ee: missing source-linked rule context; no guessed test",
+          "Input-suite SHA256: 38dd6e8dca39f90c4930aff95ab0f347016922b24c193d13459a88fc9e9af67c"
+        ],
+        "final_decision": null
+      },
+      "verification": {
+        "schema_version": "1",
+        "execution_mode": "mock",
+        "cobol_sha256": "b44a4f105dcb7013c57596721dc390e43c08eb973098e73cf89b2eb67ad55013",
+        "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+        "policy": {
+          "exact": true,
+          "allowed_normalizations": []
+        },
+        "total": 2,
+        "matched": 2,
+        "mismatched": 0,
+        "errored": 0,
+        "cases": [
+          {
+            "test_case_id": "I10",
+            "origin": "initial",
+            "verdict": "match",
+            "cobol": {
+              "test_case_id": "I10",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 0,
+              "truncated": false,
+              "execution_mode": "mock"
+            },
+            "python": {
+              "test_case_id": "I10",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 0,
+              "truncated": false,
+              "execution_mode": "mock"
+            },
+            "diffs": [],
+            "normalizations_applied": []
+          },
+          {
+            "test_case_id": "I60",
+            "origin": "initial",
+            "verdict": "match",
+            "cobol": {
+              "test_case_id": "I60",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|500.00|605.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 15,
+              "truncated": false,
+              "execution_mode": "mock"
+            },
+            "python": {
+              "test_case_id": "I60",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|500.00|605.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 0,
+              "truncated": false,
+              "execution_mode": "mock"
+            },
+            "diffs": [],
+            "normalizations_applied": []
+          }
+        ]
+      },
+      "mutation": {
+        "schema_version": "1",
+        "execution_mode": "mock",
+        "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+        "total": 7,
+        "killed": 0,
+        "survived": 7,
+        "timeout": 0,
+        "invalid": 0,
+        "suspected_equivalent": 0,
+        "score": 0.0,
+        "mutants": [
+          {
+            "id": "M-bac1c14038c9e87a",
+            "operator": "comparison_boundary",
+            "rule_ids": [],
+            "line": 4,
+            "col": 23,
+            "description": "> -> >=",
+            "source_sha256": "bac1c14038c9e87a256ca5865167f5cb56eb1eaf706be78002c631bb31128cc1",
+            "status": "survived",
+            "killed_by": []
+          },
+          {
+            "id": "M-a38c8000d8ac9fc1",
+            "operator": "comparison_boundary",
+            "rule_ids": [],
+            "line": 9,
+            "col": 12,
+            "description": "== -> !=",
+            "source_sha256": "a38c8000d8ac9fc1ecc7794e3871522353fc62463db7790ab1df7b68309c27c6",
+            "status": "survived",
+            "killed_by": []
+          },
+          {
+            "id": "M-6034ef3b5da9fe4b",
+            "operator": "comparison_boundary",
+            "rule_ids": [],
+            "line": 14,
+            "col": 44,
+            "description": "> -> >=",
+            "source_sha256": "6034ef3b5da9fe4b1013f74bcadb0c677f4919f17f84076903851cf39f08e2e1",
+            "status": "survived",
+            "killed_by": []
+          },
+          {
+            "id": "M-59c080530027832e",
+            "operator": "threshold_minus_one",
+            "rule_ids": [],
+            "line": 4,
+            "col": 25,
+            "description": "threshold 30 -> 29",
+            "source_sha256": "59c080530027832e4428aaf8dbf9ac35d3d43e1f2baa53662c192cc2adfa3c9e",
+            "status": "survived",
+            "killed_by": []
+          },
+          {
+            "id": "M-22a718615129b19a",
+            "operator": "threshold_minus_one",
+            "rule_ids": [],
+            "line": 14,
+            "col": 46,
+            "description": "threshold 0 -> -1",
+            "source_sha256": "22a718615129b19a6e69acc65d02c76d17d86233e615928020ad03616343448b",
+            "status": "survived",
+            "killed_by": []
+          },
+          {
+            "id": "M-d5a5f16b840ba12c",
+            "operator": "threshold_plus_one",
+            "rule_ids": [],
+            "line": 4,
+            "col": 25,
+            "description": "threshold 30 -> 31",
+            "source_sha256": "d5a5f16b840ba12cd7b7b2f05c1b7dad1d331c33135946d4dae5f2390b7b56d8",
+            "status": "survived",
+            "killed_by": []
+          },
+          {
+            "id": "M-1b782d3d7edfd6ee",
+            "operator": "threshold_plus_one",
+            "rule_ids": [],
+            "line": 14,
+            "col": 46,
+            "description": "threshold 0 -> 1",
+            "source_sha256": "1b782d3d7edfd6ee151143ac143894db7ecd9ed5e65f69c31752c4f7312c4794",
+            "status": "survived",
+            "killed_by": []
+          }
+        ]
+      },
+      "execution_modes": [
+        "mock"
+      ],
+      "stale": false,
+      "stale_reasons": []
+    },
+    "reviews": [
+      {
+        "id": 1,
+        "run_id": 2,
+        "reviewer": "example-reviewer",
+        "decision": "needs_changes",
+        "comment": "Applied repair proposal 1",
+        "target": "candidate",
+        "created_at": "2026-01-01T00:00:00Z",
+        "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+        "suite_sha256": "38dd6e8dca39f90c4930aff95ab0f347016922b24c193d13459a88fc9e9af67c",
+        "candidate_version": 2,
+        "snapshot_id": 1
+      }
+    ],
+    "latest_human_decision": "needs_changes",
+    "provenance": {
+      "cobol_sha256": "b44a4f105dcb7013c57596721dc390e43c08eb973098e73cf89b2eb67ad55013",
+      "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+      "candidate_version": 2,
+      "suite_sha256": "38dd6e8dca39f90c4930aff95ab0f347016922b24c193d13459a88fc9e9af67c",
+      "project": {
+        "project_id": 1,
+        "snapshot_id": 1,
+        "snapshot_digest": "4174d628c7c224d814891bcddf6340a9364fb9cfe613b6883aff0e35937dddce",
+        "module_path": "LOANMAIN.cbl",
+        "files": [
+          {
+            "path": "LOANMAIN.cbl",
+            "sha256": "1b0b2e324b9760daa7ed29f7e34a25daf0aef48a9fa5a6d8cfc3caee083e9b48",
+            "size_bytes": 1908
+          },
+          {
+            "path": "copybooks/CALC-LOAN.cpy",
+            "sha256": "4d519c3a6be8f26c36cc0f97f8be6174ccd536acdbfa1dbd10bdce6f51389dc4",
+            "size_bytes": 744
+          },
+          {
+            "path": "copybooks/LOAN-AMOUNTS.cpy",
+            "sha256": "0d331496fb5908caf6c92bb587b67002d9d1762f10886a02b1c8cfbcb972971b",
+            "size_bytes": 403
+          },
+          {
+            "path": "copybooks/LOAN-RECORD.cpy",
+            "sha256": "c9d38c4bdd285ab201e9174df9ea934e6a08e38da7e57ca4417668f6d4a8209e",
+            "size_bytes": 191
+          }
+        ],
+        "used_files": [
+          "LOANMAIN.cbl",
+          "copybooks/LOAN-RECORD.cpy",
+          "copybooks/LOAN-AMOUNTS.cpy",
+          "copybooks/CALC-LOAN.cpy"
+        ],
+        "dependency_notes": [],
+        "source_map": [
+          {
+            "start": 1,
+            "end": 10,
+            "path": "LOANMAIN.cbl",
+            "path_start": 1,
+            "path_end": 10
+          },
+          {
+            "start": 11,
+            "end": 16,
+            "path": "copybooks/LOAN-RECORD.cpy",
+            "path_start": 1,
+            "path_end": 6
+          },
+          {
+            "start": 17,
+            "end": 29,
+            "path": "copybooks/LOAN-AMOUNTS.cpy",
+            "path_start": 1,
+            "path_end": 13
+          },
+          {
+            "start": 30,
+            "end": 107,
+            "path": "LOANMAIN.cbl",
+            "path_start": 12,
+            "path_end": 89
+          },
+          {
+            "start": 108,
+            "end": 136,
+            "path": "copybooks/CALC-LOAN.cpy",
+            "path_start": 1,
+            "path_end": 29
+          }
+        ]
+      },
+      "candidate_versions": [
+        {
+          "version": 1,
+          "candidate_sha256": "bef7a3ee2d7843ff9cd1e68634e4bc14bfccdfc149a951ad78bd317fb0bffe58",
+          "origin": "supplied",
+          "created_at": "2026-01-01T00:00:00Z"
+        },
+        {
+          "version": 2,
+          "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+          "origin": "repair",
+          "created_at": "2026-01-01T00:00:00Z"
+        }
+      ],
+      "rules": [
+        {
+          "rule_id": "R-PENALTY",
+          "description": "Overdue fee after 30 days",
+          "condition": "Not supplied by existing metadata",
+          "expected_behavior": "Overdue fee after 30 days",
+          "cobol_lines": [
+            117
+          ],
+          "reference_status": "valid",
+          "source_refs": [
+            {
+              "path": "copybooks/CALC-LOAN.cpy",
+              "start_line": 10,
+              "end_line": 10
+            }
+          ],
+          "snapshot_id": 1,
+          "cobol_sha256": "b44a4f105dcb7013c57596721dc390e43c08eb973098e73cf89b2eb67ad55013",
+          "extraction": "unreviewed_metadata",
+          "uncertainties": [
+            "Python mapping not bound to the current candidate; mapping cleared.",
+            "Python mapping not bound to the current candidate; mapping cleared."
+          ],
+          "contract": {
+            "contract": {
+              "type": "conditional_amount",
+              "when": [
+                {
+                  "field": "days",
+                  "op": ">",
+                  "value": "30"
+                },
+                {
+                  "field": "balance",
+                  "op": ">",
+                  "value": "0"
+                }
+              ],
+              "output": "penalty",
+              "then": "500.00",
+              "otherwise": "0.00"
+            },
+            "provenance": "human_reviewed",
+            "reviewer": "example-reviewer",
+            "created_at": "2026-01-01T00:00:00Z"
+          },
+          "verification_status": "consistent_on_tested_inputs",
+          "evaluation": {
+            "reference": {
+              "records_checked": 2,
+              "violating_cases": [],
+              "unsupported_cases": []
+            },
+            "candidate": {
+              "records_checked": 2,
+              "violating_cases": [],
+              "unsupported_cases": []
+            }
+          },
+          "execution_mode": "mock"
+        }
+      ],
+      "execution": {
+        "status": "mock",
+        "verification": {
+          "total": 2,
+          "matched": 2,
+          "mismatched": 0,
+          "errored": 0
+        },
+        "failing_cases": []
+      },
+      "unsupported_constructs": [],
+      "limitations": [
+        "Python mapping not bound to the current candidate; mapping cleared.",
+        "EOF without END, malformed numeric syntax, fractional days and field truncation unsupported",
+        "Numeric overflow and representation-edge semantics require real COBOL validation",
+        "MOCK execution evidence; no real COBOL or Python sandbox execution is established.",
+        "R-PENALTY: no selected supported mutation under this operator/site budget; no rule coverage inferred.",
+        "M-bac1c14038c9e87a: source-linked business-rule association unavailable",
+        "M-a38c8000d8ac9fc1: source-linked business-rule association unavailable",
+        "M-6034ef3b5da9fe4b: source-linked business-rule association unavailable",
+        "M-59c080530027832e: source-linked business-rule association unavailable",
+        "M-22a718615129b19a: source-linked business-rule association unavailable",
+        "M-d5a5f16b840ba12c: source-linked business-rule association unavailable",
+        "M-1b782d3d7edfd6ee: source-linked business-rule association unavailable",
+        "M-bac1c14038c9e87a: missing source-linked rule context; no guessed test",
+        "M-a38c8000d8ac9fc1: missing source-linked rule context; no guessed test",
+        "M-6034ef3b5da9fe4b: missing source-linked rule context; no guessed test",
+        "M-59c080530027832e: missing source-linked rule context; no guessed test",
+        "M-22a718615129b19a: missing source-linked rule context; no guessed test",
+        "M-d5a5f16b840ba12c: missing source-linked rule context; no guessed test",
+        "M-1b782d3d7edfd6ee: missing source-linked rule context; no guessed test",
+        "Input-suite SHA256: 38dd6e8dca39f90c4930aff95ab0f347016922b24c193d13459a88fc9e9af67c"
+      ],
+      "repair_proposals": [
+        {
+          "id": 1,
+          "attempt": 1,
+          "status": "applied",
+          "base_version": 1,
+          "base_sha256": "bef7a3ee2d7843ff9cd1e68634e4bc14bfccdfc149a951ad78bd317fb0bffe58",
+          "proposed_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+          "reason": "Synthetic example, not Gemini output.",
+          "error_code": null,
+          "model": "fake-model",
+          "created_at": "2026-01-01T00:00:00Z",
+          "decided_by": "example-reviewer",
+          "decided_at": "2026-01-01T00:00:00Z"
+        }
+      ],
+      "gemini": {
+        "repair_models": [
+          "fake-model"
+        ],
+        "token_usage": null,
+        "note": "Provider token usage and cost are not recorded."
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "POST",
+    "path": "/api/runs/2/repair-proposals",
+    "body": {
+      "expected_candidate_sha256": "bef7a3ee2d7843ff9cd1e68634e4bc14bfccdfc149a951ad78bd317fb0bffe58"
+    }
+  },
+  "status": 503,
+  "response": {
+    "detail": {
+      "code": "gemini_unavailable",
+      "message": "Gemini is not configured on this backend",
+      "error": "configuration"
+    }
+  }
+}

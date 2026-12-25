@@ -1,0 +1,61 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "GET",
+    "path": "/api/projects/1/files",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "project_id": 1,
+    "snapshot": {
+      "id": 1,
+      "project_id": 1,
+      "digest": "4174d628c7c224d814891bcddf6340a9364fb9cfe613b6883aff0e35937dddce",
+      "file_count": 4,
+      "total_bytes": 3246,
+      "created_at": "2026-01-01T00:00:00Z"
+    },
+    "files": [
+      {
+        "path": "LOANMAIN.cbl",
+        "sha256": "1b0b2e324b9760daa7ed29f7e34a25daf0aef48a9fa5a6d8cfc3caee083e9b48",
+        "size_bytes": 1908,
+        "kind": "program",
+        "source_format": "free",
+        "program_ids": [
+          "LOAN-PROCESSING"
+        ],
+        "entry_point": true
+      },
+      {
+        "path": "copybooks/CALC-LOAN.cpy",
+        "sha256": "4d519c3a6be8f26c36cc0f97f8be6174ccd536acdbfa1dbd10bdce6f51389dc4",
+        "size_bytes": 744,
+        "kind": "copybook",
+        "source_format": "free",
+        "program_ids": [],
+        "entry_point": false
+      },
+      {
+        "path": "copybooks/LOAN-AMOUNTS.cpy",
+        "sha256": "0d331496fb5908caf6c92bb587b67002d9d1762f10886a02b1c8cfbcb972971b",
+        "size_bytes": 403,
+        "kind": "copybook",
+        "source_format": "free",
+        "program_ids": [],
+        "entry_point": false
+      },
+      {
+        "path": "copybooks/LOAN-RECORD.cpy",
+        "sha256": "c9d38c4bdd285ab201e9174df9ea934e6a08e38da7e57ca4417668f6d4a8209e",
+        "size_bytes": 191,
+        "kind": "copybook",
+        "source_format": "free",
+        "program_ids": [],
+        "entry_point": false
+      }
+    ]
+  }
+}

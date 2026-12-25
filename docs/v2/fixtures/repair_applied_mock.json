@@ -1,0 +1,43 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "POST",
+    "path": "/api/runs/2/repair-proposals/1/apply",
+    "body": {
+      "editor": "example-reviewer",
+      "expected_candidate_sha256": "bef7a3ee2d7843ff9cd1e68634e4bc14bfccdfc149a951ad78bd317fb0bffe58"
+    }
+  },
+  "status": 200,
+  "response": {
+    "proposal": {
+      "id": 1,
+      "run_id": 2,
+      "snapshot_id": 1,
+      "base_version": 1,
+      "base_sha256": "bef7a3ee2d7843ff9cd1e68634e4bc14bfccdfc149a951ad78bd317fb0bffe58",
+      "suite_sha256": "38dd6e8dca39f90c4930aff95ab0f347016922b24c193d13459a88fc9e9af67c",
+      "attempt": 1,
+      "status": "applied",
+      "proposed_source": "from decimal import Decimal, ROUND_HALF_UP\nimport sys\ndef penalty(days):\n    return 500 if days > 30 else 0\ncount = 0\nwhile True:\n    print(\"ENTER RECORD: ID|BALANCE|RATE|DAYS\")\n    line = sys.stdin.readline().rstrip(\"\\n\")\n    if line == \"END\":\n        break\n    loan_id, balance, rate, days = line.split(\"|\")\n    balance, rate, days = Decimal(balance), Decimal(rate), int(days)\n    interest = (balance * rate / 100).quantize(Decimal(\"0.01\"), rounding=ROUND_HALF_UP)\n    fee = Decimal(penalty(days)) if balance > 0 else Decimal(0)\n    total = balance + interest + fee\n    print(f\"RESULT|{loan_id}|SUCCESS|{interest:.2f}|{fee:.2f}|{total:.2f}\")\n    count += 1\nprint(\"BATCH_COMPLETE\")\nprint(f\"RECORDS_PROCESSED|{count:04d}\")\n",
+      "proposed_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+      "reason": "Synthetic example, not Gemini output.",
+      "uncertainties": [
+        "Repair suggestion is unexecuted; invalidate old evidence and reverify before use."
+      ],
+      "mismatched_before": 1,
+      "execution_mode_before": "mock",
+      "error_code": null,
+      "model": "fake-model",
+      "created_at": "2026-01-01T00:00:00Z",
+      "decided_by": "example-reviewer",
+      "decided_at": "2026-01-01T00:00:00Z",
+      "diff": "--- current\n+++ proposed\n@@ -1,7 +1,7 @@\n from decimal import Decimal, ROUND_HALF_UP\n import sys\n def penalty(days):\n-    return 500 if days > 90 else 0\n+    return 500 if days > 30 else 0\n count = 0\n while True:\n     print(\"ENTER RECORD: ID|BALANCE|RATE|DAYS\")\n",
+      "verification_after": {
+        "status": "pending"
+      }
+    },
+    "reverification": "queued"
+  }
+}

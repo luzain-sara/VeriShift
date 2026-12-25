@@ -1,6 +1,7 @@
 """Bounded core coordinator. No startup registration or host execution."""
 from __future__ import annotations
 
+import os
 from threading import Lock
 
 from app.reports import ComparisonPolicy, EvidenceReport
@@ -39,6 +40,11 @@ def _failure_label(error: Exception) -> str:
         code = getattr(error, 'code', None)
         return f"{name}: {code if isinstance(code, str) and code in _INTELLIGENCE_CODES else 'unrecognized'}"
     return name
+
+
+def extended_mutations_enabled() -> bool:
+    """Opt-in operators. Off by default so the validated v1 mutant set and scores stay comparable."""
+    return os.environ.get('VERISHIFT_EXTENDED_MUTATIONS') == '1'
 
 
 def _rules(metadata, cobol, candidate):
@@ -187,8 +193,14 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
             limitations.append('Actual candidate differs from COBOL; mutation scoring requires a matching baseline.')
             return publish('completed', cases)
         progress('mutation_testing')
-        mutations = mutate(candidate, rules, cases, baseline=baseline, execute=execute, policy=policy, budget=budget)
+        extended = extended_mutations_enabled()
+        mutations = mutate(candidate, rules, cases, baseline=baseline, execute=execute, policy=policy, budget=budget,
+                           extended=extended)
         limitations.extend(mutations.unresolved)
+        if extended:
+            generated, scored = budget.used.get('mutants', 0), mutations.report.total
+            limitations.append(f'Mutation accounting: generated={generated} scored={scored} '
+                               f'not_scored={generated - scored}. Unscored mutants are not counted as killed.')
         if mutations.report.survived:
             progress('generating_tests')
             gap = strengthen(cobol, candidate, mutations, cases, rules, protocol,

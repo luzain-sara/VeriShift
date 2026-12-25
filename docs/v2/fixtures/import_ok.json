@@ -1,0 +1,62 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "POST",
+    "path": "/api/projects/1/import",
+    "body": {
+      "files": [
+        {
+          "path": "copybooks/CALC-LOAN.cpy",
+          "content": "CALCULATE-LOAN.\n    MOVE ZERO TO WS-INTEREST\n                 WS-PENALTY\n                 WS-TOTAL-DUE\n\n    IF WS-OUTSTANDING > ZERO\n        COMPUTE WS-INTEREST ROUNDED =\n            WS-OUTSTANDING * WS-INTEREST-RATE / 100\n\n        IF WS-DAYS-OVERDUE > 30\n            MOVE 500.00 TO WS-PENALTY\n        END-IF\n    END-IF\n\n    COMPUTE WS-TOTAL-DUE ROUNDED =\n        WS-OUTSTANDING + WS-INTEREST + WS-PENALTY\n\n    MOVE WS-INTEREST TO WS-INTEREST-EDIT\n    MOVE WS-PENALTY TO WS-PENALTY-EDIT\n    MOVE WS-TOTAL-DUE TO WS-TOTAL-EDIT\n\n    DISPLAY \"RESULT|\"\n        FUNCTION TRIM(WS-LOAN-ID)\n        \"|SUCCESS|\"\n        FUNCTION TRIM(WS-INTEREST-EDIT)\n        \"|\"\n        FUNCTION TRIM(WS-PENALTY-EDIT)\n        \"|\"\n        FUNCTION TRIM(WS-TOTAL-EDIT).\n"
+        },
+        {
+          "path": "copybooks/LOAN-AMOUNTS.cpy",
+          "content": "01 WS-OUTSTANDING      PIC S9(9)V99.\n01 WS-INTEREST-RATE    PIC S9(3)V99.\n01 WS-DAYS-OVERDUE     PIC S9(4).\n01 WS-INTEREST         PIC 9(9)V99.\n01 WS-PENALTY          PIC 9(9)V99.\n01 WS-TOTAL-DUE        PIC 9(9)V99.\n\n01 WS-INTEREST-EDIT    PIC Z(9)9.99.\n01 WS-PENALTY-EDIT     PIC Z(9)9.99.\n01 WS-TOTAL-EDIT       PIC Z(9)9.99.\n\n01 WS-VALID            PIC X.\n01 WS-RECORD-COUNT     PIC 9(4) VALUE ZERO.\n"
+        },
+        {
+          "path": "copybooks/LOAN-RECORD.cpy",
+          "content": "01 WS-INPUT-LINE       PIC X(120).\n01 WS-LOAN-ID          PIC X(10).\n01 WS-BALANCE-TEXT     PIC X(20).\n01 WS-RATE-TEXT        PIC X(12).\n01 WS-DAYS-TEXT        PIC X(10).\n\nCOPY LOAN-AMOUNTS.\n"
+        },
+        {
+          "path": "LOANMAIN.cbl",
+          "content": "\n       >>SOURCE FORMAT FREE\nIDENTIFICATION DIVISION.\nPROGRAM-ID. LOAN-PROCESSING.\n\nENVIRONMENT DIVISION.\n\nDATA DIVISION.\nWORKING-STORAGE SECTION.\n\nCOPY LOAN-RECORD.\n\nPROCEDURE DIVISION.\n\nMAIN-PROCESS.\n    PERFORM UNTIL WS-INPUT-LINE = \"END\"\n        DISPLAY \"ENTER RECORD: ID|BALANCE|RATE|DAYS\"\n        ACCEPT WS-INPUT-LINE\n\n        IF WS-INPUT-LINE NOT = \"END\"\n            PERFORM PROCESS-RECORD\n        END-IF\n    END-PERFORM\n\n    DISPLAY \"BATCH_COMPLETE\"\n    DISPLAY \"RECORDS_PROCESSED|\" WS-RECORD-COUNT\n\n    STOP RUN.\n\nPROCESS-RECORD.\n    MOVE SPACES TO WS-LOAN-ID\n                   WS-BALANCE-TEXT\n                   WS-RATE-TEXT\n                   WS-DAYS-TEXT\n\n    UNSTRING WS-INPUT-LINE\n        DELIMITED BY \"|\"\n        INTO WS-LOAN-ID\n             WS-BALANCE-TEXT\n             WS-RATE-TEXT\n             WS-DAYS-TEXT\n    END-UNSTRING\n\n    MOVE \"Y\" TO WS-VALID\n\n    IF WS-LOAN-ID = SPACES\n        MOVE \"N\" TO WS-VALID\n    END-IF\n\n    IF FUNCTION TEST-NUMVAL(WS-BALANCE-TEXT) NOT = ZERO\n        MOVE \"N\" TO WS-VALID\n    END-IF\n\n    IF FUNCTION TEST-NUMVAL(WS-RATE-TEXT) NOT = ZERO\n        MOVE \"N\" TO WS-VALID\n    END-IF\n\n    IF FUNCTION TEST-NUMVAL(WS-DAYS-TEXT) NOT = ZERO\n        MOVE \"N\" TO WS-VALID\n    END-IF\n\n    IF WS-VALID = \"Y\"\n        COMPUTE WS-OUTSTANDING =\n            FUNCTION NUMVAL(WS-BALANCE-TEXT)\n\n        COMPUTE WS-INTEREST-RATE =\n            FUNCTION NUMVAL(WS-RATE-TEXT)\n\n        COMPUTE WS-DAYS-OVERDUE =\n            FUNCTION NUMVAL(WS-DAYS-TEXT)\n\n        IF WS-OUTSTANDING < ZERO\n           OR WS-INTEREST-RATE < ZERO\n           OR WS-INTEREST-RATE > 100\n           OR WS-DAYS-OVERDUE < ZERO\n            MOVE \"N\" TO WS-VALID\n        END-IF\n    END-IF\n\n    IF WS-VALID = \"Y\"\n        PERFORM CALCULATE-LOAN\n    ELSE\n        DISPLAY \"RESULT|\"\n            FUNCTION TRIM(WS-LOAN-ID)\n            \"|REJECTED|0.00|0.00|0.00\"\n    END-IF\n\n    ADD 1 TO WS-RECORD-COUNT.\n\nCOPY CALC-LOAN.\n"
+        }
+      ]
+    }
+  },
+  "status": 201,
+  "response": {
+    "snapshot": {
+      "id": 1,
+      "project_id": 1,
+      "digest": "4174d628c7c224d814891bcddf6340a9364fb9cfe613b6883aff0e35937dddce",
+      "file_count": 4,
+      "total_bytes": 3246,
+      "created_at": "2026-01-01T00:00:00Z"
+    },
+    "created": true,
+    "files": [
+      {
+        "path": "LOANMAIN.cbl",
+        "sha256": "1b0b2e324b9760daa7ed29f7e34a25daf0aef48a9fa5a6d8cfc3caee083e9b48",
+        "size_bytes": 1908
+      },
+      {
+        "path": "copybooks/CALC-LOAN.cpy",
+        "sha256": "4d519c3a6be8f26c36cc0f97f8be6174ccd536acdbfa1dbd10bdce6f51389dc4",
+        "size_bytes": 744
+      },
+      {
+        "path": "copybooks/LOAN-AMOUNTS.cpy",
+        "sha256": "0d331496fb5908caf6c92bb587b67002d9d1762f10886a02b1c8cfbcb972971b",
+        "size_bytes": 403
+      },
+      {
+        "path": "copybooks/LOAN-RECORD.cpy",
+        "sha256": "c9d38c4bdd285ab201e9174df9ea934e6a08e38da7e57ca4417668f6d4a8209e",
+        "size_bytes": 191
+      }
+    ]
+  }
+}

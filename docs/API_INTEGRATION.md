@@ -117,6 +117,7 @@ Errors:
  "test_cases": null, "unsupported_constructs": null}
 ```
 Only `name` and `cobol_source` are required. New runs start as `pending`.
+In v2, `project_id` + `snapshot_id` + `module_path` may replace `cobol_source` (section 6).
 
 ### `GET /api/runs` → 200 `Run[]` (newest first; unchanged legacy shape, includes the source code)
 ### `GET /api/runs/{id}` → 200 `Run` | 404
@@ -314,3 +315,26 @@ Rules the server enforces:
   - A killed mutant must list `killed_by`; any other status must not.
 - **Generated tests:** a test cannot be `accepted` unless `cobol_status == "ok"`.
 - **Evidence:** the `verification` and `mutation` sub-reports must have the same `candidate_sha256` and `execution_mode` as the evidence itself.
+
+---
+
+## 6. v2: projects and run insights
+
+Behaviour, bodies and error codes: [v2/API_V2.md](v2/API_V2.md).
+
+- `POST /api/projects`
+- `GET /api/projects`
+- `GET /api/projects/{project_id}`
+- `POST /api/projects/{project_id}/import`
+- `GET /api/projects/{project_id}/files`
+- `GET /api/projects/{project_id}/files/content`
+- `GET /api/projects/{project_id}/dependencies`
+- `GET /api/runs/{id}/versions`
+- `GET /api/runs/{id}/rules`
+- `POST /api/runs/{id}/rules/{rule_id}/contract`
+- `POST /api/runs/{id}/contract-proposals`
+- `GET /api/runs/{id}/test-proposals`
+- `GET /api/runs/{id}/repair-proposals`
+- `POST /api/runs/{id}/repair-proposals`
+- `POST /api/runs/{id}/repair-proposals/{proposal_id}/apply`
+- `POST /api/runs/{id}/repair-proposals/{proposal_id}/reject`

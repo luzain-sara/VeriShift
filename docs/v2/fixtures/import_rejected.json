@@ -1,0 +1,29 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "POST",
+    "path": "/api/projects/1/import",
+    "body": {
+      "files": [
+        {
+          "path": "../escape.cbl",
+          "content": "X"
+        }
+      ]
+    }
+  },
+  "status": 422,
+  "response": {
+    "detail": {
+      "code": "invalid_import",
+      "message": "the file set was rejected; nothing was stored",
+      "issues": [
+        {
+          "path": "../escape.cbl",
+          "reason": "parent directory references are not allowed"
+        }
+      ]
+    }
+  }
+}

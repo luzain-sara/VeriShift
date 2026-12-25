@@ -1,0 +1,92 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "POST",
+    "path": "/api/runs/2/rules/R-PENALTY/contract",
+    "body": {
+      "reviewer": "example-reviewer",
+      "contract": {
+        "type": "conditional_amount",
+        "output": "penalty",
+        "then": "500.00",
+        "otherwise": "0.00",
+        "when": [
+          {
+            "field": "days",
+            "op": ">",
+            "value": "30"
+          },
+          {
+            "field": "balance",
+            "op": ">",
+            "value": "0"
+          }
+        ]
+      }
+    }
+  },
+  "status": 201,
+  "response": {
+    "rule_id": "R-PENALTY",
+    "description": "Overdue fee after 30 days",
+    "condition": "Not supplied by existing metadata",
+    "expected_behavior": "Overdue fee after 30 days",
+    "cobol_lines": [
+      117
+    ],
+    "reference_status": "valid",
+    "source_refs": [
+      {
+        "path": "copybooks/CALC-LOAN.cpy",
+        "start_line": 10,
+        "end_line": 10
+      }
+    ],
+    "snapshot_id": 1,
+    "cobol_sha256": "b44a4f105dcb7013c57596721dc390e43c08eb973098e73cf89b2eb67ad55013",
+    "extraction": "unreviewed_metadata",
+    "uncertainties": [
+      "Python mapping not bound to the current candidate; mapping cleared."
+    ],
+    "contract": {
+      "contract": {
+        "type": "conditional_amount",
+        "when": [
+          {
+            "field": "days",
+            "op": ">",
+            "value": "30"
+          },
+          {
+            "field": "balance",
+            "op": ">",
+            "value": "0"
+          }
+        ],
+        "output": "penalty",
+        "then": "500.00",
+        "otherwise": "0.00"
+      },
+      "provenance": "human_reviewed",
+      "reviewer": "example-reviewer",
+      "created_at": "2026-01-01T00:00:00Z"
+    },
+    "verification_status": "candidate_violates_contract",
+    "evaluation": {
+      "reference": {
+        "records_checked": 2,
+        "violating_cases": [],
+        "unsupported_cases": []
+      },
+      "candidate": {
+        "records_checked": 2,
+        "violating_cases": [
+          "I60"
+        ],
+        "unsupported_cases": []
+      }
+    },
+    "execution_mode": "mock"
+  }
+}

@@ -1,0 +1,127 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "GET",
+    "path": "/api/projects/1/dependencies?module_path=LOANMAIN.cbl",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "project_id": 1,
+    "snapshot_id": 1,
+    "files": [
+      {
+        "path": "LOANMAIN.cbl",
+        "kind": "program",
+        "source_format": "free",
+        "program_ids": [
+          "LOAN-PROCESSING"
+        ],
+        "entry_point": true
+      },
+      {
+        "path": "copybooks/CALC-LOAN.cpy",
+        "kind": "copybook",
+        "source_format": "free",
+        "program_ids": [],
+        "entry_point": false
+      },
+      {
+        "path": "copybooks/LOAN-AMOUNTS.cpy",
+        "kind": "copybook",
+        "source_format": "free",
+        "program_ids": [],
+        "entry_point": false
+      },
+      {
+        "path": "copybooks/LOAN-RECORD.cpy",
+        "kind": "copybook",
+        "source_format": "free",
+        "program_ids": [],
+        "entry_point": false
+      }
+    ],
+    "edges": [
+      {
+        "kind": "copy",
+        "from": "LOANMAIN.cbl",
+        "line": 11,
+        "name": "LOAN-RECORD",
+        "status": "resolved",
+        "to": [
+          "copybooks/LOAN-RECORD.cpy"
+        ]
+      },
+      {
+        "kind": "copy",
+        "from": "LOANMAIN.cbl",
+        "line": 90,
+        "name": "CALC-LOAN",
+        "status": "resolved",
+        "to": [
+          "copybooks/CALC-LOAN.cpy"
+        ]
+      },
+      {
+        "kind": "copy",
+        "from": "copybooks/LOAN-RECORD.cpy",
+        "line": 7,
+        "name": "LOAN-AMOUNTS",
+        "status": "resolved",
+        "to": [
+          "copybooks/LOAN-AMOUNTS.cpy"
+        ]
+      }
+    ],
+    "issues": [],
+    "module": {
+      "path": "LOANMAIN.cbl",
+      "supported": true,
+      "issues": [],
+      "used_files": [
+        "LOANMAIN.cbl",
+        "copybooks/LOAN-RECORD.cpy",
+        "copybooks/LOAN-AMOUNTS.cpy",
+        "copybooks/CALC-LOAN.cpy"
+      ],
+      "source_map": [
+        {
+          "start": 1,
+          "end": 10,
+          "path": "LOANMAIN.cbl",
+          "path_start": 1,
+          "path_end": 10
+        },
+        {
+          "start": 11,
+          "end": 16,
+          "path": "copybooks/LOAN-RECORD.cpy",
+          "path_start": 1,
+          "path_end": 6
+        },
+        {
+          "start": 17,
+          "end": 29,
+          "path": "copybooks/LOAN-AMOUNTS.cpy",
+          "path_start": 1,
+          "path_end": 13
+        },
+        {
+          "start": 30,
+          "end": 107,
+          "path": "LOANMAIN.cbl",
+          "path_start": 12,
+          "path_end": 89
+        },
+        {
+          "start": 108,
+          "end": 136,
+          "path": "copybooks/CALC-LOAN.cpy",
+          "path_start": 1,
+          "path_end": 29
+        }
+      ]
+    }
+  }
+}

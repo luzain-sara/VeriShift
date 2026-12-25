@@ -1,0 +1,47 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "POST",
+    "path": "/api/runs",
+    "body": {
+      "name": "blocked",
+      "project_id": 2,
+      "snapshot_id": 2,
+      "module_path": "BROKEN.cbl"
+    }
+  },
+  "status": 422,
+  "response": {
+    "detail": {
+      "code": "unsupported_dependency",
+      "message": "the module cannot be modernized; no run was created",
+      "issues": [
+        {
+          "code": "dynamic_call",
+          "path": "BROKEN.cbl",
+          "line": 5,
+          "name": "WS-TARGET",
+          "message": "CALL WS-TARGET: target is only known at run time",
+          "blocking": true
+        },
+        {
+          "code": "missing_copybook",
+          "path": "BROKEN.cbl",
+          "line": 4,
+          "name": "MISSING-RULES",
+          "message": "COPY MISSING-RULES: no file in the snapshot",
+          "blocking": true
+        },
+        {
+          "code": "protocol_unsupported",
+          "path": "BROKEN.cbl",
+          "line": 1,
+          "name": "BROKEN.cbl",
+          "message": "automated translation and gap generation support only the loan-processing-v1 protocol",
+          "blocking": false
+        }
+      ]
+    }
+  }
+}

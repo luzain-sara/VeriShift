@@ -130,3 +130,10 @@ run workspace (COBOL read-only + Python editor, rules, sandbox execution of shar
 verification, mutation (+ generated tests), evidence & review (Accept=approve / Edit / Reject), JSON export.
 `#/sample` renders **SAMPLE** fixtures generated from the real Pydantic models
 (`backend/scripts/export_sample_fixtures.py`) under a banner; mock-mode reports always carry a MOCK badge.
+
+## v2 additions
+
+`app/projects/` (ingestion, dependency expansion, snapshot storage) sits in front of the unchanged run
+pipeline: a project run stores the expanded source plus a line map to the snapshot files. `app/governance.py`
+records candidate versions and binds decisions to them; `app/repair.py` and `app/routers/insights.py` add
+proposals that never change a run without a person. Details: [v2/API_V2.md](v2/API_V2.md).

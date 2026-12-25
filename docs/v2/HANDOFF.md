@@ -1,0 +1,50 @@
+# v2 integration handoff
+
+Nothing in v2 has been run against Docker, GnuCOBOL or live Gemini. All v2 execution results so far come from
+test doubles labelled `mock`.
+
+## Member 1 (Luzain): real execution
+
+Prerequisites: Docker Desktop, both sandbox images, `GEMINI_MODEL` and `GEMINI_API_KEY` in the backend
+environment, `backend/requirements.txt` and `backend/requirements-core.txt`.
+
+1. Full suite, including the 13 real Docker tests (they must pass, not skip):
+   `python -m pytest backend/tests evaluation/test_independent_docker_evaluation.py`
+2. Start the backend (`cd backend; uvicorn app.main:app`), then from the repository root:
+   `python tools/v2_project_run.py`
+   It imports `samples/v2/loan_project` (the existing loan program split into three copybooks), runs the
+   suite `frontend/src/samples/loan_processing_initial_suite.json` and exits 0 only for a completed run with
+   `real_sandbox` evidence and no mismatch or error. The expanded source equals `samples/loan_processing.cob`
+   line for line (checked by `test_sample_expands_to_the_original_program_with_file_provenance`).
+3. Repeat step 2 with `VERISHIFT_EXTENDED_MUTATIONS=1` set for the backend. Check the new operators produce
+   sensible killed/survived/invalid results and that the execution budget still completes the rescoring.
+4. Repair, real before and after: edit the run's candidate to change the penalty threshold
+   (`POST /api/runs/{id}/candidate`), wait, `POST .../repair-proposals`, then apply. Expected behaviour: the
+   edit shows a mismatch above 30 days; the applied version is reverified by the pipeline. Record the actual
+   counts from `GET .../repair-proposals`.
+5. Invalidation: after approving a run, edit the candidate or test cases and confirm
+   `latest_human_decision` is no longer `approve`.
+6. Check the changed pipeline files: `pipeline/orchestration.py` (flag and accounting note) and
+   `pipeline/mutation.py` (extended operators). `pipeline_runtime/` was not edited; the new routes import
+   its `limits.py` settings.
+
+Please report failures with the run id and the export file.
+
+## Member 3: VS Code extension
+
+Read [API_V2.md](API_V2.md) and [fixtures/](fixtures/). Flow: create project, import workspace files with
+relative paths, check `dependencies`, create a run, poll `GET /api/runs/{id}/progress`, show `rules` with
+their `source_refs`, then repair and review. Always send `expected_candidate_sha256`, and always show
+`execution_mode`. Call the backend from the extension host; a webview would need a CORS entry.
+
+## Studio
+
+No frontend file was changed. New data to surface: `provenance` in the export, rule status, repair
+proposals. `frontend/src/api/types.ts` does not yet list the new optional fields.
+
+## Evaluation
+
+`evaluation/` was not changed. The extended operator names were taken from the v2 requirements. The held-out
+file names (which mention rounding and skipped records) were visible in the file listing; their contents were
+not opened. A v2 evaluation should use new defects chosen by someone who did not write these operators, run
+V1 and V2 under the same budgets, and report exclusions and failures.

@@ -1,0 +1,289 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "GET",
+    "path": "/api/runs/2",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "name": "mock run",
+    "cobol_source": "\n       >>SOURCE FORMAT FREE\nIDENTIFICATION DIVISION.\nPROGRAM-ID. LOAN-PROCESSING.\n\nENVIRONMENT DIVISION.\n\nDATA DIVISION.\nWORKING-STORAGE SECTION.\n\n01 WS-INPUT-LINE       PIC X(120).\n01 WS-LOAN-ID          PIC X(10).\n01 WS-BALANCE-TEXT     PIC X(20).\n01 WS-RATE-TEXT        PIC X(12).\n01 WS-DAYS-TEXT        PIC X(10).\n\n01 WS-OUTSTANDING      PIC S9(9)V99.\n01 WS-INTEREST-RATE    PIC S9(3)V99.\n01 WS-DAYS-OVERDUE     PIC S9(4).\n01 WS-INTEREST         PIC 9(9)V99.\n01 WS-PENALTY          PIC 9(9)V99.\n01 WS-TOTAL-DUE        PIC 9(9)V99.\n\n01 WS-INTEREST-EDIT    PIC Z(9)9.99.\n01 WS-PENALTY-EDIT     PIC Z(9)9.99.\n01 WS-TOTAL-EDIT       PIC Z(9)9.99.\n\n01 WS-VALID            PIC X.\n01 WS-RECORD-COUNT     PIC 9(4) VALUE ZERO.\n\nPROCEDURE DIVISION.\n\nMAIN-PROCESS.\n    PERFORM UNTIL WS-INPUT-LINE = \"END\"\n        DISPLAY \"ENTER RECORD: ID|BALANCE|RATE|DAYS\"\n        ACCEPT WS-INPUT-LINE\n\n        IF WS-INPUT-LINE NOT = \"END\"\n            PERFORM PROCESS-RECORD\n        END-IF\n    END-PERFORM\n\n    DISPLAY \"BATCH_COMPLETE\"\n    DISPLAY \"RECORDS_PROCESSED|\" WS-RECORD-COUNT\n\n    STOP RUN.\n\nPROCESS-RECORD.\n    MOVE SPACES TO WS-LOAN-ID\n                   WS-BALANCE-TEXT\n                   WS-RATE-TEXT\n                   WS-DAYS-TEXT\n\n    UNSTRING WS-INPUT-LINE\n        DELIMITED BY \"|\"\n        INTO WS-LOAN-ID\n             WS-BALANCE-TEXT\n             WS-RATE-TEXT\n             WS-DAYS-TEXT\n    END-UNSTRING\n\n    MOVE \"Y\" TO WS-VALID\n\n    IF WS-LOAN-ID = SPACES\n        MOVE \"N\" TO WS-VALID\n    END-IF\n\n    IF FUNCTION TEST-NUMVAL(WS-BALANCE-TEXT) NOT = ZERO\n        MOVE \"N\" TO WS-VALID\n    END-IF\n\n    IF FUNCTION TEST-NUMVAL(WS-RATE-TEXT) NOT = ZERO\n        MOVE \"N\" TO WS-VALID\n    END-IF\n\n    IF FUNCTION TEST-NUMVAL(WS-DAYS-TEXT) NOT = ZERO\n        MOVE \"N\" TO WS-VALID\n    END-IF\n\n    IF WS-VALID = \"Y\"\n        COMPUTE WS-OUTSTANDING =\n            FUNCTION NUMVAL(WS-BALANCE-TEXT)\n\n        COMPUTE WS-INTEREST-RATE =\n            FUNCTION NUMVAL(WS-RATE-TEXT)\n\n        COMPUTE WS-DAYS-OVERDUE =\n            FUNCTION NUMVAL(WS-DAYS-TEXT)\n\n        IF WS-OUTSTANDING < ZERO\n           OR WS-INTEREST-RATE < ZERO\n           OR WS-INTEREST-RATE > 100\n           OR WS-DAYS-OVERDUE < ZERO\n            MOVE \"N\" TO WS-VALID\n        END-IF\n    END-IF\n\n    IF WS-VALID = \"Y\"\n        PERFORM CALCULATE-LOAN\n    ELSE\n        DISPLAY \"RESULT|\"\n            FUNCTION TRIM(WS-LOAN-ID)\n            \"|REJECTED|0.00|0.00|0.00\"\n    END-IF\n\n    ADD 1 TO WS-RECORD-COUNT.\n\nCALCULATE-LOAN.\n    MOVE ZERO TO WS-INTEREST\n                 WS-PENALTY\n                 WS-TOTAL-DUE\n\n    IF WS-OUTSTANDING > ZERO\n        COMPUTE WS-INTEREST ROUNDED =\n            WS-OUTSTANDING * WS-INTEREST-RATE / 100\n\n        IF WS-DAYS-OVERDUE > 30\n            MOVE 500.00 TO WS-PENALTY\n        END-IF\n    END-IF\n\n    COMPUTE WS-TOTAL-DUE ROUNDED =\n        WS-OUTSTANDING + WS-INTEREST + WS-PENALTY\n\n    MOVE WS-INTEREST TO WS-INTEREST-EDIT\n    MOVE WS-PENALTY TO WS-PENALTY-EDIT\n    MOVE WS-TOTAL-DUE TO WS-TOTAL-EDIT\n\n    DISPLAY \"RESULT|\"\n        FUNCTION TRIM(WS-LOAN-ID)\n        \"|SUCCESS|\"\n        FUNCTION TRIM(WS-INTEREST-EDIT)\n        \"|\"\n        FUNCTION TRIM(WS-PENALTY-EDIT)\n        \"|\"\n        FUNCTION TRIM(WS-TOTAL-EDIT).\n",
+    "python_source": "from decimal import Decimal, ROUND_HALF_UP\nimport sys\ndef penalty(days):\n    return 500 if days > 90 else 0\ncount = 0\nwhile True:\n    print(\"ENTER RECORD: ID|BALANCE|RATE|DAYS\")\n    line = sys.stdin.readline().rstrip(\"\\n\")\n    if line == \"END\":\n        break\n    loan_id, balance, rate, days = line.split(\"|\")\n    balance, rate, days = Decimal(balance), Decimal(rate), int(days)\n    interest = (balance * rate / 100).quantize(Decimal(\"0.01\"), rounding=ROUND_HALF_UP)\n    fee = Decimal(penalty(days)) if balance > 0 else Decimal(0)\n    total = balance + interest + fee\n    print(f\"RESULT|{loan_id}|SUCCESS|{interest:.2f}|{fee:.2f}|{total:.2f}\")\n    count += 1\nprint(\"BATCH_COMPLETE\")\nprint(f\"RECORDS_PROCESSED|{count:04d}\")\n",
+    "business_rules": [
+      {
+        "id": "R-PENALTY",
+        "description": "Overdue fee after 30 days",
+        "cobol_lines": [
+          117
+        ],
+        "python_lines": [],
+        "name": "",
+        "variables": [],
+        "condition": "Not supplied by existing metadata",
+        "expected_behavior": "Overdue fee after 30 days",
+        "valid_domain": "",
+        "boundaries": [],
+        "uncertainties": [
+          "Python mapping not bound to the current candidate; mapping cleared."
+        ],
+        "candidate_sha256": "bef7a3ee2d7843ff9cd1e68634e4bc14bfccdfc149a951ad78bd317fb0bffe58"
+      }
+    ],
+    "test_cases": [
+      {
+        "id": "I10",
+        "stdin": "L001|100.00|5.00|10\nEND\n",
+        "files": {},
+        "output_files": [],
+        "origin": "initial",
+        "rule_ids": [],
+        "description": null
+      },
+      {
+        "id": "I60",
+        "stdin": "L001|100.00|5.00|60\nEND\n",
+        "files": {},
+        "output_files": [],
+        "origin": "initial",
+        "rule_ids": [],
+        "description": null
+      }
+    ],
+    "unsupported_constructs": null,
+    "id": 2,
+    "status": "completed",
+    "created_at": "2026-01-01T00:00:00Z",
+    "verification": {
+      "schema_version": "1",
+      "execution_mode": "mock",
+      "cobol_sha256": "b44a4f105dcb7013c57596721dc390e43c08eb973098e73cf89b2eb67ad55013",
+      "candidate_sha256": "bef7a3ee2d7843ff9cd1e68634e4bc14bfccdfc149a951ad78bd317fb0bffe58",
+      "policy": {
+        "exact": true,
+        "allowed_normalizations": []
+      },
+      "total": 2,
+      "matched": 1,
+      "mismatched": 1,
+      "errored": 0,
+      "cases": [
+        {
+          "test_case_id": "I10",
+          "origin": "initial",
+          "verdict": "match",
+          "cobol": {
+            "test_case_id": "I10",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 16,
+            "truncated": false,
+            "execution_mode": "mock"
+          },
+          "python": {
+            "test_case_id": "I10",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 15,
+            "truncated": false,
+            "execution_mode": "mock"
+          },
+          "diffs": [],
+          "normalizations_applied": []
+        },
+        {
+          "test_case_id": "I60",
+          "origin": "initial",
+          "verdict": "mismatch",
+          "cobol": {
+            "test_case_id": "I60",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|500.00|605.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 0,
+            "truncated": false,
+            "execution_mode": "mock"
+          },
+          "python": {
+            "test_case_id": "I60",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 0,
+            "truncated": false,
+            "execution_mode": "mock"
+          },
+          "diffs": [
+            {
+              "channel": "stdout",
+              "line": 2,
+              "expected": "RESULT|L001|SUCCESS|5.00|500.00|605.00\n",
+              "actual": "RESULT|L001|SUCCESS|5.00|0.00|105.00\n"
+            }
+          ],
+          "normalizations_applied": []
+        }
+      ]
+    },
+    "mutation": null,
+    "progress": {
+      "stage": "awaiting_review",
+      "completed": null,
+      "total": null,
+      "message": "Human review required; passing tests do not prove equivalence.",
+      "updated_at": "2026-01-01T00:00:00Z"
+    },
+    "evidence": {
+      "schema_version": "1",
+      "run_id": 2,
+      "execution_mode": "mock",
+      "candidate_sha256": "bef7a3ee2d7843ff9cd1e68634e4bc14bfccdfc149a951ad78bd317fb0bffe58",
+      "verification": {
+        "schema_version": "1",
+        "execution_mode": "mock",
+        "cobol_sha256": "b44a4f105dcb7013c57596721dc390e43c08eb973098e73cf89b2eb67ad55013",
+        "candidate_sha256": "bef7a3ee2d7843ff9cd1e68634e4bc14bfccdfc149a951ad78bd317fb0bffe58",
+        "policy": {
+          "exact": true,
+          "allowed_normalizations": []
+        },
+        "total": 2,
+        "matched": 1,
+        "mismatched": 1,
+        "errored": 0,
+        "cases": [
+          {
+            "test_case_id": "I10",
+            "origin": "initial",
+            "verdict": "match",
+            "cobol": {
+              "test_case_id": "I10",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 16,
+              "truncated": false,
+              "execution_mode": "mock"
+            },
+            "python": {
+              "test_case_id": "I10",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 15,
+              "truncated": false,
+              "execution_mode": "mock"
+            },
+            "diffs": [],
+            "normalizations_applied": []
+          },
+          {
+            "test_case_id": "I60",
+            "origin": "initial",
+            "verdict": "mismatch",
+            "cobol": {
+              "test_case_id": "I60",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|500.00|605.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 0,
+              "truncated": false,
+              "execution_mode": "mock"
+            },
+            "python": {
+              "test_case_id": "I60",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "ENTER RECORD: ID|BALANCE|RATE|DAYS\nRESULT|L001|SUCCESS|5.00|0.00|105.00\nENTER RECORD: ID|BALANCE|RATE|DAYS\nBATCH_COMPLETE\nRECORDS_PROCESSED|0001\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 0,
+              "truncated": false,
+              "execution_mode": "mock"
+            },
+            "diffs": [
+              {
+                "channel": "stdout",
+                "line": 2,
+                "expected": "RESULT|L001|SUCCESS|5.00|500.00|605.00\n",
+                "actual": "RESULT|L001|SUCCESS|5.00|0.00|105.00\n"
+              }
+            ],
+            "normalizations_applied": []
+          }
+        ]
+      },
+      "mutation": null,
+      "generated_tests": [],
+      "repairs": [],
+      "unsupported_constructs": [],
+      "limitations": [
+        "Python mapping not bound to the current candidate; mapping cleared.",
+        "EOF without END, malformed numeric syntax, fractional days and field truncation unsupported",
+        "Numeric overflow and representation-edge semantics require real COBOL validation",
+        "MOCK execution evidence; no real COBOL or Python sandbox execution is established.",
+        "Actual candidate differs from COBOL; mutation scoring requires a matching baseline.",
+        "Input-suite SHA256: 38dd6e8dca39f90c4930aff95ab0f347016922b24c193d13459a88fc9e9af67c"
+      ],
+      "final_decision": null
+    },
+    "project_id": 1,
+    "snapshot_id": 1,
+    "module_path": "LOANMAIN.cbl",
+    "source_map": [
+      {
+        "start": 1,
+        "end": 10,
+        "path": "LOANMAIN.cbl",
+        "path_start": 1,
+        "path_end": 10
+      },
+      {
+        "start": 11,
+        "end": 16,
+        "path": "copybooks/LOAN-RECORD.cpy",
+        "path_start": 1,
+        "path_end": 6
+      },
+      {
+        "start": 17,
+        "end": 29,
+        "path": "copybooks/LOAN-AMOUNTS.cpy",
+        "path_start": 1,
+        "path_end": 13
+      },
+      {
+        "start": 30,
+        "end": 107,
+        "path": "LOANMAIN.cbl",
+        "path_start": 12,
+        "path_end": 89
+      },
+      {
+        "start": 108,
+        "end": 136,
+        "path": "copybooks/CALC-LOAN.cpy",
+        "path_start": 1,
+        "path_end": 29
+      }
+    ],
+    "candidate_version": 1
+  }
+}

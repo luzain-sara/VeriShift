@@ -1,0 +1,14 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "GET",
+    "path": "/api/runs/1/rules",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "run_id": 1,
+    "rules": []
+  }
+}
