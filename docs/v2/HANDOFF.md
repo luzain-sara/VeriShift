@@ -1,106 +1,308 @@
 # v2 integration handoff
 
-Nothing in v2 has been run against Docker, GnuCOBOL or live Gemini. All v2 execution results so far come from
-test doubles labelled `mock`.
+Branch `rach/m2-backend`. API reference: [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md) and [API_V2.md](API_V2.md).
 
-## Member 1 (Luzain): real execution
+## What has and has not been run
 
-Prerequisites: Docker Desktop, both sandbox images, `GEMINI_MODEL` and `GEMINI_API_KEY` in the backend
-environment, `backend/requirements.txt` and `backend/requirements-core.txt`.
+The author's machine has no Docker, no GnuCOBOL, no Gemini access and no mainframe.
 
-1. Full suite, including the 13 real Docker tests (they must pass, not skip):
-   `python -m pytest backend/tests evaluation/test_independent_docker_evaluation.py`
-2. Start the backend (`cd backend; uvicorn app.main:app`), then from the repository root:
-   `python tools/v2_project_run.py`
-   It imports `samples/v2/loan_project` (the existing loan program split into three copybooks), runs the
-   suite `frontend/src/samples/loan_processing_initial_suite.json` and exits 0 only for a completed run with
-   `real_sandbox` evidence and no mismatch or error. The expanded source equals `samples/loan_processing.cob`
-   line for line (checked by `test_sample_expands_to_the_original_program_with_file_provenance`).
-3. Repeat step 2 with `VERISHIFT_EXTENDED_MUTATIONS=1` set for the backend. Check the new operators produce
-   sensible killed/survived/invalid results and that the execution budget still completes the rescoring.
-4. Repair, real before and after: edit the run's candidate to change the penalty threshold
-   (`POST /api/runs/{id}/candidate`), wait, `POST .../repair-proposals`, then apply. Expected behaviour: the
-   edit shows a mismatch above 30 days; the applied version is reverified by the pipeline. Record the actual
-   counts from `GET .../repair-proposals`.
-5. Invalidation: after approving a run, edit the candidate or test cases and confirm
-   `latest_human_decision` is no longer `approve`.
-6. Check the changed pipeline files: `pipeline/orchestration.py` (flag and accounting note) and
-   `pipeline/mutation.py` (extended operators). `pipeline_runtime/` was not edited; the new routes import
-   its `limits.py` settings.
+| Checked there | Not run anywhere |
+|---|---|
+| Backend tests without Docker: 1127 passed, 14 skipped (the 13 real Docker tests, and one migration test that needs an older local database) | The 13 real Docker tests on this branch |
+| The three `tools/v2_*.py` scripts, against stand-in sandbox and Gemini doubles (their control flow only) | Any COBOL compile |
+| Vite dev proxy in front of the backend, without Docker or Gemini: health 200, a POST with the Studio origin 201, a foreign origin 403 | Any live Gemini call |
+| `run_evaluation.py --consistency` (host Python) | The v2 evaluation; z/OSMF against a real system |
 
-7. Rule extraction against real COBOL: step 2 now also prints `derived contracts:`. With real execution, six
-   are expected (range rejection of balance, rate and days; interest; penalty; total). None may say
-   `reference_contradicts_contract`: that would mean the extractor read the COBOL wrongly. `not_exercised`
-   means the initial suite does not reach it; take the boundary inputs from
-   `GET /api/runs/{id}/test-proposals`, `PATCH` them into the suite and check again.
-8. Git import over the network from the demo machine:
-   `POST /api/projects/{project_id}/import-git` with a public repository. Confirm `commit_sha` matches GitHub.
-9. Compile the two extraction fixtures (`cobc -x -free samples/v2/rules/shipping_tiers.cbl`, inside the
-   sandbox image). They were written without a compiler. `unsupported_flow.cbl` must also compile.
+Everything under "Expected" below is what the code should print, not an observed real run.
 
-Please report failures with the run id and the export file.
+## Member 1 (Luzain): runbook
 
-### Held-out evaluation (`evaluation/v2/`, read its README first)
+Commands are PowerShell from the repository root unless a step says otherwise. On Linux use `.venv/bin/python`,
+`export NAME=value` and `curl`.
 
-1. `python evaluation/v2/run_evaluation.py`. If any program is reported `NOT SCORED`, send me the listed
-   lines: either the COBOL does not compile or a hand-derived expectation is wrong. Do not edit a defect or
-   case to improve a score.
-2. For each program, run VeriShift with its `initial_suite.json` only, then score the resulting suite with
-   `--suite <program>=export.json`. Report all three programs, including errors and undetected defects.
-3. Because the dataset's author also wrote the operators, please add at least a few defects of your own.
+### 0. Setup
 
-### Access guard (check early: it can change how you reach the backend)
+```powershell
+git fetch origin
+git switch rach/m2-backend
+git pull --ff-only
+py -3.11 -m venv .venv
+.venv\Scripts\python -m pip install -r backend/requirements.txt -r backend/requirements-core.txt
+docker build -t verishift-cobol:latest sandbox/cobol
+docker build -t verishift-python:latest sandbox/python
+```
 
-Without `VERISHIFT_API_TOKEN` only loopback requests with a loopback `Host` are answered. If you open Studio
-or the API from another machine or through a tunnel, you will get `403`; see "Access and limits" in
-[API_V2.md](API_V2.md). Please confirm Studio works through the Vite proxy as before.
+Linux, before anything else: `sudo apt-get install -y acl`, then `python3.11 -m venv .venv` and
+`sh sandbox/build.sh`. Without `setfacl` every run is `infra_error` and nothing executes.
 
-### Restore and checkpoints
+Expected: `docker image ls` lists both images. If you use other tags, set `VERISHIFT_COBOL_IMAGE` and
+`VERISHIFT_PYTHON_IMAGE`; if `docker` is not on `PATH`, set `VERISHIFT_DOCKER_BIN` to its full path.
 
-With a real pipeline: checkpoint a project, edit a candidate, restore the checkpoint, and confirm the run is
-reverified from a new candidate version and no earlier approval is shown as current.
+Environment of the process that starts the backend (**no `.env` file is read**):
 
-### Mainframe connector (only if a z/OS system is available)
+| Variable | Needed for | Value |
+|---|---|---|
+| `GEMINI_MODEL`, `GEMINI_API_KEY` | every verification run, translation, repair | an available model; your key |
+| `VERISHIFT_MAX_API_CALLS` / `VERISHIFT_MAX_TOKENS` / `VERISHIFT_REQUEST_SECONDS` | recommended for the live steps | `10` / `80000` / `60` (never tried against live Gemini) |
+| `VERISHIFT_EXTENDED_MUTATIONS` | step 7 only | `1` |
+| `VERISHIFT_DB_PATH` | optional, to keep test runs apart | a file path |
+| `VERISHIFT_API_TOKEN` | **leave unset for these steps and for Studio** | Studio sends no token. The two HTTP scripts send it if set |
 
-Set the `VERISHIFT_ZOSMF_*` variables (see [API_V2.md](API_V2.md)) with a read-only account, then
-`POST /api/mainframe/test`, list datasets and members, and import one program with its copybooks. This has
-never run against real z/OSMF: check the dataset and member listing shapes, character conversion, and whether
-sequence numbers in columns 73-80 affect parsing. Without a mainframe, say in the demo that it is untested.
-Never put the credentials in the repository.
+Live steps cost Gemini requests on your key.
+
+### 1. Start the backend
+
+```powershell
+$env:GEMINI_MODEL = "<an available Gemini model>"
+$env:GEMINI_API_KEY = "<your key>"
+$env:VERISHIFT_MAX_API_CALLS = "10"; $env:VERISHIFT_MAX_TOKENS = "80000"; $env:VERISHIFT_REQUEST_SECONDS = "60"
+cd backend
+..\.venv\Scripts\python -m uvicorn app.main:app --port 8000
+```
+
+In a second terminal: `curl.exe http://localhost:8000/api/health`
+
+Expected: `{"status":"ok","docker":{"available":true,"detail":"<Docker server version>"}}`, and no "pipeline
+disabled" line in the backend output. Run one backend process per database.
+
+| Symptom | Cause |
+|---|---|
+| Log: `verification pipeline disabled (configuration error)` | `GEMINI_MODEL` or `GEMINI_API_KEY` is missing in that terminal |
+| Log: `... (dependency error)` | `backend/requirements-core.txt` is not installed |
+| Startup stops, naming a `VERISHIFT_*` variable | its value is invalid; fix or unset it |
+| `docker.available` is `false` | `detail` says why: not on `PATH`, or Docker Desktop is not running |
+| `403 forbidden_client` / `forbidden_host` | you are not calling from this machine by a loopback name; see "Access and limits" in [API_V2.md](API_V2.md) |
+
+### 2. All backend tests
+
+```powershell
+.venv\Scripts\python -m pytest -q -rs backend/tests evaluation/test_independent_docker_evaluation.py
+```
+
+Expected with Docker: no failure and no "Docker unavailable" skip. `no pre-existing dev database on this
+machine` may still be skipped. The tests use their own temporary databases and test doubles for Gemini.
+
+### 3. The 13 real Docker tests
+
+```powershell
+.venv\Scripts\python -m pytest -q -rs backend/tests/test_docker_integration.py
+```
+
+Expected: `13 passed`. **A skip is not a pass.** `.github/workflows/sandbox-real-docker.yml` runs the same file
+on Linux and requires exactly 13 with none skipped. On a failure, send the test name and output.
+
+### 4. Compile the v2 COBOL fixtures
+
+```powershell
+.venv\Scripts\python tools/v2_compile_check.py
+```
+
+It expands copybooks with the backend's resolver and compiles six programs in the sandbox: the split loan
+project, the two rule-extraction fixtures and the three evaluation programs. None has ever been compiled.
+
+Expected: one `...: ok` line each, then `RESULT: PASS` (exit 0). Exit 1 prints the `cobc` messages for each
+failure: send them. Exit 2 (`NOT RUN`) means Docker was not found.
+
+### 5. Project workflow with live Gemini modernization
+
+With the backend from step 1:
+
+```powershell
+.venv\Scripts\python tools/v2_project_run.py --export .integration/handoff/loan.json
+```
+
+It imports `samples/v2/loan_project` (the loan program split into three copybooks), creates a run with no
+Python candidate, so **Gemini translates it live**, then verifies it against the COBOL with the 10-case suite
+`frontend/src/samples/loan_processing_initial_suite.json`.
+
+Expected: `status: completed`, `execution: {"status": "real_sandbox", ... "mismatched": 0, "errored": 0}`,
+`mutation:` totals, `derived contracts:` with six rules (balance, rate and days range rejection; interest;
+penalty; total), then `RESULT: PASS`.
+
+| Output | Meaning and next step |
+|---|---|
+| `NOT RUN: no verification pipeline...` | see step 1 |
+| `Pipeline stopped (IntelligenceError: quota)` | Gemini rate limit; wait and rerun |
+| `... (IntelligenceError: api_failure)` | wrong model name, key without access, or no network |
+| `... (IntelligenceError: invalid_response)` | the model did not return the required JSON; record the model and send the export |
+| `... (IntelligenceError: candidate_syntax` / `candidate_protocol` / `candidate_dependency)` | the translation was rejected before execution; a real modernization defect to record |
+| `... (IntelligenceError: input_budget)` or `BudgetExceeded` | budget too small; check the three budget variables |
+| mismatches | the translation differs from COBOL. That is a finding, not a tool failure: keep the export |
+| every result `infra_error` | sandbox setup; on Linux install `acl` |
+| `reference_contradicts_contract` | the rule extractor read the COBOL wrongly: send the export |
+| `not_exercised` | the suite does not reach that rule; take inputs from `GET /api/runs/{id}/test-proposals` |
+
+The backend does not record which model translated a run. Write down `GEMINI_MODEL` with the export.
+
+### 6. Live repair, before and after
+
+```powershell
+.venv\Scripts\python tools/v2_live_repair.py
+```
+
+It creates a run from `samples/loan_processing.cob` whose Python candidate is `samples/reference.py` with one
+seeded defect (penalty after 90 days instead of 30), verifies it, asks Gemini for a repair, prints the diff,
+and **asks you before applying it** (`--yes` skips the question).
+
+Expected: `before:` `real_sandbox` with `"mismatched": 4` (cases T-003, T-005, T-007, T-009); a diff restoring
+30; `after:` `"matched": 10, "mismatched": 0`; `RESULT: PASS`. Record both lines and the model.
+
+| Output | Meaning |
+|---|---|
+| `before:` has no mismatch, or `mock` | the seeded defect was not measured by real execution: stop and report |
+| `502 gemini_failed` / `repair_failed` | no proposal; the body names the error code |
+| `502 invalid_proposal` | refused: `no_change`, `unrelated_changes` or `unusable_text` |
+| `422 budget_exceeded` | raise the budget variables |
+| `after:` still mismatched | the repair was wrong. Record it as such |
+
+### 7. Extended mutation operators
+
+Stop the backend, set `$env:VERISHIFT_EXTENDED_MUTATIONS = "1"`, start it again, repeat step 5 with
+`--export .integration/handoff/loan-extended.json`.
+
+Expected: a limitation line `Mutation accounting: generated=N scored=M
+not_scored=K`, with more mutation operators than in step 5. Gemini may translate differently on each run, so
+compare totals only if both runs kept the same candidate. Unscored mutants are not counted as killed. Mutation runs only when the baseline matches. Check
+that the new operators' killed, survived and invalid results make sense, and that rescoring finished within
+`VERISHIFT_MAX_EXECUTIONS` (500). Unset the variable afterwards.
+
+### 8. v2 evaluation
+
+Read [the evaluation README](../../evaluation/v2/README.md) first. Keep extended mutations either on or off
+for all three programs and say which.
+
+```powershell
+# a. Offline consistency of the dataset (no Docker, not a result).
+.venv\Scripts\python evaluation/v2/run_evaluation.py --consistency
+# b. Real run of the frozen suites.
+.venv\Scripts\python evaluation/v2/run_evaluation.py
+# c. Run VeriShift on each program with its initial suite only (backend from step 1).
+foreach ($p in "tiered_late_fee", "daily_accrual", "settlement") {
+  .venv\Scripts\python tools/v2_project_run.py --source evaluation/v2/programs/$p --module program.cbl --suite evaluation/v2/programs/$p/initial_suite.json --export .integration/handoff/$p.json
+}
+# d. Score the suites those runs ended with.
+.venv\Scripts\python evaluation/v2/run_evaluation.py --model $env:GEMINI_MODEL --suite tiered_late_fee=.integration/handoff/tiered_late_fee.json --suite daily_accrual=.integration/handoff/daily_accrual.json --suite settlement=.integration/handoff/settlement.json
+```
+
+Step c uploads only `.cbl` and `.cpy` files, so defects and held-out cases never reach the backend or Gemini.
+Run step d in the same terminal setup, or type the model name.
+
+Expected: exit 0 when all three programs are scored; 1 if any is `NOT SCORED` or failed; 2 (`NOT RUN`) without
+Docker. Each run writes `evaluation/v2/results/<time>.json`. `NOT SCORED` lists cases where COBOL, the
+reference or a hand-derived line disagree: send them to me. **Do not edit a defect or case to improve a
+score.** Report all three programs, including errors and undetected defects.
+
+Because the dataset's author also wrote the operators, add independently authored defects as described in
+[independent/README.md](../../evaluation/v2/independent/README.md), and commit them before the run.
+
+### 9. Vite proxy compatibility
+
+```powershell
+cd frontend
+npm ci
+npm run dev          # http://localhost:5173, forwards /api to port 8000
+```
+
+With the backend running, in another terminal:
+
+```powershell
+curl.exe http://localhost:5173/api/health
+Invoke-RestMethod -Method Post -Uri http://localhost:5173/api/projects -Headers @{ Origin = "http://localhost:5173" } -ContentType "application/json" -Body '{"name":"proxy check"}'
+```
+
+Expected: the health JSON, then the created project. Then use Studio as before: create a run, edit the
+candidate, review. Use `localhost`, not `127.0.0.1`, for port 5173: the dev server may listen on IPv6 only.
+
+| Symptom | Cause |
+|---|---|
+| `502` and `http proxy error ... ECONNREFUSED` in the Vite terminal | the backend is not on port 8000 |
+| `401 unauthorized` | `VERISHIFT_API_TOKEN` is set; unset it for Studio |
+| `403 forbidden_origin` | the page is served from an origin that is neither local nor in `VERISHIFT_CORS_ORIGINS` |
+
+### Further real checks
+
+1. **Invalidation:** approve a run, then edit its candidate or test cases; `latest_human_decision` must no
+   longer be `approve`.
+2. **Restore:** checkpoint a project, edit a candidate, restore. The run must be reverified from a new
+   candidate version with no earlier approval shown as current. See "Restore and checkpoints" in
+   [API_V2.md](API_V2.md) for what restoring does not bring back.
+3. **Git import over the network:** `POST /api/projects/{project_id}/import-git` with a public repository;
+   `commit_sha` must match GitHub.
+4. **Pipeline files to review:** existing files changed are `pipeline/orchestration.py` (extended flag,
+   accounting note) and `pipeline/mutation.py` (extended operators). `cobol_syntax.py`, `extraction.py`,
+   `proposals.py` and `rule_contracts.py` in `pipeline/` are new. `pipeline_runtime/`, `executor/`, `sandbox/`
+   and `frontend/` were not edited.
+
+## Mainframe validation: pending
+
+The connector is a direct, read-only z/OSMF REST integration. It does not use the Zowe CLI or SDKs. **It has
+only been tested against fake servers.** Do not describe it as validated until the list below has been done on
+a system the team is authorized to use. Without one, say in the demo that it is untested.
+
+Set the `VERISHIFT_ZOSMF_*` variables ([API_V2.md](API_V2.md)) with a read-only account and a narrow
+allowlist. Never put the credentials in the repository. A wrong password can lock the user ID after repeated
+tries, so check it once with `POST /api/mainframe/test` before anything else.
+
+| Check | Expected |
+|---|---|
+| `POST /api/mainframe/test` | success with the CA configured; a wrong CA gives `502 mainframe_tls_failed` |
+| list data sets and members | names match ISPF; `truncated` is `true` when more than 500 exist |
+| a dataset outside the allowlist | `403 dataset_not_allowed` |
+| import one program and its copybooks | content matches the member: brackets, `\|`, `#`, `@`, currency signs (code page conversion) |
+| sequence numbers or text in columns 73-80 | the parser still reads the program; report what it does |
+| the imported module | resolves (`dependencies`) and compiles |
+
+Record the z/OS and z/OSMF versions and any non-200 status with its body.
+
+## Reporting a defect
+
+Send one block per defect, with the run id and export where there is one. Do not include keys or passwords.
+
+```
+Title:
+Reproduction steps:        commit, command or request, environment variables set (names only), output
+Root cause:
+Minimal corrective change:
+Regression test:           file and test name
+Local test results:        command and the actual counts
+Still needs real validation:
+```
+
+The reporter fills in the first two; whoever fixes it fills in the rest.
 
 ## Member 3: VS Code extension
 
-Read [API_V2.md](API_V2.md) and [fixtures/](fixtures/). Flow: create project, import workspace files with
-relative paths, check `dependencies`, create a run, poll `GET /api/runs/{id}/progress`, show `rules` with
-their `source_refs`, then repair and review. Always send `expected_candidate_sha256`, and always show
-`execution_mode`. Background repair (`"background": true`) plus `.../cancel` suits a progress notification.
-Read an optional token from VS Code secret storage and send it as a bearer header. Call the backend from the extension host; a webview would need a CORS entry.
+Read [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md) and [fixtures/](fixtures/). Flow: create a project, import
+workspace files with relative paths, check `dependencies`, create a run, poll `GET /api/runs/{id}/progress`,
+show `rules` with their `source_refs`, then repair and review. Always send `expected_candidate_sha256`, and
+always show `execution_mode`. Background repair (`"background": true`) plus `.../cancel` suits a progress
+notification. Read an optional token from VS Code secret storage and send it as a bearer header. Call the
+backend from the extension host; a webview would need a CORS entry.
 
-Extracted rules: `GET /api/projects/{project_id}/rules?module_path=...` needs no run and suits hover or
-gutter annotations. Show `proven: false`, the contract `provenance` and any `limitations`; do not present a
-derived rule as verified. These are separate from the Gemini-listed `rules` of a run.
-
-Git import: `POST /api/projects/{project_id}/import-git` with a public `github.com` URL; show `commit_sha`
-and the `skipped` list. There is no private-repository support, so never ask the user for a token.
-
-Dependency graph: `GET /api/projects/{project_id}/graph` for a tree view; show `order_complete: false`
-prominently, since edges may be missing.
-
-Restore: `POST /api/runs/{id}/versions/{version}/restore` and the checkpoint routes. Show that a restored
-candidate is unverified until the new run finishes. `GET .../versions` now also has origins `restore` and
-`checkpoint`.
-
-Mainframe: call `GET /api/mainframe/status` and offer the import only when `configured` is true. Never ask the
-user for mainframe credentials; they are server configuration.
+- **Extracted rules:** `GET /api/projects/{project_id}/rules?module_path=...` needs no run and suits hover or
+  gutter annotations. Show `proven: false`, the contract `provenance` and any `limitations`; do not present a
+  derived rule as verified. These are separate from the Gemini-listed `rules` of a run.
+- **Git import:** public `github.com` URLs only; show `commit_sha` and the `skipped` list. There is no private
+  repository support, so never ask the user for a token.
+- **Dependency graph:** show `order_complete: false` prominently, since edges may be missing.
+- **Restore:** a restored candidate is unverified until the new run finishes. `GET .../versions` also has
+  origins `restore` and `checkpoint`.
+- **Mainframe:** offer the import only when `GET /api/mainframe/status` says `configured`. Never ask the user
+  for mainframe credentials; they are server configuration.
 
 ## Studio
 
 No frontend file was changed. New data to surface: `provenance` in the export, rule status, extracted rules,
 repair proposals. `frontend/src/api/types.ts` does not yet list the new optional fields.
 
-## Evaluation
+Behaviour changes to know about: a request body that is not UTF-8, or holds NaN, infinity or unpaired
+surrogates, is now refused with `422 invalid_body`; without a token only local requests are answered; with a
+token every path except health and the API documentation needs it.
 
-`evaluation/` was not changed. The extended operator names were taken from the v2 requirements. The held-out
-file names (which mention rounding and skipped records) were visible in the file listing; their contents were
-not opened. A v2 evaluation should use new defects chosen by someone who did not write these operators, run
-V1 and V2 under the same budgets, and report exclusions and failures.
+## Evaluation folders
+
+The frozen V1 benchmark in `evaluation/` is unchanged; v2 data is only in `evaluation/v2/`. The extended
+operator names were taken from the v2 requirements. The V1 held-out file names (which mention rounding and
+skipped records) were visible in the file listing; their contents were not opened. A comparison of V1 and V2
+should use defects chosen by someone who did not write the operators, run both under the same budgets, and
+report exclusions and failures.

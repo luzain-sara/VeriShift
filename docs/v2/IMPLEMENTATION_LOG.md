@@ -128,3 +128,37 @@ under 0.5 s, the graph case 3.7 s). A background repair can no longer be left `g
 
 Final results: **1039 passed, 14 skipped, 0 failed**. Still not run: frontend tests, Docker, GnuCOBOL, live
 Gemini, a real mainframe.
+
+## 26 December 2026: integration readiness
+
+No new product features. Commits on `rach/m2-backend` after `2529261`.
+
+**Robustness defects found and fixed** (regression tests in `backend/tests/test_v2_robustness.py`):
+
+| Reproduction | Root cause | Change |
+|---|---|---|
+| a run whose test case held an unpaired surrogate made `GET /api/runs` answer 500 for every caller | unserializable text was stored | bodies are checked before parsing: `422 invalid_body` |
+| NaN, or a body that was not UTF-8, answered 500 | the validation error echoed the value | same check |
+| with `uvicorn --root-path /proxy`, `GET /api/runs` answered 200 without the token | the guard compared the unstripped path | the routed path is compared |
+| `Origin: http://[` answered 500 | unhandled `ValueError` | refused |
+| a 200 KB upload gave a 100 MB response; a 25 KB upload took 82 s and about 1 GB | unbounded dependency and graph work | hard bounds and reported totals |
+| a truncated z/OSMF or GitHub body was accepted; a slow body outlived its deadline | `read(n)` returns short data silently | `projects/net.py` checks length and deadline |
+| a case patched in without `stdin` made test proposals answer 500 | missing key | defaults to empty |
+| an unexpected error could leave a repair `generating` | no catch-all on the synchronous path | the attempt is marked failed |
+
+**Contract:** `app/contract.py` publishes response shapes, error codes and authentication in `docs/openapi.json`
+without changing behaviour; `backend/tests/test_v2_contract.py` calls every route against it.
+[INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md) is new. v2 run routes now report an unknown run as
+`run_not_found`; v1 routes are unchanged.
+
+**Evaluation:** results record execution mode, compile status, errors, hashes, mutation outcomes, timings and
+a declared model; independently authored defects are reported separately. The dataset files are unchanged;
+`manifest.json` no longer hashes the runner, whose hash each results file records.
+
+**Handoff:** [HANDOFF.md](HANDOFF.md) is the runbook. New scripts `tools/v2_compile_check.py` and
+`tools/v2_live_repair.py`; `tools/v2_project_run.py` can take another source folder and suite and save the
+export.
+
+**Test results:** 1127 passed, 14 skipped, 0 failed (13 Docker tests, one migration test). The scripts were
+exercised against stand-in sandbox and Gemini doubles only. The Vite dev proxy was run against the backend
+without Docker or Gemini. Still not run: Docker, GnuCOBOL, live Gemini, a real mainframe, frontend tests.
