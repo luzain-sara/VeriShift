@@ -228,15 +228,20 @@ or null if there is none. Earlier decisions stay in `reviews`.
   {"reviewer": "name (1..100)", "decision": "approve", "comment": "", "target": "candidate"}
   ```
   `decision` is `"approve"`, `"reject"` or `"needs_changes"`. `target` is optional, by convention `"candidate"`, `"rule:R3"`, `"test:TC12"` or `"mutant:M7"`.
-  **Approve guard:** `decision: "approve"` is accepted only when the run is `completed` **and**
-  `app.pipeline.review.build_review_report(run)["ready_for_human_review"]` is true. Otherwise it is refused with **409**
-  `"cannot approve: the run is not ready for review (<reasons>)"`, where the reasons are the run status or the review report's
-  issues. The check and the insert happen in one `BEGIN IMMEDIATE` transaction. Never-verified, failed, legacy (unversioned) and
-  stale runs cannot be approved.
+  **Approve guard:** `decision: "approve"` is accepted only when all of these hold, else **409**
+  `"cannot approve: the run is not ready for review (<reasons>)"`:
+  - the run is `completed`;
+  - its evidence was published by this server's pipeline and nothing has overwritten it since. Reports sent with
+    `PATCH` are stored and shown, but can never be approved;
+  - the evidence belongs to the current source, candidate and test suite;
+  - every test case matched, under `execution_mode: "docker"`, with every required output file written;
+  - no generated test showed the candidate differing from COBOL.
 
-  **Mock results:** evidence with `execution_mode: "mock"` can be approved when it is otherwise ready. It is not hidden: the
-  review report's notice and the export's `notice` say it was not real sandbox execution, and the UI labels the button
-  "Accept mock result".
+  Surviving mutants do not block. The check and the insert happen in one `BEGIN IMMEDIATE` transaction.
+  An approval is shown as current (`latest_human_decision`) only while it would still be accepted.
+  Runs verified before this rule must be verified again before they can be approved.
+
+  **Mock results** cannot be approved.
 
   `reject` and `needs_changes` are always accepted. The `target` prefix `system:` is reserved for the server (422).
 - `GET /api/runs/{id}/reviews` → 200 `Review[]`, oldest first.

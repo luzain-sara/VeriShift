@@ -198,7 +198,7 @@ def test_a_file_that_does_not_parse_is_not_counted_as_executed(stderr, executed)
 
 
 @pytest.mark.parametrize("before_launch", [False, True], ids=["hung-daemon", "compile-overran"])
-def test_unconfirmed_execution_cannot_be_approved(api, monkeypatch, before_launch):
+def test_unconfirmed_execution_cannot_be_approved(api, monkeypatch, before_launch, docker_mode):
     def runner(cmd, **kw):
         if cmd[1] != "run":
             return subprocess.CompletedProcess(cmd, 0, b"", b"")

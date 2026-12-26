@@ -41,14 +41,16 @@ def test_approve_refused_for_completed_without_versioned_evidence(client):
         assert reviews(client, rid, d).status_code == 201
 
 
-def test_approve_accepted_for_ready_mock_evidence_and_export_says_mock(api):
+def test_approve_refused_for_mock_evidence_and_export_says_mock(api):
     rid = wait(api, create(api)["id"])["id"]
-    assert api.post(f"/api/runs/{rid}/reviews", json=APPROVE).status_code == 201
+    r = api.post(f"/api/runs/{rid}/reviews", json=APPROVE)
+    assert r.status_code == 409 and "simulated or mocked" in r.json()["detail"]
     j = api.get(f"/api/runs/{rid}/export").json()
-    assert j["latest_human_decision"] == "approve" and "mock" in j["notice"].lower()
+    assert j["latest_human_decision"] is None and "mock" in j["notice"].lower()
+    assert reviews(api, rid, "reject").status_code == 201
 
 
-def test_approve_refused_when_the_evidence_no_longer_matches_the_suite(api):
+def test_approve_refused_when_the_evidence_no_longer_matches_the_suite(api, docker_mode):
     rid = wait(api, create(api)["id"])["id"]
     with db.connect() as c:  # a write that bypassed the API: the suite differs from the evidence
         c.execute("UPDATE runs SET test_cases = ? WHERE id = ?", ('[{"id": "other"}]', rid))
@@ -58,7 +60,7 @@ def test_approve_refused_when_the_evidence_no_longer_matches_the_suite(api):
 
 # ---------- 2. changed inputs on a finished run are verified again ----------
 
-def test_patching_test_cases_on_a_completed_run_reverifies(api):
+def test_patching_test_cases_on_a_completed_run_reverifies(api, docker_mode):
     rid = wait(api, create(api)["id"])["id"]
     r = api.patch(f"/api/runs/{rid}", json={"test_cases": CASES + [NEW_CASE]}).json()
     assert r["status"] == "pending" and r["evidence"] is None and r["verification"] is None
@@ -98,7 +100,7 @@ def test_a_run_created_without_test_cases_starts_when_they_are_added(api, gemini
 
 # ---------- 3. an earlier approve is not current after a change ----------
 
-def test_earlier_approve_is_not_current_after_inputs_change(api):
+def test_earlier_approve_is_not_current_after_inputs_change(api, docker_mode):
     rid = wait(api, create(api)["id"])["id"]
     assert api.post(f"/api/runs/{rid}/reviews", json=APPROVE).status_code == 201
     api.patch(f"/api/runs/{rid}", json={"test_cases": CASES + [NEW_CASE]})

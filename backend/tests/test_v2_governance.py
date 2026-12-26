@@ -73,7 +73,7 @@ def test_stale_review_and_edit_are_refused(client):
     assert client.get(f"/api/runs/{rid}").json()["python_source"] == "a=2\n"
 
 
-def test_approval_is_not_current_after_the_candidate_is_replaced_with_reports(api):
+def test_approval_is_not_current_after_the_candidate_is_replaced_with_reports(api, docker_mode):
     rid = wait(api, create(api)["id"])["id"]
     approved = api.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "approve",
                                                           "expected_candidate_sha256": sha(api, rid)}).json()
@@ -82,7 +82,9 @@ def test_approval_is_not_current_after_the_candidate_is_replaced_with_reports(ap
     # candidate and a report in one PATCH: v1 kept the old approval current here
     api.patch(f"/api/runs/{rid}", json={"python_source": "other = 1\n", "evidence": {"note": "legacy"}})
     export = api.get(f"/api/runs/{rid}/export").json()
-    assert export["latest_human_decision"] is None and export["reviews"][-1]["decision"] == "approve"
+    assert export["latest_human_decision"] is None
+    assert [r["decision"] for r in export["reviews"]] == ["approve", "needs_changes"]  # kept, then retired
+    assert export["reviews"][-1]["target"] == "system:inputs-changed"
 
 
 def test_edit_and_repair_keep_the_version_history(api, mismatched):
@@ -190,7 +192,7 @@ def test_proposals_separate_inputs_from_expectations(api, mismatched):
 def test_repair_is_proposed_then_applied_by_a_person_and_reverified(api, mismatched, monkeypatch):
     client = Repairer(monkeypatch)
     approve = api.post(f"/api/runs/{mismatched}/reviews", json={"reviewer": "r", "decision": "approve"})
-    assert approve.status_code == 201
+    assert approve.status_code == 409  # a mismatch can be repaired or rejected, never approved
     r = propose(api, mismatched)
     assert r.status_code == 201, r.text
     p = r.json()

@@ -121,7 +121,7 @@ def test_mock_execution_stays_labelled_mock(api, monkeypatch):
     assert (execution["status"], execution["configured_mode"], execution["coverage"]) == ("mock", "mock", "complete")
     assert "NOT produced by real sandbox execution" in export["notice"]
     assert run["progress"]["message"].startswith("Human review required")
-    assert approve(api, run["id"]) == 201  # unchanged: mock evidence is labelled, not refused
+    assert approve(api, run["id"]) == 409  # mock evidence is labelled, and cannot be approved
 
     # The same complete records, stamped by the real runner, are what real_sandbox means.
     with db.connect() as c:

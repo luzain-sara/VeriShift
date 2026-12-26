@@ -1,11 +1,13 @@
 """REAL end-to-end sandbox tests. Skipped unless Docker is reachable.
 Prereq: sh sandbox/build.sh"""
 import os
+import subprocess
 from pathlib import Path
 import pytest
 from app.executor import sandbox
 from app.pipeline.verification import missing_outputs, report_from_results
 from app.reports import ComparisonPolicy
+from tests.test_pipeline_runtime import api, create, gemini, wait  # noqa: F401
 from app.schemas import ExecStatus, Language, TestCase
 
 ok, why = sandbox.docker_available()
@@ -210,3 +212,18 @@ def test_bytes_that_are_not_text(batch, python, differing):
                                    python_results=[modern], policy=ComparisonPolicy()).cases[0]
     assert [d.channel for d in compared.diffs] == differing
     assert compared.verdict == ("mismatch" if differing else "match")
+
+
+# ---- approval of evidence produced by the real sandbox, through the API ----
+
+def test_real_evidence_can_be_approved(api, monkeypatch):
+    monkeypatch.setattr(sandbox, "DEFAULT_RUNNER", subprocess.run)  # the gemini fixture fakes it
+    cobol = ('       IDENTIFICATION DIVISION.\n       PROGRAM-ID. T.\n       PROCEDURE DIVISION.\n'
+             '       MAIN-PARA.\n           DISPLAY "HI".\n           STOP RUN.\n')
+    run = wait(api, create(api, cobol_source=cobol, python_source="print('HI')\n",
+                           test_cases=[{"id": "r1", "stdin": ""}])["id"])
+    assert run["status"] == "completed", run["progress"]
+    assert run["evidence"]["execution_mode"] == "docker"
+    response = api.post(f"/api/runs/{run['id']}/reviews", json={"reviewer": "r", "decision": "approve"})
+    assert response.status_code == 201, response.json()
+    assert api.get(f"/api/runs/{run['id']}/export").json()["latest_human_decision"] == "approve"

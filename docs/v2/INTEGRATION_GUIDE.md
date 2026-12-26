@@ -181,15 +181,15 @@ Treat `null` as "nothing ran", never as a default mode.
 One limit: a `timeout` is taken from the sandbox, which does not yet confirm that the program had started, so a
 hung Docker daemon would count as execution (open item, sandbox owner).
 
-Review objects carry no mode, so show the mode beside the approve button: **the API does not refuse approval of
-mock evidence.**
+Review objects carry no mode. **The API refuses approval of mock evidence**, so show the mode beside the
+approve button.
 
 ### 4.4 Review
 
 `POST /api/runs/{run_id}/reviews` `{"reviewer", "decision", "comment"?, "expected_candidate_sha256"}`.
-`decision` is `approve`, `reject` or `needs_changes`. `approve` is refused (409) unless the run is completed
-and the evidence is ready for review. An approval stops being current when the candidate or the test suite
-changes.
+`decision` is `approve`, `reject` or `needs_changes`. `approve` is refused (409) unless the run is completed,
+every case matched in real Docker execution, and the evidence is the server's own for this candidate and suite.
+An approval stops being current when the candidate, the test suite or the stored results change.
 
 ### 4.5 Which calls need the candidate SHA
 

@@ -15,6 +15,7 @@ from tests.fakedocker import mounts, ran, volume
 from tests.test_pipeline_runtime import (CASES, api, create, fake_docker, gemini, store, wait,  # noqa: F401
                                          candidate_source)
 
+pytestmark = pytest.mark.usefixtures("docker_mode")
 CASE = TestCase(id="T", output_files=["OUT"])
 
 
@@ -169,15 +170,14 @@ def test_byte_mismatch_survives_storage_and_rebuild(api, monkeypatch):
     assert build_review_report(store.get(run["id"]))["issues"] == []
 
 
-@pytest.mark.parametrize("data, status", [("\ufffd".encode(), 409), (b"x", 201)],
-                         ids=["ambiguous", "unambiguous"])
-def test_legacy_results_need_reverification_only_when_ambiguous(api, monkeypatch, data, status):
+@pytest.mark.parametrize("data, reason", [("\ufffd".encode(), "replacement characters"),
+                                          (b"x", "not produced by this server")], ids=["ambiguous", "unambiguous"])
+def test_rewritten_legacy_results_need_reverification(api, monkeypatch, data, reason):
     writing(monkeypatch, data, data)
     run = verified(api)
     forget_byte_identity(run["id"])
     response = approve(api, run)
-    assert response.status_code == status, response.json()
-    assert status == 201 or "replacement characters" in response.json()["detail"]
+    assert response.status_code == 409 and reason in response.json()["detail"], response.json()
 
 
 def test_a_genuine_replacement_character_recorded_now_can_be_approved(api, monkeypatch):

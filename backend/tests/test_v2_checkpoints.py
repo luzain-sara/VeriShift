@@ -24,7 +24,7 @@ def restore(api, rid: int, version: int, sha: str):
                     json={"editor": "asha", "expected_candidate_sha256": sha})
 
 
-def test_restoring_keeps_history_and_drops_evidence_and_approval(api):
+def test_restoring_keeps_history_and_drops_evidence_and_approval(api, docker_mode):
     rid = wait(api, create(api, python_source=GOOD)["id"])["id"]
     api.post(f"/api/runs/{rid}/reviews", json={"reviewer": "asha", "decision": "approve"})
     assert api.get(f"/api/runs/{rid}/export").json()["latest_human_decision"] == "approve"

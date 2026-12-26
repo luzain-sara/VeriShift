@@ -13,6 +13,7 @@ from tests.test_v2_governance import Repairer
 from tests.test_pipeline_runtime import (CASES, api, create, fake_docker, gemini, wait,  # noqa: F401
                                          candidate_source)
 
+pytestmark = pytest.mark.usefixtures("docker_mode")
 APPROVE = {"reviewer": "r", "decision": "approve"}
 DECLARED = [case | {"output_files": ["OUT.DAT"]} for case in CASES]
 

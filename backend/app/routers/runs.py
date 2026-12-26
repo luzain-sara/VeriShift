@@ -10,7 +10,6 @@ from .. import cancellation, usage_store, db, governance, pipeline_hooks
 from ..encodable import has_unencodable
 from ..errors import api_error
 from ..governance import SYSTEM_TARGET
-from ..pipeline.review import build_review_report
 from ..projects import store as project_store
 from ..projects.dependencies import resolve_module
 from ..provenance import build_provenance, execution_summary
@@ -143,6 +142,8 @@ def get_run_v2(conn, run_id: int) -> dict:
 
 
 def _set(conn, run_id: int, fields: dict, *, origin: str = "update") -> None:
+    if fields.keys() & {"status", *INPUT_KEYS, *REPORT_KEYS}:  # only apply_update may seal it again
+        conn.execute("UPDATE runs SET evidence_seal = NULL WHERE id = ?", (run_id,))
     if fields.get("python_source") is not None:
         governance.record_version(conn, run_id, fields["python_source"], origin)
     for k, v in fields.items():
@@ -274,11 +275,27 @@ def apply_update(run_id: int, body: RunResultsUpdate,
             raise HTTPException(409, "cannot change the Python candidate or test cases while the run is running; "
                                      "wait for it to finish")
         edited = bool(changed) and not internal and not any(k in fields for k in REPORT_KEYS)
+        if not internal:  # resending what is already stored changes nothing, so it must not break the seal
+            for k in INPUT_KEYS:
+                if k not in changed:
+                    fields.pop(k, None)
+            if fields.get("status") == old.value:
+                del fields["status"]
+        overwrites = not internal and bool(fields.keys() & {"status", *INPUT_KEYS, *REPORT_KEYS})
+        approved = overwrites and governance.current_decision(
+            [dict(x) for x in c.execute("SELECT * FROM reviews WHERE run_id = ? ORDER BY id", (run_id,))],
+            cur) == ReviewDecision.approve.value
         _set(c, run_id, fields, origin="pipeline" if internal else "patch")
+        if internal and fields.get("evidence") is not None:
+            stored = _get(c, run_id)
+            if stored["status"] == RunStatus.completed.value:
+                c.execute("UPDATE runs SET evidence_seal = ? WHERE id = ?", (governance.evidence_seal(stored), run_id))
         if edited:
             what = " and ".join({"python_source": "Python candidate", "test_cases": "test cases"}[k] for k in changed)
             _invalidate(c, run_id, f"{what[0].upper()}{what[1:]} changed; previous reports cleared")
             _mark_inputs_changed(c, run_id, f"{what[0].upper()}{what[1:]} changed; earlier decisions no longer apply")
+        elif approved:
+            _mark_inputs_changed(c, run_id, "Results were overwritten through the API; the approval no longer applies")
         return _get(c, run_id), edited
 
 
@@ -389,10 +406,14 @@ def export_run(run_id: RunId):
         provenance = build_provenance(c, r)
         ai_usage = usage_store.listing(c, run_id)
     view = _evidence_view(r)
+    notice = _execution_notice(view)
+    if r["evidence"] is not None and r.get("evidence_seal") != governance.evidence_seal(r):
+        notice = " ".join(filter(None, [notice, "This evidence does not carry this server's verification seal "
+                                                "and cannot support an approval."]))
     doc = {
         "export_schema_version": "1",
         "exported_at": datetime.now(timezone.utc).isoformat(),
-        "notice": _execution_notice(view),
+        "notice": notice,
         "run": Run.model_validate(r).model_dump(mode="json"),
         "evidence_view": view,
         "reviews": reviews,
@@ -405,15 +426,6 @@ def export_run(run_id: RunId):
         "Content-Disposition": f'attachment; filename="verishift-run-{run_id}.json"'})
 
 
-def approval_blockers(r: dict) -> list[str]:
-    """Why an approve would be refused now; empty when it is allowed. Mock evidence is not
-    refused: the review report and the export both say it was not real sandbox execution."""
-    if r["status"] != RunStatus.completed.value:
-        return [f"the run is {r['status']}, not completed"]
-    report = build_review_report(Run.model_validate(r))
-    return [] if report["ready_for_human_review"] else (report["issues"] or ["evidence is not ready for review"])
-
-
 @router.post("/{run_id}/reviews", response_model=Review, status_code=201)
 def add_review(run_id: RunId, body: ReviewInput):
     """Record a human decision. An `approve` is refused (409) unless the run is completed and
@@ -424,7 +436,7 @@ def add_review(run_id: RunId, body: ReviewInput):
         r = _get(c, run_id)
         _check_expected(r, body.expected_candidate_sha256)
         if body.decision == ReviewDecision.approve:
-            blockers = approval_blockers(r)
+            blockers = governance.approval_blockers(r)
             if blockers:
                 raise HTTPException(409, "cannot approve: the run is not ready for review (" + "; ".join(blockers) + ")")
         review_id = governance.add_review(c, run_id, body.reviewer, body.decision.value, body.comment, body.target)

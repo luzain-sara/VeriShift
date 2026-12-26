@@ -18,6 +18,14 @@ def client(tmp_path, monkeypatch):
         yield c
 
 
+@pytest.fixture
+def docker_mode(monkeypatch):
+    """Label the FAKE runner's results as Docker. Mock evidence cannot be approved, so tests of
+    approval need this; only test_docker_integration.py shows that real execution is approvable."""
+    from app.executor import sandbox
+    monkeypatch.setattr(sandbox, "_resolve", lambda runner: (runner or sandbox.DEFAULT_RUNNER, "docker"))
+
+
 # ---- execution-kind labels: every test is tagged so results can be reported by kind ----
 #   real_docker : requires a real Docker daemon (skipped when unavailable)
 #   mock_docker : exercises the executor with a FAKE docker runner
