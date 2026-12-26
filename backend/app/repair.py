@@ -9,11 +9,12 @@ from fastapi import HTTPException
 from . import db, governance
 from .encodable import has_unencodable
 from .errors import api_error
+from .pipeline.review import observed_execution
 from .pipeline.contracts import Budget, BudgetExceeded, ProtocolSpec
 from .pipeline.intelligence import GoogleGeminiGateway, IntelligenceError, suggest_repair
 from .pipeline.orchestration import _rules
 from .pipeline_runtime.limits import budget_settings, gateway_settings
-from .provenance import current_evidence
+from .provenance import current_evidence, observed_mode
 from .routers import runs
 
 MAX_EVIDENCE_CASES = 10
@@ -71,7 +72,9 @@ def view(conn, row: dict, run: dict) -> dict:
                 after = {"status": "pending"}
             else:
                 report = evidence.verification
-                after = {"status": "executed", "execution_mode": evidence.execution_mode, "total": report.total,
+                coverage = observed_execution(report)["coverage"]
+                status = {"none": "not_executed", "partial": "incomplete", "complete": "executed"}[coverage]
+                after = {"status": status, "execution_mode": observed_mode(evidence), "total": report.total,
                          "matched": report.matched, "mismatched": report.mismatched, "errored": report.errored}
     result["verification_after"] = after
     return result

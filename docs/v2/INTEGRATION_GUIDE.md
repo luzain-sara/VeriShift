@@ -135,18 +135,36 @@ If the server has no Gemini configuration, a new run stays `pending` and is neve
 Responses that start verification say `"reverification": "no_pipeline_registered"` then. Show that; do not
 spin forever. Runs cannot be cancelled.
 
-### 4.3 Execution mode: always show it
+### 4.3 Execution: show what ran, not what was configured
 
-| Field | Where |
+**`execution_mode` does not mean something ran.** It names the sandbox that was configured, and it is stamped
+before any program starts. A run on a machine without Docker still says `"docker"` in its reports.
+
+| Configured (not evidence of execution) | Where |
 |---|---|
-| `execution_modes` (list) | `GET .../evidence`, export `evidence_view` |
 | `verification.execution_mode`, `mutation.execution_mode`, `evidence.execution_mode` | run and evidence reports |
+| `execution_modes` (list) | `GET .../evidence`, export `evidence_view` |
 | `results[].execution_mode` | `POST /api/execute` |
-| `execution_mode` | `.../rules`, `.../extracted-rules`, `.../test-proposals`, checkpoint entries |
-| `execution_mode_before`, `verification_after.execution_mode` | repair proposals |
-| `provenance.execution.status` (`not_run`, `mock`, `real_sandbox`) | export |
 
-`docker` is real sandbox execution. `mock` is a development double and proves nothing: label it on screen.
+**Observed** execution of the current candidate is the `execution` object: `GET .../evidence` → `execution`,
+export → `evidence_view.execution` and `provenance.execution`.
+
+| Field | Values |
+|---|---|
+| `status` | `real_sandbox`, `mock`, or `not_run` when no program ran (whatever was configured) |
+| `configured_mode` | `docker`, `mock`, or `null` without current evidence |
+| `coverage` | `none`, `partial`, `complete` (every case ran on both sides) |
+| `cases_total`, `cases_executed` | `cases_executed` counts cases where the COBOL and the Python both ran |
+| `verification`, `failing_cases` | counts and failed verdicts, kept even when nothing ran |
+
+Badge rule: show real execution only for `status: real_sandbox`; show it as incomplete unless
+`coverage: complete`; show "not executed" for `not_run`; show `mock` as proving nothing. A side counts as run when
+its status is `ok`, `runtime_error` or `timeout`, never for `compile_error` or `infra_error`. A program that ran
+may still have failed: read `verification` too.
+
+These fields are `null` unless something ran: `execution_mode` in `.../rules`, `.../extracted-rules`,
+`.../test-proposals` and checkpoint entries, and `verification_after.execution_mode` of a repair proposal.
+
 Review objects carry no mode, so show the mode beside the approve button: **the API does not refuse approval of
 mock evidence.**
 
@@ -177,7 +195,8 @@ Without it on a review or an edit, a client can act on a candidate its user neve
 3. Poll `GET .../repair-proposals` until the status leaves `generating`:
    `proposed` (show `diff`, `reason`, `uncertainties`), `failed` (`error_code`), `stale` or `cancelled`.
 4. A person applies or rejects. Applying creates a new, **unverified** candidate version and requests
-   verification; `verification_after` then goes from `pending` to `executed`.
+   verification; `verification_after` then goes from `pending` to `executed`, `incomplete` (some cases did not
+   run) or `not_executed` (nothing ran). Only `executed` with no mismatch or error shows the repair worked.
 
 There is no percentage for a repair: only the status. Cancelling does not recall the Gemini request; its
 answer is discarded and the attempt still counts (2 per candidate by default). A server restart marks a

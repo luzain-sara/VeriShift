@@ -115,7 +115,7 @@ It imports `samples/v2/loan_project` (the loan program split into three copybook
 Python candidate, so **Gemini translates it live**, then verifies it against the COBOL with the 10-case suite
 `frontend/src/samples/loan_processing_initial_suite.json`.
 
-Expected: `status: completed`, `execution: {"status": "real_sandbox", ... "mismatched": 0, "errored": 0}`,
+Expected: `status: completed`, `execution: {"status": "real_sandbox", "coverage": "complete", ... "mismatched": 0, "errored": 0}`,
 `mutation:` totals, `derived contracts:` with six rules (balance, rate and days range rejection; interest;
 penalty; total), then `RESULT: PASS`.
 

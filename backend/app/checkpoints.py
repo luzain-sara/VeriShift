@@ -8,7 +8,7 @@ import json
 from . import db, governance
 from .errors import api_error
 from .projects import store
-from .provenance import current_evidence
+from .provenance import current_evidence, observed_mode
 from .routers import runs
 
 
@@ -58,7 +58,7 @@ def create(project_id: int, name: str, created_by: str) -> dict:
                             "candidate_sha256": governance.sha(run["python_source"]),
                             "suite_sha256": governance.suite_sha(run["test_cases"]),
                             "status": run["status"],
-                            "execution_mode": evidence.execution_mode if evidence else None,
+                            "execution_mode": observed_mode(evidence),
                             "decision": governance.current_decision(reviews, run)})
         if not entries:
             raise api_error(409, "no_runs", "the project has no runs to checkpoint")

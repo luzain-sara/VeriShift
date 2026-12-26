@@ -13,7 +13,7 @@ from ..governance import SYSTEM_TARGET
 from ..pipeline.review import build_review_report
 from ..projects import store as project_store
 from ..projects.dependencies import resolve_module
-from ..provenance import build_provenance
+from ..provenance import build_provenance, execution_summary
 from ..reports import validate_versioned
 from ..schemas import ReviewCreate, ReviewDecision, RunCreate, RunResultsUpdate, RunStatus, TestCase
 from ..schemas_v2 import CandidateEdit, Review, Run
@@ -323,7 +323,21 @@ def _evidence_view(r: dict) -> dict:
                     if isinstance((rep := r.get(k)), dict) and "execution_mode" in rep})
     return {"run_id": r["id"], "status": r["status"], "candidate_sha256": cand,
             "evidence": r["evidence"], "verification": r["verification"], "mutation": r["mutation"],
-            "execution_modes": modes, "stale": bool(stale), "stale_reasons": stale}
+            "execution_modes": modes, "execution": execution_summary(r),
+            "stale": bool(stale), "stale_reasons": stale}
+
+
+def _execution_notice(view: dict) -> str | None:
+    execution, notes = view["execution"], []
+    if "mock" in view["execution_modes"]:
+        notes.append("Reports marked execution_mode='mock' were NOT produced by real sandbox execution.")
+    if execution["configured_mode"] and execution["coverage"] == "none":
+        notes.append("No program was executed. execution_mode values name the configured sandbox "
+                     "and are not evidence of execution.")
+    elif execution["coverage"] == "partial":
+        notes.append(f"Execution was incomplete: {execution['cases_executed']} of {execution['cases_total']} "
+                     "cases ran on both sides.")
+    return " ".join(notes) or None
 
 
 @router.get("/{run_id}/evidence")
@@ -344,8 +358,7 @@ def export_run(run_id: RunId):
     doc = {
         "export_schema_version": "1",
         "exported_at": datetime.now(timezone.utc).isoformat(),
-        "notice": ("Reports marked execution_mode='mock' were NOT produced by real sandbox execution."
-                   if "mock" in view["execution_modes"] else None),
+        "notice": _execution_notice(view),
         "run": Run.model_validate(r).model_dump(mode="json"),
         "evidence_view": view,
         "reviews": reviews,

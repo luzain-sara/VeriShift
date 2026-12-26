@@ -3,12 +3,25 @@ import hashlib
 import json
 
 from app.reports import EvidenceReport, validate_versioned
-from app.schemas import Run
+from app.schemas import ExecStatus, Run
 from .contracts import source_sha256
 from .verification import report_from_results
 
 
 SUITE_BINDING = 'Input-suite SHA256: '
+NOTHING_EXECUTED = 'No program was executed in the sandbox; execution_mode names the configured sandbox only.'
+# The statuses that mean a program ran to an outcome. compile_error and infra_error mean it did not.
+_RAN = (ExecStatus.ok, ExecStatus.runtime_error, ExecStatus.timeout)
+
+
+def observed_execution(verification) -> dict:
+    """What the recorded results show was executed. A report's execution_mode only names the
+    configured sandbox: it is stamped before anything runs."""
+    cases = verification.cases if verification else []
+    both = sum(c.cobol.status in _RAN and c.python.status in _RAN for c in cases)
+    any_ran = any(side.status in _RAN for c in cases for side in (c.cobol, c.python))
+    coverage = 'none' if not any_ran else 'complete' if both == len(cases) else 'partial'
+    return {'coverage': coverage, 'cases_total': len(cases), 'cases_executed': both}
 
 
 def test_suite_sha256(cases) -> str:
@@ -63,12 +76,20 @@ def build_review_report(run: Run) -> dict:
         if any(not set(g.target_mutant_ids) <= targets.keys() or not any(
                 g.id in targets[t].killed_by for t in g.target_mutant_ids if t in targets) for g in accepted):
             issues.append('Accepted generated target claims lack supporting final mutation evidence.')
+    coverage = observed_execution(verified)['coverage']
+    if coverage == 'none':
+        notice = NOTHING_EXECUTED
+    elif evidence.execution_mode == 'mock':
+        notice = 'MOCK runtime evidence; no real sandbox execution.'
+    elif coverage == 'partial':
+        notice = 'Sandbox execution was incomplete; some cases did not run.'
+    else:
+        notice = 'Sandbox execution recorded; this does not establish complete equivalence.'
     return {'run_id': run.id, 'status': run.status.value,
             'ready_for_human_review': run.status == 'completed' and not issues,
             'execution_mode': evidence.execution_mode,
-            'real_execution': evidence.execution_mode == 'docker',
-            'notice': 'MOCK runtime evidence; no real sandbox execution.' if evidence.execution_mode == 'mock' else
-                      'Sandbox execution recorded; this does not establish complete equivalence.',
+            'real_execution': evidence.execution_mode == 'docker' and coverage == 'complete',
+            'notice': notice,
             'candidate_sha256': evidence.candidate_sha256,
             'verification': {'total': verified.total, 'matched': verified.matched,
                              'mismatched': verified.mismatched, 'errored': verified.errored} if verified else None,

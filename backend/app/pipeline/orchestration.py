@@ -11,7 +11,7 @@ from .gaps import strengthen
 from .intelligence import IntelligenceError, modernize
 from .mutation import mutate, retest_mutations
 from .verification import verify
-from .review import SUITE_BINDING, test_suite_sha256
+from .review import NOTHING_EXECUTED, SUITE_BINDING, observed_execution, test_suite_sha256
 from .semantics import refine_mappings
 
 # One process-wide coordinator lock avoids concurrent writes through the minimal RunStore.
@@ -151,12 +151,18 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
                 limitations=list(dict.fromkeys(limitations)) + [SUITE_BINDING + test_suite_sha256(report_cases)])
             # Round-trip strict public validation before making the complete result visible.
             evidence = EvidenceReport.model_validate(evidence.model_dump(mode='json'))
+            if status == 'completed':
+                message = 'Human review required; passing tests do not prove equivalence.'
+            elif observed_execution(baseline)['coverage'] == 'none':
+                message = 'No program was executed; analysis incomplete and this run cannot be approved.'
+            else:
+                message = 'Analysis incomplete; this run cannot be approved. See the verification errors.'
             write(status=status, test_cases=list(report_cases),
                   verification=evidence.verification.model_dump(mode='json'),
                   mutation=evidence.mutation.model_dump(mode='json') if evidence.mutation else None,
                   evidence=evidence.model_dump(mode='json'),
                   progress={'stage': 'awaiting_review' if status == 'completed' else 'incomplete',
-                            'message': 'Human review required; passing tests do not prove equivalence.'})
+                            'message': message})
             return evidence
 
         write(status='running', verification=None, mutation=None, evidence=None, progress={'stage': stage})
@@ -188,6 +194,8 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
             limitations.append('MOCK execution evidence; no real COBOL or Python sandbox execution is established.')
         if baseline.errored:
             limitations.append('Baseline execution incomplete; mutation analysis was not attempted.')
+            if observed_execution(baseline)['coverage'] == 'none':
+                limitations.append(NOTHING_EXECUTED)
             return publish('failed', cases)
         if baseline.mismatched:
             limitations.append('Actual candidate differs from COBOL; mutation scoring requires a matching baseline.')

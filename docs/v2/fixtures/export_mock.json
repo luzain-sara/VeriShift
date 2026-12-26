@@ -840,6 +840,20 @@
       "execution_modes": [
         "mock"
       ],
+      "execution": {
+        "status": "mock",
+        "configured_mode": "mock",
+        "coverage": "complete",
+        "cases_total": 2,
+        "cases_executed": 2,
+        "verification": {
+          "total": 2,
+          "matched": 2,
+          "mismatched": 0,
+          "errored": 0
+        },
+        "failing_cases": []
+      },
       "stale": false,
       "stale_reasons": []
     },
@@ -2295,6 +2309,10 @@
       },
       "execution": {
         "status": "mock",
+        "configured_mode": "mock",
+        "coverage": "complete",
+        "cases_total": 2,
+        "cases_executed": 2,
         "verification": {
           "total": 2,
           "matched": 2,

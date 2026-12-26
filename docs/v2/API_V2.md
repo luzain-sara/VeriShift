@@ -189,7 +189,7 @@ alone. Snapshots are never modified and nothing is written to a source repositor
 | `candidate_violates_contract` | the Python differs from the stated rule |
 | `reference_contradicts_contract` | the original COBOL differs; the contract or rule is wrong |
 
-Always show `execution_mode` beside the status: `mock` is not real evidence.
+Always show `execution_mode` beside the status: `mock` is not real evidence, and `null` means nothing ran.
 
 `POST /api/runs/{id}/rules/{rule_id}/contract` `{"reviewer", "contract"}`. Numbers are strings. Types:
 
@@ -283,8 +283,8 @@ up to the Gemini request timeout. With `"background": true` it answers `202` wit
 list. A generating proposal can be cancelled: the Gemini request is not recalled, its answer is discarded and
 the attempt still counts. At most `VERISHIFT_MAX_REPAIRS` (default 2) attempts per candidate. Creating a proposal
 changes nothing. Applying it makes a new candidate version, clears evidence, records `needs_changes` and requests
-verification. `verification_after.status` is `pending`, `executed` (with counts and `execution_mode`) or
-`superseded`. Statuses: `generating`, `proposed`, `applied`, `rejected`, `stale`, `failed`, `cancelled`.
+verification. `verification_after.status` is `pending`, `executed`, `incomplete` or
+`not_executed` (with counts; `execution_mode` is `null` when nothing ran) or `superseded`. Statuses: `generating`, `proposed`, `applied`, `rejected`, `stale`, `failed`, `cancelled`.
 
 ## Errors on v2 routes
 

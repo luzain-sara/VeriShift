@@ -190,7 +190,14 @@ Lightweight; the UI polls it every 1.5 s while `status == "running"`.
   "status": "completed",
   "candidate_sha256": "5444d3...",      // sha256 of the CURRENT python_source (UTF-8), or null
   "evidence": {...} , "verification": {...}, "mutation": {...},   // as stored (may be null)
-  "execution_modes": ["mock"],          // distinct execution_mode values found in the stored reports
+  "execution_modes": ["mock"],          // configured sandbox stamped on the stored reports; NOT proof of execution
+  "execution": {                        // observed execution of the current candidate
+    "status": "mock",                   // "real_sandbox" | "mock" | "not_run" (no program ran)
+    "configured_mode": "mock",          // "docker" | "mock" | null
+    "coverage": "complete",             // "none" | "partial" | "complete"
+    "cases_total": 2, "cases_executed": 2,
+    "verification": {"total": 2, "matched": 2, "mismatched": 0, "errored": 0}, "failing_cases": []
+  },
   "stale": true,
   "stale_reasons": ["evidence was produced for a different candidate"]
 }
@@ -204,7 +211,8 @@ The response has the header `Content-Disposition: attachment; filename="verishif
 {
   "export_schema_version": "1",
   "exported_at": "2026-12-12T09:14:00+00:00",
-  "notice": "Reports marked execution_mode='mock' were NOT produced by real sandbox execution.",  // or null
+  "notice": "Reports marked execution_mode='mock' were NOT produced by real sandbox execution.",  // or null;
+                                        // also says when no program ran or only some cases did
   "run": Run,
   "evidence_view": { /* same as GET /evidence */ },
   "reviews": [ Review ],

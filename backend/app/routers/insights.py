@@ -13,7 +13,7 @@ from ..pipeline.intelligence import IntelligenceError
 from ..pipeline.proposals import propose
 from ..pipeline.rule_contracts import CONTRACT, suggest_contracts
 from ..pipeline_runtime.limits import budget_settings
-from ..provenance import current_evidence, extracted_view, reviewed_contracts, rules_view
+from ..provenance import current_evidence, extracted_view, observed_mode, reviewed_contracts, rules_view
 from . import runs
 
 router = APIRouter(prefix="/api/runs", tags=["run-insights"])
@@ -146,7 +146,7 @@ def test_proposals(run_id: RunId):
     derived = [(rule["id"], CONTRACT.validate_python(item["contract"], strict=False))
                for rule in extract(run["cobol_source"])["rules"] for item in rule["contracts"]]
     return {"run_id": run_id, "evidence_current": evidence is not None,
-            "execution_mode": evidence.execution_mode if evidence else None,
+            "execution_mode": observed_mode(evidence),
             **propose(run["test_cases"] or [], contracts, mutants, mismatched, derived)}
 
 

@@ -4,7 +4,7 @@ from typing import Optional
 
 from . import db, governance
 from .pipeline.extraction import extract
-from .pipeline.review import build_review_report
+from .pipeline.review import build_review_report, observed_execution
 from .pipeline.rule_contracts import CONTRACT, evaluate, rule_status
 from .projects import store as project_store
 from .projects.dependencies import resolve_module, source_refs
@@ -23,6 +23,13 @@ def current_evidence(run: dict) -> Optional[EvidenceReport]:
     except ValueError:
         return None
     return evidence if evidence.verification is not None else None
+
+
+def observed_mode(evidence: Optional[EvidenceReport]) -> Optional[str]:
+    """The sandbox that actually ran something for this evidence, or None."""
+    if evidence is None or observed_execution(evidence.verification)["coverage"] == "none":
+        return None
+    return evidence.execution_mode
 
 
 def reviewed_contracts(conn, run: dict) -> dict[str, dict]:
@@ -66,7 +73,7 @@ def rules_view(conn, run: dict) -> list[dict]:
                          for side, key in (("reference", "cobol"), ("candidate", "python"))}
                 view["evaluation"] = sides
                 view["verification_status"] = rule_status(sides["reference"], sides["candidate"])
-                view["execution_mode"] = evidence.execution_mode
+                view["execution_mode"] = observed_mode(evidence)
         views.append(view)
     return views
 
@@ -95,15 +102,18 @@ def extracted_view(conn, run: dict) -> dict:
             rule["contracts"].append({k: stored[k] for k in ("contract", "provenance", "reviewer", "created_at")}
                                      | check(stored["contract"]))
     return report | {"cobol_sha256": governance.sha(run["cobol_source"]),
-                     "execution_mode": evidence.execution_mode if evidence else None}
+                     "execution_mode": observed_mode(evidence)}
 
 
 def execution_summary(run: dict) -> dict:
     evidence = current_evidence(run)
     if evidence is None:
-        return {"status": "not_run", "verification": None, "failing_cases": []}
+        return {"status": "not_run", "configured_mode": None, **observed_execution(None),
+                "verification": None, "failing_cases": []}
     report = evidence.verification
-    return {"status": "mock" if evidence.execution_mode == "mock" else "real_sandbox",
+    # not_run whenever no program ran, whatever sandbox was configured; the errors stay listed.
+    return {"status": {"docker": "real_sandbox", "mock": "mock", None: "not_run"}[observed_mode(evidence)],
+            "configured_mode": evidence.execution_mode, **observed_execution(report),
             "verification": {"total": report.total, "matched": report.matched,
                              "mismatched": report.mismatched, "errored": report.errored},
             "failing_cases": [{"test_case_id": c.test_case_id, "verdict": c.verdict}

@@ -6393,12 +6393,15 @@
             "title": "Mutation"
           },
           "execution_modes": {
-            "description": "'docker' and/or 'mock', from the stored reports",
+            "description": "Configured sandbox stamped on the stored reports ('docker' and/or 'mock'). Not evidence that anything ran: use execution.",
             "items": {
               "type": "string"
             },
             "title": "Execution Modes",
             "type": "array"
+          },
+          "execution": {
+            "$ref": "#/components/schemas/ExecutionSummary"
           },
           "stale": {
             "title": "Stale",
@@ -6420,6 +6423,7 @@
           "verification",
           "mutation",
           "execution_modes",
+          "execution",
           "stale",
           "stale_reasons"
         ],
@@ -6455,8 +6459,10 @@
         "type": "object"
       },
       "ExecutionSummary": {
+        "description": "Observed execution of the current candidate.",
         "properties": {
           "status": {
+            "description": "not_run when no program ran, whatever sandbox was configured",
             "enum": [
               "not_run",
               "mock",
@@ -6464,6 +6470,39 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "configured_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "docker",
+                  "mock"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Configured Mode"
+          },
+          "coverage": {
+            "enum": [
+              "none",
+              "partial",
+              "complete"
+            ],
+            "title": "Coverage",
+            "type": "string"
+          },
+          "cases_total": {
+            "title": "Cases Total",
+            "type": "integer"
+          },
+          "cases_executed": {
+            "description": "Cases where both the COBOL and the Python program ran",
+            "title": "Cases Executed",
+            "type": "integer"
           },
           "verification": {
             "anyOf": [
@@ -6485,6 +6524,10 @@
         },
         "required": [
           "status",
+          "configured_mode",
+          "coverage",
+          "cases_total",
+          "cases_executed",
           "verification",
           "failing_cases"
         ],
@@ -8493,6 +8536,8 @@
             "enum": [
               "pending",
               "executed",
+              "incomplete",
+              "not_executed",
               "superseded"
             ],
             "title": "Status",

@@ -99,7 +99,9 @@ class EvidenceView(BaseModel):
     evidence: Optional[dict]
     verification: Optional[dict]
     mutation: Optional[dict]
-    execution_modes: list[str] = Field(..., description="'docker' and/or 'mock', from the stored reports")
+    execution_modes: list[str] = Field(..., description="Configured sandbox stamped on the stored reports "
+                                       "('docker' and/or 'mock'). Not evidence that anything ran: use execution.")
+    execution: "ExecutionSummary"
     stale: bool
     stale_reasons: list[str]
 
@@ -370,7 +372,7 @@ class VersionRestored(BaseModel):
 
 
 class VerificationAfter(BaseModel):
-    status: Literal["pending", "executed", "superseded"]
+    status: Literal["pending", "executed", "incomplete", "not_executed", "superseded"]
     execution_mode: Optional[str] = None
     total: Optional[int] = None
     matched: Optional[int] = None
@@ -447,7 +449,13 @@ class ExecutionCounts(BaseModel):
 
 
 class ExecutionSummary(BaseModel):
-    status: Literal["not_run", "mock", "real_sandbox"]
+    """Observed execution of the current candidate."""
+    status: Literal["not_run", "mock", "real_sandbox"] = Field(
+        ..., description="not_run when no program ran, whatever sandbox was configured")
+    configured_mode: Optional[Literal["docker", "mock"]]
+    coverage: Literal["none", "partial", "complete"]
+    cases_total: int
+    cases_executed: int = Field(..., description="Cases where both the COBOL and the Python program ran")
     verification: Optional[ExecutionCounts]
     failing_cases: list[FailingCase]
 
