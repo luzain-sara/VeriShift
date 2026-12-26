@@ -5,7 +5,7 @@ backend at another host or see the credentials. Only datasets on the server's al
 listed or read. TLS is always verified, redirects are refused (they would carry the credentials) and
 response bodies from the mainframe are never copied into errors. Nothing is ever written."""
 import base64
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import http.client
 import json
 import os
@@ -43,10 +43,17 @@ class Profile:
     password: str
     allowed: tuple[str, ...]
     ca_file: str
+    provider: str = "zosmf"  # "zowe": url and password are the local adapter's and its service token
+    upstream: list = field(default_factory=list)  # zowe: the mainframe host the adapter reported
 
     @property
     def host(self) -> str:
         return urllib.parse.urlsplit(self.url).netloc
+
+    @property
+    def origin(self) -> str:
+        """Where imported members came from, for their provenance."""
+        return f"{self.provider}://{self.upstream[0] if self.upstream else self.host}"
 
 
 def dataset_name(value: str) -> str:
@@ -63,7 +70,29 @@ def member_name(value: str) -> str:
     return name
 
 
+def _allowlist() -> tuple[str, ...]:
+    allowed = tuple(p.upper() for p in settings.zosmf_allowed_datasets)
+    for pattern in allowed:
+        if not _DATASET.fullmatch(pattern.removesuffix(".**")):
+            raise MainframeError(503, "mainframe_not_configured",
+                                 "an allowlist entry must be a dataset name, optionally ending in .**")
+    return allowed
+
+
+def _zowe_profile() -> Profile:
+    from . import zowe
+    token = settings.zowe_adapter_token.get_secret_value()
+    missing = [name for name, value in (("VERISHIFT_ZOWE_ADAPTER_TOKEN", token),
+                                        ("VERISHIFT_ZOSMF_ALLOWED_DATASETS", settings.zosmf_allowed_datasets))
+               if not value]
+    if missing:
+        raise MainframeError(503, "mainframe_not_configured", "set " + ", ".join(missing))
+    return Profile(zowe.adapter_url(), "", token, _allowlist(), "", provider="zowe")
+
+
 def profile() -> Profile:
+    if settings.mainframe_provider == "zowe":
+        return _zowe_profile()
     url = settings.zosmf_url.rstrip("/")
     allowed = tuple(p.upper() for p in settings.zosmf_allowed_datasets)
     parts = urllib.parse.urlsplit(url)
@@ -74,11 +103,7 @@ def profile() -> Profile:
         raise MainframeError(503, "mainframe_not_configured", "set " + ", ".join(missing))
     if parts.scheme != "https" or not parts.hostname or parts.username or parts.query or parts.fragment:
         raise MainframeError(503, "mainframe_not_configured", "VERISHIFT_ZOSMF_URL must be a plain https URL")
-    for pattern in allowed:
-        base = pattern.removesuffix(".**")
-        if not _DATASET.fullmatch(base):
-            raise MainframeError(503, "mainframe_not_configured",
-                                 "an allowlist entry must be a dataset name, optionally ending in .**")
+    _allowlist()
     ca_file = settings.zosmf_ca_file
     if ca_file:
         try:
@@ -158,8 +183,12 @@ def list_datasets(connection: Profile) -> tuple[list[str], bool]:
     found: set[str] = set()
     truncated = False
     for pattern in connection.allowed:
-        query = urllib.parse.urlencode({"dslevel": pattern})
-        names, more = _items(connection, f"/zosmf/restfiles/ds?{query}", "dsname")
+        if connection.provider == "zowe":
+            from . import zowe
+            names, more = zowe.dataset_names(connection, pattern)
+        else:
+            query = urllib.parse.urlencode({"dslevel": pattern})
+            names, more = _items(connection, f"/zosmf/restfiles/ds?{query}", "dsname")
         truncated |= more
         found.update(name for name in names if is_allowed(name, connection.allowed))
     return sorted(found), truncated
@@ -174,6 +203,9 @@ def _permitted(connection: Profile, dataset: str) -> str:
 
 def list_members(connection: Profile, dataset: str, deadline: float | None = None) -> tuple[list[str], bool]:
     name = _permitted(connection, dataset)
+    if connection.provider == "zowe":
+        from . import zowe
+        return zowe.member_names(connection, name, deadline)
     return _items(connection, f"/zosmf/restfiles/ds/{urllib.parse.quote(name, safe='.')}/member", "member", deadline)
 
 
@@ -195,9 +227,13 @@ def fetch_sources(connection: Profile, sources: list[tuple[str, list[str] | None
     for dataset, member, suffix in wanted:
         if time.monotonic() > deadline:
             raise MainframeError(504, "mainframe_timeout", "the import did not finish in time")
-        path = urllib.parse.quote(f"{dataset}({member})", safe=".()")
-        body = _get(connection, f"/zosmf/restfiles/ds/{path}", MAX_FILE_BYTES, {"X-IBM-Data-Type": "text"},
-                    deadline)
+        if connection.provider == "zowe":
+            from . import zowe
+            body = zowe.member_bytes(connection, dataset, member, MAX_FILE_BYTES, deadline)
+        else:
+            path = urllib.parse.quote(f"{dataset}({member})", safe=".()")
+            body = _get(connection, f"/zosmf/restfiles/ds/{path}", MAX_FILE_BYTES, {"X-IBM-Data-Type": "text"},
+                        deadline)
         total += len(body)
         if total > MAX_TOTAL_BYTES:
             raise ImportRejected([{"path": None, "reason": f"import exceeds {MAX_TOTAL_BYTES} bytes in total"}])
