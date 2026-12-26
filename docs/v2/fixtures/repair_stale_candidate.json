@@ -1,0 +1,18 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "POST",
+    "path": "/api/runs/3/repair-proposals",
+    "body": {
+      "expected_candidate_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "status": 409,
+  "response": {
+    "detail": {
+      "code": "stale_candidate",
+      "message": "the candidate changed since it was read; reload the run"
+    }
+  }
+}

@@ -1,0 +1,1326 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "GET",
+    "path": "/api/runs/3/extracted-rules",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "run_id": 3,
+    "extractor": "veriShift-subset-1",
+    "rules": [
+      {
+        "id": "X-a864445d3541",
+        "kind": "record_processing",
+        "paragraph": "MAIN-PROCESS",
+        "extraction": "deterministic",
+        "proven": false,
+        "condition": {
+          "op": "=",
+          "left": {
+            "var": "WS-INPUT-LINE"
+          },
+          "right": {
+            "lit": "END"
+          }
+        },
+        "condition_text": "WS-INPUT-LINE = \"END\"",
+        "guards": [],
+        "actions": [
+          "DISPLAY \"ENTER RECORD: ID|BALANCE|RATE|DAYS\"",
+          "ACCEPT WS-INPUT-LINE",
+          "IF WS-INPUT-LINE NOT = \"END\""
+        ],
+        "otherwise": [],
+        "variables": [
+          "WS-INPUT-LINE"
+        ],
+        "lines": [
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41
+        ],
+        "semantics": "supported",
+        "reasons": [],
+        "contracts": [],
+        "reached_via": [],
+        "source_refs": [
+          {
+            "path": "LOANMAIN.cbl",
+            "start_line": 16,
+            "end_line": 23
+          }
+        ]
+      },
+      {
+        "id": "X-5c9f572a9d96",
+        "kind": "decision",
+        "paragraph": "MAIN-PROCESS",
+        "extraction": "deterministic",
+        "proven": false,
+        "condition": {
+          "op": "not",
+          "args": [
+            {
+              "op": "=",
+              "left": {
+                "var": "WS-INPUT-LINE"
+              },
+              "right": {
+                "lit": "END"
+              }
+            }
+          ]
+        },
+        "condition_text": "NOT (WS-INPUT-LINE = \"END\")",
+        "guards": [
+          "repeated until WS-INPUT-LINE = \"END\""
+        ],
+        "actions": [
+          "PERFORM PROCESS-RECORD"
+        ],
+        "otherwise": [],
+        "variables": [
+          "WS-INPUT-LINE"
+        ],
+        "lines": [
+          38,
+          39,
+          40
+        ],
+        "semantics": "supported",
+        "reasons": [],
+        "contracts": [],
+        "reached_via": [],
+        "source_refs": [
+          {
+            "path": "LOANMAIN.cbl",
+            "start_line": 20,
+            "end_line": 22
+          }
+        ]
+      },
+      {
+        "id": "X-d0a7e221aa6d",
+        "kind": "validation",
+        "paragraph": "PROCESS-RECORD",
+        "extraction": "deterministic",
+        "proven": false,
+        "condition": {
+          "op": "=",
+          "left": {
+            "var": "WS-LOAN-ID"
+          },
+          "right": {
+            "fig": "SPACES"
+          }
+        },
+        "condition_text": "WS-LOAN-ID = SPACES",
+        "guards": [],
+        "actions": [
+          "MOVE \"N\" TO WS-VALID"
+        ],
+        "otherwise": [],
+        "variables": [
+          "WS-LOAN-ID"
+        ],
+        "lines": [
+          64,
+          65,
+          66
+        ],
+        "semantics": "supported",
+        "reasons": [],
+        "contracts": [],
+        "reached_via": [
+          {
+            "from": "MAIN-PROCESS",
+            "line": 39,
+            "guards": [
+              "repeated until WS-INPUT-LINE = \"END\"",
+              "NOT (WS-INPUT-LINE = \"END\")"
+            ]
+          }
+        ],
+        "source_refs": [
+          {
+            "path": "LOANMAIN.cbl",
+            "start_line": 46,
+            "end_line": 48
+          }
+        ]
+      },
+      {
+        "id": "X-d5d0d3f5b94f",
+        "kind": "validation",
+        "paragraph": "PROCESS-RECORD",
+        "extraction": "deterministic",
+        "proven": false,
+        "condition": {
+          "op": "not",
+          "args": [
+            {
+              "op": "=",
+              "left": {
+                "fn": "TEST-NUMVAL",
+                "args": [
+                  {
+                    "var": "WS-BALANCE-TEXT"
+                  }
+                ]
+              },
+              "right": {
+                "num": "0"
+              }
+            }
+          ]
+        },
+        "condition_text": "NOT (FUNCTION TEST-NUMVAL(WS-BALANCE-TEXT) = 0)",
+        "guards": [],
+        "actions": [
+          "MOVE \"N\" TO WS-VALID"
+        ],
+        "otherwise": [],
+        "variables": [
+          "WS-BALANCE-TEXT"
+        ],
+        "lines": [
+          68,
+          69,
+          70
+        ],
+        "semantics": "supported",
+        "reasons": [],
+        "contracts": [],
+        "reached_via": [
+          {
+            "from": "MAIN-PROCESS",
+            "line": 39,
+            "guards": [
+              "repeated until WS-INPUT-LINE = \"END\"",
+              "NOT (WS-INPUT-LINE = \"END\")"
+            ]
+          }
+        ],
+        "source_refs": [
+          {
+            "path": "LOANMAIN.cbl",
+            "start_line": 50,
+            "end_line": 52
+          }
+        ]
+      },
+      {
+        "id": "X-f556f9cba97a",
+        "kind": "validation",
+        "paragraph": "PROCESS-RECORD",
+        "extraction": "deterministic",
+        "proven": false,
+        "condition": {
+          "op": "not",
+          "args": [
+            {
+              "op": "=",
+              "left": {
+                "fn": "TEST-NUMVAL",
+                "args": [
+                  {
+                    "var": "WS-RATE-TEXT"
+                  }
+                ]
+              },
+              "right": {
+                "num": "0"
+              }
+            }
+          ]
+        },
+        "condition_text": "NOT (FUNCTION TEST-NUMVAL(WS-RATE-TEXT) = 0)",
+        "guards": [],
+        "actions": [
+          "MOVE \"N\" TO WS-VALID"
+        ],
+        "otherwise": [],
+        "variables": [
+          "WS-RATE-TEXT"
+        ],
+        "lines": [
+          72,
+          73,
+          74
+        ],
+        "semantics": "supported",
+        "reasons": [],
+        "contracts": [],
+        "reached_via": [
+          {
+            "from": "MAIN-PROCESS",
+            "line": 39,
+            "guards": [
+              "repeated until WS-INPUT-LINE = \"END\"",
+              "NOT (WS-INPUT-LINE = \"END\")"
+            ]
+          }
+        ],
+        "source_refs": [
+          {
+            "path": "LOANMAIN.cbl",
+            "start_line": 54,
+            "end_line": 56
+          }
+        ]
+      },
+      {
+        "id": "X-6781914fff64",
+        "kind": "validation",
+        "paragraph": "PROCESS-RECORD",
+        "extraction": "deterministic",
+        "proven": false,
+        "condition": {
+          "op": "not",
+          "args": [
+            {
+              "op": "=",
+              "left": {
+                "fn": "TEST-NUMVAL",
+                "args": [
+                  {
+                    "var": "WS-DAYS-TEXT"
+                  }
+                ]
+              },
+              "right": {
+                "num": "0"
+              }
+            }
+          ]
+        },
+        "condition_text": "NOT (FUNCTION TEST-NUMVAL(WS-DAYS-TEXT) = 0)",
+        "guards": [],
+        "actions": [
+          "MOVE \"N\" TO WS-VALID"
+        ],
+        "otherwise": [],
+        "variables": [
+          "WS-DAYS-TEXT"
+        ],
+        "lines": [
+          76,
+          77,
+          78
+        ],
+        "semantics": "supported",
+        "reasons": [],
+        "contracts": [],
+        "reached_via": [
+          {
+            "from": "MAIN-PROCESS",
+            "line": 39,
+            "guards": [
+              "repeated until WS-INPUT-LINE = \"END\"",
+              "NOT (WS-INPUT-LINE = \"END\")"
+            ]
+          }
+        ],
+        "source_refs": [
+          {
+            "path": "LOANMAIN.cbl",
+            "start_line": 58,
+            "end_line": 60
+          }
+        ]
+      },
+      {
+        "id": "X-1e532b72737b",
+        "kind": "decision",
+        "paragraph": "PROCESS-RECORD",
+        "extraction": "deterministic",
+        "proven": false,
+        "condition": {
+          "op": "=",
+          "left": {
+            "var": "WS-VALID"
+          },
+          "right": {
+            "lit": "Y"
+          }
+        },
+        "condition_text": "WS-VALID = \"Y\"",
+        "guards": [],
+        "actions": [
+          "COMPUTE WS-OUTSTANDING = FUNCTION NUMVAL ( WS-BALANCE-TEXT )",
+          "COMPUTE WS-INTEREST-RATE = FUNCTION NUMVAL ( WS-RATE-TEXT )",
+          "COMPUTE WS-DAYS-OVERDUE = FUNCTION NUMVAL ( WS-DAYS-TEXT )",
+          "IF WS-OUTSTANDING < ZERO OR WS-INTEREST-RATE < ZERO OR WS-INTEREST-RATE > 100 OR WS-DAYS-OVERDUE < ZERO"
+        ],
+        "otherwise": [],
+        "variables": [
+          "WS-VALID"
+        ],
+        "lines": [
+          80,
+          81,
+          82,
+          83,
+          84,
+          85,
+          86,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
+          95,
+          96
+        ],
+        "semantics": "supported",
+        "reasons": [],
+        "contracts": [],
+        "reached_via": [
+          {
+            "from": "MAIN-PROCESS",
+            "line": 39,
+            "guards": [
+              "repeated until WS-INPUT-LINE = \"END\"",
+              "NOT (WS-INPUT-LINE = \"END\")"
+            ]
+          }
+        ],
+        "source_refs": [
+          {
+            "path": "LOANMAIN.cbl",
+            "start_line": 62,
+            "end_line": 78
+          }
+        ]
+      },
+      {
+        "id": "X-09b9a8043111",
+        "kind": "conversion",
+        "paragraph": "PROCESS-RECORD",
+        "extraction": "deterministic",
+        "proven": false,
+        "condition": null,
+        "condition_text": null,
+        "guards": [
+          "WS-VALID = \"Y\""
+        ],
+        "actions": [
+          "COMPUTE WS-OUTSTANDING = FUNCTION NUMVAL ( WS-BALANCE-TEXT )"
+        ],
+        "otherwise": [],
+        "variables": [
+          "WS-BALANCE-TEXT",
+          "WS-OUTSTANDING"
+        ],
+        "lines": [
+          81,
+          82
+        ],
+        "semantics": "supported",
+        "reasons": [],
+        "contracts": [],
+        "reached_via": [
+          {
+            "from": "MAIN-PROCESS",
+            "line": 39,
+            "guards": [
+              "repeated until WS-INPUT-LINE = \"END\"",
+              "NOT (WS-INPUT-LINE = \"END\")"
+            ]
+          }
+        ],
+        "source_refs": [
+          {
+            "path": "LOANMAIN.cbl",
+            "start_line": 63,
+            "end_line": 64
+          }
+        ]
+      },
+      {
+        "id": "X-eac61be5f82a",
+        "kind": "conversion",
+        "paragraph": "PROCESS-RECORD",
+        "extraction": "deterministic",
+        "proven": false,
+        "condition": null,
+        "condition_text": null,
+        "guards": [
+          "WS-VALID = \"Y\""
+        ],
+        "actions": [
+          "COMPUTE WS-INTEREST-RATE = FUNCTION NUMVAL ( WS-RATE-TEXT )"
+        ],
+        "otherwise": [],
+        "variables": [
+          "WS-RATE-TEXT",
+          "WS-INTEREST-RATE"
+        ],
+        "lines": [
+          84,
+          85
+        ],
+        "semantics": "supported",
+        "reasons": [],
+        "contracts": [],
+        "reached_via": [
+          {
+            "from": "MAIN-PROCESS",
+            "line": 39,
+            "guards": [
+              "repeated until WS-INPUT-LINE = \"END\"",
+              "NOT (WS-INPUT-LINE = \"END\")"
+            ]
+          }
+        ],
+        "source_refs": [
+          {
+            "path": "LOANMAIN.cbl",
+            "start_line": 66,
+            "end_line": 67
+          }
+        ]
+      },
+      {
+        "id": "X-2d85e43c5934",
+        "kind": "conversion",
+        "paragraph": "PROCESS-RECORD",
+        "extraction": "deterministic",
+        "proven": false,
+        "condition": null,
+        "condition_text": null,
+        "guards": [
+          "WS-VALID = \"Y\""
+        ],
+        "actions": [
+          "COMPUTE WS-DAYS-OVERDUE = FUNCTION NUMVAL ( WS-DAYS-TEXT )"
+        ],
+        "otherwise": [],
+        "variables": [
+          "WS-DAYS-TEXT",
+          "WS-DAYS-OVERDUE"
+        ],
+        "lines": [
+          87,
+          88
+        ],
+        "semantics": "supported",
+        "reasons": [],
+        "contracts": [],
+        "reached_via": [
+          {
+            "from": "MAIN-PROCESS",
+            "line": 39,
+            "guards": [
+              "repeated until WS-INPUT-LINE = \"END\"",
+              "NOT (WS-INPUT-LINE = \"END\")"
+            ]
+          }
+        ],
+        "source_refs": [
+          {
+            "path": "LOANMAIN.cbl",
+            "start_line": 69,
+            "end_line": 70
+          }
+        ]
+      },
+      {
+        "id": "X-5c459f0ec280",
+        "kind": "validation",
+        "paragraph": "PROCESS-RECORD",
+        "extraction": "deterministic",
+        "proven": false,
+        "condition": {
+          "op": "or",
+          "args": [
+            {
+              "op": "<",
+              "left": {
+                "var": "WS-OUTSTANDING"
+              },
+              "right": {
+                "num": "0"
+              }
+            },
+            {
+              "op": "<",
+              "left": {
+                "var": "WS-INTEREST-RATE"
+              },
+              "right": {
+                "num": "0"
+              }
+            },
+            {
+              "op": ">",
+              "left": {
+                "var": "WS-INTEREST-RATE"
+              },
+              "right": {
+                "num": "100"
+              }
+            },
+            {
+              "op": "<",
+              "left": {
+                "var": "WS-DAYS-OVERDUE"
+              },
+              "right": {
+                "num": "0"
+              }
+            }
+          ]
+        },
+        "condition_text": "WS-OUTSTANDING < 0 OR WS-INTEREST-RATE < 0 OR WS-INTEREST-RATE > 100 OR WS-DAYS-OVERDUE < 0",
+        "guards": [
+          "WS-VALID = \"Y\""
+        ],
+        "actions": [
+          "MOVE \"N\" TO WS-VALID"
+        ],
+        "otherwise": [],
+        "variables": [
+          "WS-OUTSTANDING",
+          "WS-INTEREST-RATE",
+          "WS-DAYS-OVERDUE"
+        ],
+        "lines": [
+          90,
+          91,
+          92,
+          93,
+          94,
+          95
+        ],
+        "semantics": "supported",
+        "reasons": [],
+        "contracts": [
+          {
+            "contract": {
+              "type": "range_rejection",
+              "field": "balance",
+              "min": "0",
+              "max": null,
+              "accept_inside": false
+            },
+            "provenance": "derived_from_source",
+            "basis": "clearing WS-VALID rejects the record",
+            "verification_status": "not_exercised",
+            "evaluation": {
+              "reference": {
+                "records_checked": 0,
+                "violating_cases": [],
+                "unsupported_cases": [
+                  "I10",
+                  "I60"
+                ]
+              },
+              "candidate": {
+                "records_checked": 0,
+                "violating_cases": [],
+                "unsupported_cases": [
+                  "I10",
+                  "I60"
+                ]
+              }
+            }
+          },
+          {
+            "contract": {
+              "type": "range_rejection",
+              "field": "rate",
+              "min": "0",
+              "max": "100",
+              "accept_inside": false
+            },
+            "provenance": "derived_from_source",
+            "basis": "clearing WS-VALID rejects the record",
+            "verification_status": "not_exercised",
+            "evaluation": {
+              "reference": {
+                "records_checked": 0,
+                "violating_cases": [],
+                "unsupported_cases": [
+                  "I10",
+                  "I60"
+                ]
+              },
+              "candidate": {
+                "records_checked": 0,
+                "violating_cases": [],
+                "unsupported_cases": [
+                  "I10",
+                  "I60"
+                ]
+              }
+            }
+          },
+          {
+            "contract": {
+              "type": "range_rejection",
+              "field": "days",
+              "min": "0",
+              "max": null,
+              "accept_inside": false
+            },
+            "provenance": "derived_from_source",
+            "basis": "clearing WS-VALID rejects the record",
+            "verification_status": "not_exercised",
+            "evaluation": {
+              "reference": {
+                "records_checked": 0,
+                "violating_cases": [],
+                "unsupported_cases": [
+                  "I10",
+                  "I60"
+                ]
+              },
+              "candidate": {
+                "records_checked": 0,
+                "violating_cases": [],
+                "unsupported_cases": [
+                  "I10",
+                  "I60"
+                ]
+              }
+            }
+          }
+        ],
+        "reached_via": [
+          {
+            "from": "MAIN-PROCESS",
+            "line": 39,
+            "guards": [
+              "repeated until WS-INPUT-LINE = \"END\"",
+              "NOT (WS-INPUT-LINE = \"END\")"
+            ]
+          }
+        ],
+        "source_refs": [
+          {
+            "path": "LOANMAIN.cbl",
+            "start_line": 72,
+            "end_line": 77
+          }
+        ]
+      },
+      {
+        "id": "X-b3b18759b91d",
+        "kind": "validation",
+        "paragraph": "PROCESS-RECORD",
+        "extraction": "deterministic",
+        "proven": false,
+        "condition": {
+          "op": "=",
+          "left": {
+            "var": "WS-VALID"
+          },
+          "right": {
+            "lit": "Y"
+          }
+        },
+        "condition_text": "WS-VALID = \"Y\"",
+        "guards": [],
+        "actions": [
+          "PERFORM CALCULATE-LOAN"
+        ],
+        "otherwise": [
+          "DISPLAY \"RESULT|\" FUNCTION TRIM ( WS-LOAN-ID ) \"|REJECTED|0.00|0.00|0.00\""
+        ],
+        "variables": [
+          "WS-VALID"
+        ],
+        "lines": [
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104
+        ],
+        "semantics": "supported",
+        "reasons": [],
+        "contracts": [],
+        "reached_via": [
+          {
+            "from": "MAIN-PROCESS",
+            "line": 39,
+            "guards": [
+              "repeated until WS-INPUT-LINE = \"END\"",
+              "NOT (WS-INPUT-LINE = \"END\")"
+            ]
+          }
+        ],
+        "source_refs": [
+          {
+            "path": "LOANMAIN.cbl",
+            "start_line": 80,
+            "end_line": 86
+          }
+        ]
+      },
+      {
+        "id": "X-2c21e179fe51",
+        "kind": "record_processing",
+        "paragraph": "PROCESS-RECORD",
+        "extraction": "deterministic",
+        "proven": false,
+        "condition": null,
+        "condition_text": null,
+        "guards": [],
+        "actions": [
+          "ADD 1 TO WS-RECORD-COUNT"
+        ],
+        "otherwise": [],
+        "variables": [
+          "WS-RECORD-COUNT"
+        ],
+        "lines": [
+          106
+        ],
+        "semantics": "supported",
+        "reasons": [],
+        "contracts": [],
+        "reached_via": [
+          {
+            "from": "MAIN-PROCESS",
+            "line": 39,
+            "guards": [
+              "repeated until WS-INPUT-LINE = \"END\"",
+              "NOT (WS-INPUT-LINE = \"END\")"
+            ]
+          }
+        ],
+        "source_refs": [
+          {
+            "path": "LOANMAIN.cbl",
+            "start_line": 88,
+            "end_line": 88
+          }
+        ]
+      },
+      {
+        "id": "X-3b6a650f3eb3",
+        "kind": "threshold",
+        "paragraph": "CALCULATE-LOAN",
+        "extraction": "deterministic",
+        "proven": false,
+        "condition": {
+          "op": ">",
+          "left": {
+            "var": "WS-OUTSTANDING"
+          },
+          "right": {
+            "num": "0"
+          }
+        },
+        "condition_text": "WS-OUTSTANDING > 0",
+        "guards": [],
+        "actions": [
+          "COMPUTE WS-INTEREST ROUNDED = WS-OUTSTANDING * WS-INTEREST-RATE / 100",
+          "IF WS-DAYS-OVERDUE > 30"
+        ],
+        "otherwise": [],
+        "variables": [
+          "WS-OUTSTANDING"
+        ],
+        "lines": [
+          113,
+          114,
+          115,
+          116,
+          117,
+          118,
+          119,
+          120
+        ],
+        "semantics": "supported",
+        "reasons": [],
+        "contracts": [],
+        "reached_via": [
+          {
+            "from": "PROCESS-RECORD",
+            "line": 99,
+            "guards": [
+              "WS-VALID = \"Y\""
+            ]
+          }
+        ],
+        "source_refs": [
+          {
+            "path": "copybooks/CALC-LOAN.cpy",
+            "start_line": 6,
+            "end_line": 13
+          }
+        ]
+      },
+      {
+        "id": "X-e03caae3f955",
+        "kind": "calculation",
+        "paragraph": "CALCULATE-LOAN",
+        "extraction": "deterministic",
+        "proven": false,
+        "condition": null,
+        "condition_text": null,
+        "guards": [
+          "WS-OUTSTANDING > 0"
+        ],
+        "actions": [
+          "COMPUTE WS-INTEREST ROUNDED = WS-OUTSTANDING * WS-INTEREST-RATE / 100"
+        ],
+        "otherwise": [],
+        "variables": [
+          "WS-OUTSTANDING",
+          "WS-INTEREST-RATE",
+          "WS-INTEREST"
+        ],
+        "lines": [
+          114,
+          115
+        ],
+        "semantics": "supported",
+        "reasons": [],
+        "contracts": [
+          {
+            "contract": {
+              "type": "rounded_product",
+              "output": "interest",
+              "factors": [
+                "balance",
+                "rate"
+              ],
+              "divisor": "100",
+              "scale": 2,
+              "rounding": "ROUND_HALF_UP",
+              "when": [
+                {
+                  "field": "balance",
+                  "op": ">",
+                  "value": "0"
+                }
+              ]
+            },
+            "provenance": "derived_from_source",
+            "basis": "WS-INTEREST is assigned by this COMPUTE only",
+            "verification_status": "not_exercised",
+            "evaluation": {
+              "reference": {
+                "records_checked": 0,
+                "violating_cases": [],
+                "unsupported_cases": [
+                  "I10",
+                  "I60"
+                ]
+              },
+              "candidate": {
+                "records_checked": 0,
+                "violating_cases": [],
+                "unsupported_cases": [
+                  "I10",
+                  "I60"
+                ]
+              }
+            }
+          }
+        ],
+        "reached_via": [
+          {
+            "from": "PROCESS-RECORD",
+            "line": 99,
+            "guards": [
+              "WS-VALID = \"Y\""
+            ]
+          }
+        ],
+        "source_refs": [
+          {
+            "path": "copybooks/CALC-LOAN.cpy",
+            "start_line": 7,
+            "end_line": 8
+          }
+        ]
+      },
+      {
+        "id": "X-f515fcf30a39",
+        "kind": "threshold",
+        "paragraph": "CALCULATE-LOAN",
+        "extraction": "deterministic",
+        "proven": false,
+        "condition": {
+          "op": ">",
+          "left": {
+            "var": "WS-DAYS-OVERDUE"
+          },
+          "right": {
+            "num": "30"
+          }
+        },
+        "condition_text": "WS-DAYS-OVERDUE > 30",
+        "guards": [
+          "WS-OUTSTANDING > 0"
+        ],
+        "actions": [
+          "MOVE 500.00 TO WS-PENALTY"
+        ],
+        "otherwise": [],
+        "variables": [
+          "WS-DAYS-OVERDUE"
+        ],
+        "lines": [
+          117,
+          118,
+          119
+        ],
+        "semantics": "supported",
+        "reasons": [],
+        "contracts": [
+          {
+            "contract": {
+              "type": "conditional_amount",
+              "when": [
+                {
+                  "field": "balance",
+                  "op": ">",
+                  "value": "0"
+                },
+                {
+                  "field": "days",
+                  "op": ">",
+                  "value": "30"
+                }
+              ],
+              "output": "penalty",
+              "then": "500.00",
+              "otherwise": "0"
+            },
+            "provenance": "derived_from_source",
+            "basis": "WS-PENALTY starts at 0 and is changed only under these guards",
+            "verification_status": "not_exercised",
+            "evaluation": {
+              "reference": {
+                "records_checked": 0,
+                "violating_cases": [],
+                "unsupported_cases": [
+                  "I10",
+                  "I60"
+                ]
+              },
+              "candidate": {
+                "records_checked": 0,
+                "violating_cases": [],
+                "unsupported_cases": [
+                  "I10",
+                  "I60"
+                ]
+              }
+            }
+          }
+        ],
+        "reached_via": [
+          {
+            "from": "PROCESS-RECORD",
+            "line": 99,
+            "guards": [
+              "WS-VALID = \"Y\""
+            ]
+          }
+        ],
+        "source_refs": [
+          {
+            "path": "copybooks/CALC-LOAN.cpy",
+            "start_line": 10,
+            "end_line": 12
+          }
+        ]
+      },
+      {
+        "id": "X-4330dc079c5b",
+        "kind": "calculation",
+        "paragraph": "CALCULATE-LOAN",
+        "extraction": "deterministic",
+        "proven": false,
+        "condition": null,
+        "condition_text": null,
+        "guards": [],
+        "actions": [
+          "COMPUTE WS-TOTAL-DUE ROUNDED = WS-OUTSTANDING + WS-INTEREST + WS-PENALTY"
+        ],
+        "otherwise": [],
+        "variables": [
+          "WS-OUTSTANDING",
+          "WS-INTEREST",
+          "WS-PENALTY",
+          "WS-TOTAL-DUE"
+        ],
+        "lines": [
+          122,
+          123
+        ],
+        "semantics": "supported",
+        "reasons": [],
+        "contracts": [
+          {
+            "contract": {
+              "type": "sum",
+              "output": "total",
+              "terms": [
+                "balance",
+                "interest",
+                "penalty"
+              ],
+              "when": []
+            },
+            "provenance": "derived_from_source",
+            "basis": "WS-TOTAL-DUE is assigned by this COMPUTE only",
+            "verification_status": "not_exercised",
+            "evaluation": {
+              "reference": {
+                "records_checked": 0,
+                "violating_cases": [],
+                "unsupported_cases": [
+                  "I10",
+                  "I60"
+                ]
+              },
+              "candidate": {
+                "records_checked": 0,
+                "violating_cases": [],
+                "unsupported_cases": [
+                  "I10",
+                  "I60"
+                ]
+              }
+            }
+          }
+        ],
+        "reached_via": [
+          {
+            "from": "PROCESS-RECORD",
+            "line": 99,
+            "guards": [
+              "WS-VALID = \"Y\""
+            ]
+          }
+        ],
+        "source_refs": [
+          {
+            "path": "copybooks/CALC-LOAN.cpy",
+            "start_line": 15,
+            "end_line": 16
+          }
+        ]
+      }
+    ],
+    "data_items": [
+      {
+        "name": "WS-INPUT-LINE",
+        "level": 1,
+        "line": 11,
+        "picture": "X(120)",
+        "category": "alphanumeric",
+        "signed": false,
+        "integer_digits": 120,
+        "decimal_digits": 0,
+        "condition_values": [],
+        "parent": null
+      },
+      {
+        "name": "WS-LOAN-ID",
+        "level": 1,
+        "line": 12,
+        "picture": "X(10)",
+        "category": "alphanumeric",
+        "signed": false,
+        "integer_digits": 10,
+        "decimal_digits": 0,
+        "condition_values": [],
+        "parent": null
+      },
+      {
+        "name": "WS-BALANCE-TEXT",
+        "level": 1,
+        "line": 13,
+        "picture": "X(20)",
+        "category": "alphanumeric",
+        "signed": false,
+        "integer_digits": 20,
+        "decimal_digits": 0,
+        "condition_values": [],
+        "parent": null
+      },
+      {
+        "name": "WS-RATE-TEXT",
+        "level": 1,
+        "line": 14,
+        "picture": "X(12)",
+        "category": "alphanumeric",
+        "signed": false,
+        "integer_digits": 12,
+        "decimal_digits": 0,
+        "condition_values": [],
+        "parent": null
+      },
+      {
+        "name": "WS-DAYS-TEXT",
+        "level": 1,
+        "line": 15,
+        "picture": "X(10)",
+        "category": "alphanumeric",
+        "signed": false,
+        "integer_digits": 10,
+        "decimal_digits": 0,
+        "condition_values": [],
+        "parent": null
+      },
+      {
+        "name": "WS-OUTSTANDING",
+        "level": 1,
+        "line": 17,
+        "picture": "S9(9)V99",
+        "category": "numeric",
+        "signed": true,
+        "integer_digits": 9,
+        "decimal_digits": 2,
+        "condition_values": [],
+        "parent": null
+      },
+      {
+        "name": "WS-INTEREST-RATE",
+        "level": 1,
+        "line": 18,
+        "picture": "S9(3)V99",
+        "category": "numeric",
+        "signed": true,
+        "integer_digits": 3,
+        "decimal_digits": 2,
+        "condition_values": [],
+        "parent": null
+      },
+      {
+        "name": "WS-DAYS-OVERDUE",
+        "level": 1,
+        "line": 19,
+        "picture": "S9(4)",
+        "category": "numeric",
+        "signed": true,
+        "integer_digits": 4,
+        "decimal_digits": 0,
+        "condition_values": [],
+        "parent": null
+      },
+      {
+        "name": "WS-INTEREST",
+        "level": 1,
+        "line": 20,
+        "picture": "9(9)V99",
+        "category": "numeric",
+        "signed": false,
+        "integer_digits": 9,
+        "decimal_digits": 2,
+        "condition_values": [],
+        "parent": null
+      },
+      {
+        "name": "WS-PENALTY",
+        "level": 1,
+        "line": 21,
+        "picture": "9(9)V99",
+        "category": "numeric",
+        "signed": false,
+        "integer_digits": 9,
+        "decimal_digits": 2,
+        "condition_values": [],
+        "parent": null
+      },
+      {
+        "name": "WS-TOTAL-DUE",
+        "level": 1,
+        "line": 22,
+        "picture": "9(9)V99",
+        "category": "numeric",
+        "signed": false,
+        "integer_digits": 9,
+        "decimal_digits": 2,
+        "condition_values": [],
+        "parent": null
+      },
+      {
+        "name": "WS-INTEREST-EDIT",
+        "level": 1,
+        "line": 24,
+        "picture": "Z(9)9.99",
+        "category": "edited",
+        "signed": false,
+        "integer_digits": 10,
+        "decimal_digits": 2,
+        "condition_values": [],
+        "parent": null
+      },
+      {
+        "name": "WS-PENALTY-EDIT",
+        "level": 1,
+        "line": 25,
+        "picture": "Z(9)9.99",
+        "category": "edited",
+        "signed": false,
+        "integer_digits": 10,
+        "decimal_digits": 2,
+        "condition_values": [],
+        "parent": null
+      },
+      {
+        "name": "WS-TOTAL-EDIT",
+        "level": 1,
+        "line": 26,
+        "picture": "Z(9)9.99",
+        "category": "edited",
+        "signed": false,
+        "integer_digits": 10,
+        "decimal_digits": 2,
+        "condition_values": [],
+        "parent": null
+      },
+      {
+        "name": "WS-VALID",
+        "level": 1,
+        "line": 28,
+        "picture": "X",
+        "category": "alphanumeric",
+        "signed": false,
+        "integer_digits": 1,
+        "decimal_digits": 0,
+        "condition_values": [],
+        "parent": null
+      },
+      {
+        "name": "WS-RECORD-COUNT",
+        "level": 1,
+        "line": 29,
+        "picture": "9(4)",
+        "category": "numeric",
+        "signed": false,
+        "integer_digits": 4,
+        "decimal_digits": 0,
+        "condition_values": [],
+        "parent": null
+      }
+    ],
+    "limitations": [],
+    "unsupported": [],
+    "cobol_sha256": "b44a4f105dcb7013c57596721dc390e43c08eb973098e73cf89b2eb67ad55013",
+    "execution_mode": null
+  }
+}

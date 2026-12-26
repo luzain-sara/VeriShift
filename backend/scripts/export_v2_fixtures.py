@@ -1,7 +1,8 @@
 """Write docs/v2/fixtures/*.json by calling the real API on a temporary database.
 
 DEVELOPMENT ONLY. Docker is replaced by the synthetic loan double and Gemini by a fake client,
-so every execution result is labelled execution_mode="mock" and proves nothing about COBOL.
+so every execution result is labelled execution_mode="mock" and proves nothing about COBOL. The
+"nothing_executed" fixtures use the real runner with a docker executable that does not exist.
 
     cd backend && python -m scripts.export_v2_fixtures
 """
@@ -9,6 +10,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
@@ -23,6 +25,7 @@ from app.executor import sandbox
 from app.main import app
 from app.pipeline.intelligence import GoogleGeminiGateway
 from app.projects import git_source, zosmf
+from tests.fakedocker import not_started
 from tests.pipeline.test_core_integration import candidate_source
 from tests.test_pipeline_runtime import CASES, FakeGeminiClient, fake_docker, wait
 
@@ -31,6 +34,18 @@ SAMPLE = ROOT / "samples" / "v2" / "loan_project"
 OUT = ROOT / "docs" / "v2" / "fixtures"
 NOTE = "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence."
 TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|\+00:00)")
+# Differ between machines and runs; fixed so that regenerating changes only what changed.
+DURATION = re.compile(r'("duration_ms": )\d+')
+OS_ERROR = re.compile(r'docker not available: [^"]*')
+
+
+def without(marker):
+    """The development double, except that a container for an input containing marker never starts."""
+    def run(cmd, **kw):
+        if cmd[1] == "run" and marker.encode() in kw.get("input", b""):
+            return not_started(cmd, 125, b"docker: daemon error (synthetic)")
+        return fake_docker(cmd, **kw)
+    return run
 
 
 def main() -> None:
@@ -43,6 +58,7 @@ def main() -> None:
         doc = {"development_only": True, "note": NOTE, "request": {"method": method, "path": path, "body": request},
                "status": response.status_code, "response": response.json()}
         text = TIMESTAMP.sub("2026-01-01T00:00:00Z", json.dumps(doc, indent=2, ensure_ascii=False))
+        text = OS_ERROR.sub("docker not available: <operating system error>", DURATION.sub(r"\g<1>0", text))
         (OUT / f"{name}.json").write_text(text + "\n", encoding="utf-8", newline="\n")
         return response.json()
 
@@ -154,6 +170,44 @@ def main() -> None:
                  {"editor": "example-reviewer", "expected_candidate_sha256s": {
                      str(e["run_id"]): e["current_candidate_sha256"] for e in view["entries"] if e["differs"]}})
             wait(api, rid)
+
+            # ---------- what did not run, and stale candidates ----------
+            def finished(body):
+                number = api.post("/api/runs", json=body).json()["id"]
+                wait(api, number)
+                return number
+
+            real_bin, settings.docker_bin = settings.docker_bin, "no-such-docker"
+            sandbox.DEFAULT_RUNNER = subprocess.run
+            unrun = finished({"name": "no docker", "python_source": candidate_source(30), "test_cases": CASES, **refs})
+            get("evidence_nothing_executed", f"/api/runs/{unrun}/evidence")
+            get("progress_nothing_executed", f"/api/runs/{unrun}/progress")
+            get("rules_nothing_executed", f"/api/runs/{unrun}/extracted-rules")
+            get("test_proposals_nothing_executed", f"/api/runs/{unrun}/test-proposals")
+            settings.docker_bin = real_bin
+
+            sandbox.DEFAULT_RUNNER = without("|60\n")
+            part = finished({"name": "one case fails to start", "python_source": candidate_source(30),
+                             "test_cases": CASES, **refs})
+            get("evidence_incomplete_mock", f"/api/runs/{part}/evidence")
+
+            for name, marker in (("repair_not_executed_mock", ""), ("repair_incomplete_mock", "|10\n")):
+                sandbox.DEFAULT_RUNNER = fake_docker
+                number = finished({"name": name, "python_source": candidate_source(90), "test_cases": CASES, **refs})
+                seen = api.get(f"/api/runs/{number}/evidence").json()["candidate_sha256"]
+                attempt = api.post(f"/api/runs/{number}/repair-proposals",
+                                   json={"expected_candidate_sha256": seen}).json()["id"]
+                sandbox.DEFAULT_RUNNER = without(marker)
+                api.post(f"/api/runs/{number}/repair-proposals/{attempt}/apply",
+                         json={"editor": "example-reviewer", "expected_candidate_sha256": seen})
+                wait(api, number)
+                get(name, f"/api/runs/{number}/repair-proposals")
+
+            sandbox.DEFAULT_RUNNER = fake_docker
+            post("repair_stale_candidate", f"/api/runs/{unrun}/repair-proposals",
+                 {"expected_candidate_sha256": "0" * 64})
+            post("edit_stale_candidate", f"/api/runs/{unrun}/candidate",
+                 {"python_source": "print()\n", "editor": "example-reviewer", "expected_candidate_sha256": "0" * 64})
     print(f"wrote {len(list(OUT.glob('*.json')))} fixtures to {OUT}")
 
 

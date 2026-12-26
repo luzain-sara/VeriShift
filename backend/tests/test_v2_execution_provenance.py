@@ -144,6 +144,24 @@ def test_reverification_after_repair_reports_what_ran(api, mismatched, monkeypat
     assert (after["status"], after["execution_mode"], after["errored"]) == (status, mode, errored)
 
 
+def test_the_published_fixtures_show_each_state():
+    def response(name):
+        return json.loads((SAMPLES.parent / "docs" / "v2" / "fixtures" / f"{name}.json").read_text(
+            encoding="utf-8"))["response"]
+
+    unrun = response("evidence_nothing_executed")
+    assert unrun["execution"]["status"] == "not_run" and unrun["execution"]["configured_mode"] == "docker"
+    assert unrun["evidence"]["execution_mode"] == "docker" and unrun["execution"]["coverage"] == "none"
+    assert response("rules_nothing_executed")["execution_mode"] is None
+    assert response("test_proposals_nothing_executed")["execution_mode"] is None
+    partial = response("evidence_incomplete_mock")["execution"]
+    assert (partial["coverage"], partial["cases_executed"], partial["cases_total"]) == ("partial", 1, 2)
+    for name, status in (("repair_not_executed_mock", "not_executed"), ("repair_incomplete_mock", "incomplete")):
+        assert response(name)[0]["verification_after"]["status"] == status
+    assert response("repair_stale_candidate")["detail"]["code"] == "stale_candidate"
+    assert response("edit_stale_candidate")["detail"].startswith("stale")
+
+
 def test_successful_real_execution(api, monkeypatch):
     """REAL Docker: needs `sh sandbox/build.sh`. The candidate differs on purpose, so no Gemini call."""
     available, why = sandbox.docker_available()

@@ -1,0 +1,19 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "GET",
+    "path": "/api/runs/3/progress",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "run_id": 3,
+    "status": "failed",
+    "progress": {
+      "stage": "incomplete",
+      "message": "No program was executed; analysis incomplete and this run cannot be approved.",
+      "updated_at": "2026-01-01T00:00:00Z"
+    }
+  }
+}

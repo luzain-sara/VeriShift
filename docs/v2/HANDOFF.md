@@ -4,16 +4,17 @@ Branch `rach/m2-backend`. API reference: [INTEGRATION_GUIDE.md](INTEGRATION_GUID
 
 ## What has and has not been run
 
-The author's machine has no Docker, no GnuCOBOL, no Gemini access and no mainframe.
+The author's machine has no Docker, no GnuCOBOL, no Gemini access and no mainframe. Real execution has run in
+GitHub Actions (Linux) from the branch `luzain/v2-validation`; its `docs/v2/VALIDATION_REPORT.md` has the figures
+and the run links.
 
-| Checked there | Not run anywhere |
+| Run for real, in CI | Not run anywhere |
 |---|---|
-| Backend tests without Docker: 1127 passed, 14 skipped (the 13 real Docker tests, and one migration test that needs an older local database) | The 13 real Docker tests on this branch |
-| The three `tools/v2_*.py` scripts, against stand-in sandbox and Gemini doubles (their control flow only) | Any COBOL compile |
-| Vite dev proxy in front of the backend, without Docker or Gemini: health 200, a POST with the Studio origin 201, a foreign origin 403 | Any live Gemini call |
-| `run_evaluation.py --consistency` (host Python) | The v2 evaluation; z/OSMF against a real system |
+| The 13 Docker tests; GnuCOBOL compilation of the v2 fixtures and evaluation programs | Any live Gemini call: translation, repair, test generation |
+| Derived contracts against COBOL; the v2 evaluation; extended mutation on the hand-written references | Studio against a real execution; Docker Desktop on Windows |
+| The frozen v1 benchmark | An independent evaluation; z/OSMF against a real system |
 
-Everything under "Expected" below is what the code should print, not an observed real run.
+Where "Expected" below describes a Gemini step, it is what the code should print, not an observed run.
 
 ## Member 1 (Luzain): runbook
 
@@ -195,6 +196,14 @@ score.** Report all three programs, including errors and undetected defects.
 Because the dataset's author also wrote the operators, add independently authored defects as described in
 [independent/README.md](../../evaluation/v2/independent/README.md), and commit them before the run.
 
+For your own programs, cases and expected outputs, use a separate dataset folder
+([EXTERNAL_DATASETS.md](../../evaluation/v2/EXTERNAL_DATASETS.md)):
+
+```powershell
+.venv\Scripts\python evaluation/v2/run_evaluation.py --dataset path\to\folder --validate
+.venv\Scripts\python evaluation/v2/run_evaluation.py --dataset path\to\folder
+```
+
 ### 9. Vite proxy compatibility
 
 ```powershell
@@ -274,8 +283,9 @@ The reporter fills in the first two; whoever fixes it fills in the rest.
 
 Read [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md) and [fixtures/](fixtures/). Flow: create a project, import
 workspace files with relative paths, check `dependencies`, create a run, poll `GET /api/runs/{id}/progress`,
-show `rules` with their `source_refs`, then repair and review. Always send `expected_candidate_sha256`, and
-always show `execution_mode`. Background repair (`"background": true`) plus `.../cancel` suits a progress
+show `rules` with their `source_refs`, then repair and review. Always send `expected_candidate_sha256`. Show what
+ran from the `execution` object of `GET .../evidence`, never from `execution_mode`
+([INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md) section 4.3). Background repair (`"background": true`) plus `.../cancel` suits a progress
 notification. Read an optional token from VS Code secret storage and send it as a bearer header. Call the
 backend from the extension host; a webview would need a CORS entry.
 
@@ -294,6 +304,10 @@ backend from the extension host; a webview would need a CORS entry.
 
 No frontend file was changed. New data to surface: `provenance` in the export, rule status, extracted rules,
 repair proposals. `frontend/src/api/types.ts` does not yet list the new optional fields.
+
+Needed: take the execution badge from `execution` on `GET .../evidence` (`execution_mode` only names the
+configured sandbox), show incomplete coverage as incomplete, and send `expected_candidate_sha256` with reviews
+and edits.
 
 Behaviour changes to know about: a request body that is not UTF-8, or holds NaN, infinity or unpaired
 surrogates, is now refused with `422 invalid_body`; without a token only local requests are answered; with a

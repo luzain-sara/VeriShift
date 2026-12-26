@@ -3,7 +3,7 @@
 One page for client authors. It says which calls to make, in what order, and what the client must show and
 send. Field-level schemas are in [`../openapi.json`](../openapi.json) (also live at `/docs`), longer
 explanations in [API_V2.md](API_V2.md) and [`../API_INTEGRATION.md`](../API_INTEGRATION.md), and example
-responses in [fixtures/](fixtures/). Fixtures are development-only: any execution result in them is a mock.
+responses in [fixtures/](fixtures/). Fixtures are development-only: an execution result in them is a mock, or a record that nothing ran.
 
 **Not validated yet:** real Docker execution of the v2 flows, live Gemini, and a real mainframe. See
 [HANDOFF.md](HANDOFF.md).
@@ -164,6 +164,19 @@ may still have failed: read `verification` too.
 
 These fields are `null` unless something ran: `execution_mode` in `.../rules`, `.../extracted-rules`,
 `.../test-proposals` and checkpoint entries, and `verification_after.execution_mode` of a repair proposal.
+Treat `null` as "nothing ran", never as a default mode.
+
+| Fixture | Shows |
+|---|---|
+| `evidence_nothing_executed` | configured `docker`, observed `not_run`, coverage `none` |
+| `progress_nothing_executed` | the failed run's message |
+| `rules_nothing_executed`, `test_proposals_nothing_executed` | `execution_mode: null` |
+| `evidence_incomplete_mock` | coverage `partial`, 1 of 2 cases |
+| `repair_not_executed_mock`, `repair_incomplete_mock` | those two `verification_after` statuses |
+| `repair_stale_candidate`, `edit_stale_candidate`, `review_stale` | the three shapes of a stale-candidate `409` |
+
+One limit: a `timeout` is taken from the sandbox, which does not yet confirm that the program had started, so a
+hung Docker daemon would count as execution (open item, sandbox owner).
 
 Review objects carry no mode, so show the mode beside the approve button: **the API does not refuse approval of
 mock evidence.**
@@ -185,7 +198,9 @@ changes.
 | review, candidate edit | **optional, send it** | `409`, string detail `stale: ...` |
 | `PATCH` run | not supported | last write wins |
 
-Without it on a review or an edit, a client can act on a candidate its user never saw.
+Without it on a review or an edit, a client can act on a candidate its user never saw. The value is
+`candidate_sha256` from `GET .../evidence`, read together with what the user is shown; on `409`, reload and show
+the new candidate before asking again. Never re-read the hash just to retry the same decision.
 
 ### 4.6 Repair
 

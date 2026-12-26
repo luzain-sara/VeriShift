@@ -1,0 +1,210 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: example shapes. Any execution result here is a synthetic mock, not evidence.",
+  "request": {
+    "method": "GET",
+    "path": "/api/runs/3/evidence",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "run_id": 3,
+    "status": "failed",
+    "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+    "evidence": {
+      "schema_version": "1",
+      "run_id": 3,
+      "execution_mode": "docker",
+      "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+      "verification": {
+        "schema_version": "1",
+        "execution_mode": "docker",
+        "cobol_sha256": "b44a4f105dcb7013c57596721dc390e43c08eb973098e73cf89b2eb67ad55013",
+        "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+        "policy": {
+          "exact": true,
+          "allowed_normalizations": []
+        },
+        "total": 2,
+        "matched": 0,
+        "mismatched": 0,
+        "errored": 2,
+        "cases": [
+          {
+            "test_case_id": "I10",
+            "origin": "initial",
+            "verdict": "infra_error",
+            "cobol": {
+              "test_case_id": "I10",
+              "status": "infra_error",
+              "exit_code": null,
+              "stdout": "",
+              "stderr": "docker not available: <operating system error>",
+              "output_files": {},
+              "duration_ms": 0,
+              "truncated": false,
+              "execution_mode": "docker"
+            },
+            "python": {
+              "test_case_id": "I10",
+              "status": "infra_error",
+              "exit_code": null,
+              "stdout": "",
+              "stderr": "docker not available: <operating system error>",
+              "output_files": {},
+              "duration_ms": 0,
+              "truncated": false,
+              "execution_mode": "docker"
+            },
+            "diffs": [],
+            "normalizations_applied": []
+          },
+          {
+            "test_case_id": "I60",
+            "origin": "initial",
+            "verdict": "infra_error",
+            "cobol": {
+              "test_case_id": "I60",
+              "status": "infra_error",
+              "exit_code": null,
+              "stdout": "",
+              "stderr": "docker not available: <operating system error>",
+              "output_files": {},
+              "duration_ms": 0,
+              "truncated": false,
+              "execution_mode": "docker"
+            },
+            "python": {
+              "test_case_id": "I60",
+              "status": "infra_error",
+              "exit_code": null,
+              "stdout": "",
+              "stderr": "docker not available: <operating system error>",
+              "output_files": {},
+              "duration_ms": 0,
+              "truncated": false,
+              "execution_mode": "docker"
+            },
+            "diffs": [],
+            "normalizations_applied": []
+          }
+        ]
+      },
+      "mutation": null,
+      "generated_tests": [],
+      "repairs": [],
+      "unsupported_constructs": [],
+      "limitations": [
+        "EOF without END, malformed numeric syntax, fractional days and field truncation unsupported",
+        "Numeric overflow and representation-edge semantics require real COBOL validation",
+        "Baseline execution incomplete; mutation analysis was not attempted.",
+        "No program was executed in the sandbox; execution_mode names the configured sandbox only.",
+        "Input-suite SHA256: 38dd6e8dca39f90c4930aff95ab0f347016922b24c193d13459a88fc9e9af67c"
+      ],
+      "final_decision": null
+    },
+    "verification": {
+      "schema_version": "1",
+      "execution_mode": "docker",
+      "cobol_sha256": "b44a4f105dcb7013c57596721dc390e43c08eb973098e73cf89b2eb67ad55013",
+      "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+      "policy": {
+        "exact": true,
+        "allowed_normalizations": []
+      },
+      "total": 2,
+      "matched": 0,
+      "mismatched": 0,
+      "errored": 2,
+      "cases": [
+        {
+          "test_case_id": "I10",
+          "origin": "initial",
+          "verdict": "infra_error",
+          "cobol": {
+            "test_case_id": "I10",
+            "status": "infra_error",
+            "exit_code": null,
+            "stdout": "",
+            "stderr": "docker not available: <operating system error>",
+            "output_files": {},
+            "duration_ms": 0,
+            "truncated": false,
+            "execution_mode": "docker"
+          },
+          "python": {
+            "test_case_id": "I10",
+            "status": "infra_error",
+            "exit_code": null,
+            "stdout": "",
+            "stderr": "docker not available: <operating system error>",
+            "output_files": {},
+            "duration_ms": 0,
+            "truncated": false,
+            "execution_mode": "docker"
+          },
+          "diffs": [],
+          "normalizations_applied": []
+        },
+        {
+          "test_case_id": "I60",
+          "origin": "initial",
+          "verdict": "infra_error",
+          "cobol": {
+            "test_case_id": "I60",
+            "status": "infra_error",
+            "exit_code": null,
+            "stdout": "",
+            "stderr": "docker not available: <operating system error>",
+            "output_files": {},
+            "duration_ms": 0,
+            "truncated": false,
+            "execution_mode": "docker"
+          },
+          "python": {
+            "test_case_id": "I60",
+            "status": "infra_error",
+            "exit_code": null,
+            "stdout": "",
+            "stderr": "docker not available: <operating system error>",
+            "output_files": {},
+            "duration_ms": 0,
+            "truncated": false,
+            "execution_mode": "docker"
+          },
+          "diffs": [],
+          "normalizations_applied": []
+        }
+      ]
+    },
+    "mutation": null,
+    "execution_modes": [
+      "docker"
+    ],
+    "execution": {
+      "status": "not_run",
+      "configured_mode": "docker",
+      "coverage": "none",
+      "cases_total": 2,
+      "cases_executed": 0,
+      "verification": {
+        "total": 2,
+        "matched": 0,
+        "mismatched": 0,
+        "errored": 2
+      },
+      "failing_cases": [
+        {
+          "test_case_id": "I10",
+          "verdict": "infra_error"
+        },
+        {
+          "test_case_id": "I60",
+          "verdict": "infra_error"
+        }
+      ]
+    },
+    "stale": false,
+    "stale_reasons": []
+  }
+}
