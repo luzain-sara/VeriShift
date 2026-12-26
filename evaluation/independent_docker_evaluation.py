@@ -19,6 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
+from app.evaluation_evidence import compare_channel, compare_files, overall
 from app.executor import sandbox
 from app.schemas import ExecResult, ExecStatus, Language, TestCase
 
@@ -34,7 +35,8 @@ POLICY = {
     "scored": "Ordered RESULT lines including loan ID and every field, stderr and output files; no numeric, whitespace or ordering normalization",
     "unscored_stdout": "Prompt lines, BATCH_COMPLETE and RECORDS_PROCESSED formatting; raw stdout and exact-channel equality retained",
     "errors": "Non-ok status, nonzero exit, truncation, malformed RESULT, compile or infrastructure failure are errors, not semantic detections",
-    "denominator": "All six frozen defects; execution errors are never removed from denominator",
+    "unavailable": "Bytes lost in decoding, or a declared output file that neither side wrote, prove neither a match nor a detection",
+    "denominator": "All six frozen defects; execution errors and unavailable evidence are never removed from denominator",
     "scope": "Evaluation-only policy; frozen core ComparisonPolicy and historical exact-policy experiment are unchanged",
 }
 
@@ -71,18 +73,30 @@ def comparable(result: ExecResult) -> bool:
 
 def exact_channels(left: ExecResult, right: ExecResult) -> bool:
     return all(getattr(left, key) == getattr(right, key)
-               for key in ("status", "exit_code", "stdout", "stderr", "output_files"))
+               for key in ("status", "exit_code", "stdout", "stderr", "output_files")) and (
+        getattr(left, "undecoded_sha256", None) == getattr(right, "undecoded_sha256", None))
 
 
-def compare_case(expected: ExecResult, actual: ExecResult) -> dict:
+def compare_case(expected: ExecResult, actual: ExecResult, declared=()) -> dict:
     if not comparable(expected) or not comparable(actual):
-        return {"outcome": "execution_error", "reason": "non-ok/non-Docker/nonzero/truncated execution"}
+        infrastructure = any(r.status == ExecStatus.infra_error for r in (expected, actual))
+        return {"outcome": "infrastructure_error" if infrastructure else "execution_error",
+                "reason": "non-ok/non-Docker/nonzero/truncated execution"}
     try:
         want, got = result_lines(expected.stdout), result_lines(actual.stdout)
     except ValueError as error:
         return {"outcome": "execution_error", "reason": str(error)}
-    matched = want == got and expected.stderr == actual.stderr and expected.output_files == actual.output_files
-    return {"outcome": "matched" if matched else "mismatched", "expected_result_lines": want,
+    stdout = compare_channel(expected, actual, "stdout", expected.stdout, actual.stdout)
+    if stdout != "unavailable":  # RESULT lines are read from text, so only text that kept its bytes
+        lossy = any((getattr(r, "undecoded_sha256", None) or {}).get("stdout") for r in (expected, actual))
+        if not lossy:
+            stdout = "same" if want == got else "different"
+        elif stdout == "different":
+            stdout = "unavailable"  # the differing bytes may be in unscored prompt lines
+    verdict = overall([stdout, compare_channel(expected, actual, "stderr", expected.stderr, actual.stderr),
+                       *compare_files(expected, actual, declared).values()])
+    outcome = {"same": "matched", "different": "mismatched", "unavailable": "unavailable_evidence"}[verdict]
+    return {"outcome": outcome, "expected_result_lines": want,
             "actual_result_lines": got, "exact_channels_equal": exact_channels(expected, actual)}
 
 
@@ -202,7 +216,7 @@ def run(output: Path) -> dict:
         for name, cases in suites.items():
             oracle = execute(f"{name}-cobol", Language.cobol, source, cases)
             actual = execute(f"{name}-reference", Language.python, reference, cases)
-            comparisons = [{"test_id": c.id, **compare_case(a, b)} for c, a, b in zip(cases, oracle, actual)]
+            comparisons = [{"test_id": c.id, **compare_case(a, b, c.output_files)} for c, a, b in zip(cases, oracle, actual)]
             report["reference_validation"][name] = comparisons
             if any(c["outcome"] != "matched" or not c.get("exact_channels_equal") for c in comparisons):
                 raise RuntimeError(f"Correct reference did not match exact COBOL channels: {name}")
@@ -216,19 +230,26 @@ def run(output: Path) -> dict:
                     raise ValueError("Defect path must be a filename")
                 program = (ROOT / "evaluation/heldout_defects" / filename).read_text(encoding="utf-8-sig")
                 actual = execute(f"{name}-{defect['defect_id']}", Language.python, program, cases)
-                comparisons = [{"test_id": c.id, **compare_case(a, b)} for c, a, b in zip(cases, oracles[name], actual)]
+                comparisons = [{"test_id": c.id, **compare_case(a, b, c.output_files)}
+                               for c, a, b in zip(cases, oracles[name], actual)]
                 witnesses = [c for c in comparisons if c["outcome"] == "mismatched"]
                 errors = [c for c in comparisons if c["outcome"] == "execution_error"]
-                status = "execution_error" if errors else "detected" if witnesses else "undetected"
+                broken = [c for c in comparisons if c["outcome"] == "infrastructure_error"]
+                unknown = [c for c in comparisons if c["outcome"] == "unavailable_evidence"]
+                status = ("infrastructure_error" if broken else "execution_error" if errors else "detected" if witnesses
+                          else "unavailable_evidence" if unknown else "undetected")
                 defects[defect["defect_id"]] = {"file": filename, "status": status, "witnesses": witnesses,
-                    "execution_errors": errors, "comparisons": comparisons,
+                    "execution_errors": errors, "infrastructure_errors": broken, "unavailable_evidence": unknown, "comparisons": comparisons,
                     "exact_channel_mismatches": sum(not c.get("exact_channels_equal", False) for c in comparisons)}
                 print(f"{name} {defect['defect_id']}: {status} ({len(witnesses)} witnesses, {len(errors)} errors)", flush=True)
-            counts = {key: sum(d["status"] == key for d in defects.values()) for key in ("detected", "undetected", "execution_error")}
+            counts = {key: sum(d["status"] == key for d in defects.values()) for key in
+                      ("detected", "undetected", "execution_error", "infrastructure_error", "unavailable_evidence")}
             report["suites"][name] = {"case_count": len(cases), "suite_sha256": canonical([c.model_dump(mode="json") for c in cases]),
                 "defects": defects, **counts, "denominator": 6, "detection_rate_percent": round(100 * counts["detected"] / 6, 4)}
         report["improvement_percentage_points"] = improvement_points(report["suites"]["initial"]["detected"], report["suites"]["strengthened"]["detected"])
-        report["status"] = "completed" if not any(s["execution_error"] for s in report["suites"].values()) else "completed_with_execution_errors"
+        incomplete = any(s["execution_error"] or s["infrastructure_error"] or s["unavailable_evidence"]
+                         for s in report["suites"].values())
+        report["status"] = "completed_with_execution_errors" if incomplete else "completed"
     except Exception as error:
         report["status"] = "failed"
         report["error"] = f"{type(error).__name__}: {error}"

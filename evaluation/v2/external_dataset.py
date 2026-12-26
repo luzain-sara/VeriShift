@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from typing_extensions import Annotated
 
 from app.config import settings
+from app.evaluation_evidence import compare_channel, compare_outputs
 from app.executor import sandbox
 from app.pipeline.review import test_suite_sha256
 from app.projects.dependencies import resolve_module
@@ -233,7 +234,7 @@ class _Executions:
                 "case_executions_attempted": self.attempted, "case_executions_ran": self.ran}
 
 
-FAILED = ("compile_error", "execution_error", "infrastructure_error")
+FAILED = ("compile_error", "execution_error", "infrastructure_error", "unavailable_evidence")
 
 
 def _failure(result) -> dict | None:
@@ -265,17 +266,22 @@ def _compare(run: _Executions, oracle: dict, candidate: dict, tests: list[TestCa
     """One Python program against the COBOL outputs."""
     results = run(Language.python, candidate["source"], tests).results
     errors = {r.test_case_id: failed for r in results if (failed := _failure(r))}
-    witnesses = [r.test_case_id for r in results
-                 if r.test_case_id not in errors and _outputs(r) != _outputs(oracle[r.test_case_id])]
+    declared = {t.id: t.output_files for t in tests}
+    verdicts = {r.test_case_id: compare_outputs(oracle[r.test_case_id], r, declared[r.test_case_id], normalize=_lf)
+                for r in results if r.test_case_id not in errors}
+    witnesses = [k for k, v in verdicts.items() if v == "different"]
+    unavailable = [k for k, v in verdicts.items() if v == "unavailable"]
     if errors:
         status = _kind(errors)
+    elif unavailable and not (witnesses and candidate["kind"] != "reference"):
+        status = "unavailable_evidence"
     elif candidate["kind"] == "defect":
         status = "detected" if witnesses else "undetected"
     else:
         status = "differs" if witnesses else "matches"
     record = {k: candidate[k] for k in ("kind", "category", "description", "author") if k in candidate}
     return record | {"sha256": _sha(candidate["source"]), "status": status, "witnesses": witnesses,
-                     "errors": errors, "cases_run": len(tests) - len(errors)}
+                     "errors": errors, "unavailable": unavailable, "cases_run": len(tests) - len(errors)}
 
 
 def _oracle(run: _Executions, cobol: str, tests: list[TestCase]) -> tuple[str, dict, dict, dict]:
@@ -296,11 +302,18 @@ def _against_expected(cases: dict, oracle: dict) -> list[dict]:
     found = []
     for identifier, result in oracle.items():
         case, produced = cases[identifier], _outputs(result)
-        if case.expected_stdout is not None and produced[0].rstrip("\n") != _lf(case.expected_stdout).rstrip("\n"):
+        # An expectation is UTF-8 text: output that was not, or may have lost bytes, cannot meet it.
+        lossy = {channel for channel, text in [("stdout", result.stdout)] +
+                 [(f"file:{n}", t) for n, t in result.output_files.items()]
+                 if compare_channel(result, result, channel, text, text) == "unavailable"
+                 or channel in (getattr(result, "undecoded_sha256", None) or {})}
+        if case.expected_stdout is not None and (
+                "stdout" in lossy or produced[0].rstrip("\n") != _lf(case.expected_stdout).rstrip("\n")):
             found.append({"case": identifier, "what": "expected_stdout", "expected": case.expected_stdout[:2000],
                           "cobol": produced[0][:2000]})
         for name, text in case.expected_files.items():
-            if produced[2].get(name, "").rstrip("\n") != _lf(text).rstrip("\n") or name not in produced[2]:
+            if (name not in produced[2] or f"file:{name}" in lossy
+                    or produced[2][name].rstrip("\n") != _lf(text).rstrip("\n")):
                 found.append({"case": identifier, "what": f"expected_files[{name}]", "expected": text[:2000],
                               "cobol": produced[2].get(name, "<no such file>")[:2000]})
     return found
@@ -317,8 +330,10 @@ def _submitted(run: _Executions, program: dict, given: dict) -> dict:
     reference = next((c for c in program["candidates"] if c["kind"] == "reference"), None)
     if status != "ok":
         return entry | {"status": status, "errors": errors}
-    if reference and _compare(run, oracle, reference, tests)["status"] != "matches":
-        return entry | {"status": "not_scored", "errors": {"reference": "differs from COBOL on this suite"}}
+    if reference and (checked := _compare(run, oracle, reference, tests)["status"]) != "matches":
+        why = ("evidence unavailable on this suite" if checked == "unavailable_evidence"
+               else "differs from COBOL on this suite")
+        return entry | {"status": "not_scored", "errors": {"reference": why}}
     entry["defects"] = {c["id"]: _compare(run, oracle, c, tests)
                         for c in program["candidates"] if c["kind"] == "defect"}
     return entry
@@ -373,9 +388,9 @@ def evaluate(program: dict, submitted: list[dict]) -> dict:
 def summarize(programs: dict) -> dict:
     """Compilation errors, execution errors and unsupported work, each listed on its own."""
     lists = {"compile_errors": [], "execution_errors": [], "infrastructure_errors": [], "unsupported": [],
-             "not_scored": [], "failed": []}
+             "unavailable_evidence": [], "not_scored": [], "failed": []}
     by_status = {"compile_error": "compile_errors", "execution_error": "execution_errors",
-                 "infrastructure_error": "infrastructure_errors",
+                 "infrastructure_error": "infrastructure_errors", "unavailable_evidence": "unavailable_evidence",
                  "unsupported": "unsupported", "not_scored": "not_scored", "failed": "failed"}
     for name, entry in programs.items():
         if entry["status"] in by_status:

@@ -24,6 +24,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path[:0] = [str(ROOT / "backend"), str(HERE)]
 from app.config import settings  # noqa: E402
+from app.evaluation_evidence import compare_outputs  # noqa: E402
 from app.executor import sandbox  # noqa: E402
 from app.pipeline.review import test_suite_sha256  # noqa: E402
 from app.projects.dependencies import resolve_module  # noqa: E402
@@ -85,9 +86,11 @@ def observed(stdout: str) -> list[str]:
 # ---------- offline consistency (host Python; no COBOL) ----------
 
 def _host(source: str, stdin: str) -> str:
-    done = subprocess.run([sys.executable, "-I", "-c", source], input=stdin, capture_output=True, text=True,
+    done = subprocess.run([sys.executable, "-I", "-c", source], input=stdin.encode("utf-8"), capture_output=True,
                           timeout=CASE_TIMEOUT)
-    return done.stdout if done.returncode == 0 else f"exit {done.returncode}: {done.stderr[-500:]}"
+    # surrogateescape keeps every byte: invalid output can never compare equal to an expected line
+    out, err = (b.decode("utf-8", "surrogateescape").replace("\r\n", "\n") for b in (done.stdout, done.stderr))
+    return out if done.returncode == 0 else f"exit {done.returncode}: {err[-500:]}"
 
 
 def consistency(name: str) -> dict:
@@ -118,9 +121,9 @@ def _usable(result) -> bool:
     return result.status == "ok" and result.exit_code == 0 and not result.truncated
 
 
-def _same(left, right) -> bool:
-    return (left.stdout.replace("\r\n", "\n") == right.stdout.replace("\r\n", "\n")
-            and left.stderr == right.stderr)
+def _verdict(left, right, declared=()) -> str:
+    """'same', 'different' or 'unavailable'."""
+    return compare_outputs(left, right, declared, normalize=lambda text: text.replace("\r\n", "\n"))
 
 
 def _failure(result) -> dict:
@@ -128,12 +131,20 @@ def _failure(result) -> dict:
             "stderr": result.stderr[:500]}
 
 
-def _against(oracle: dict, results: dict, keys: list) -> dict:
+def _against(oracle: dict, results: dict, keys: list, declared: dict | None = None) -> dict:
     """One Python program against the COBOL outputs of one suite."""
-    witnesses = [k[1] for k in keys if _usable(results[k]) and not _same(oracle[k], results[k])]
+    verdicts = {k: _verdict(oracle[k], results[k], (declared or {}).get(k, ()))
+                for k in keys if _usable(results[k])}
+    witnesses = [k[1] for k, v in verdicts.items() if v == "different"]
+    unavailable = [k[1] for k, v in verdicts.items() if v == "unavailable"]
     errors = {k[1]: _failure(results[k]) for k in keys if not _usable(results[k])}
-    return {"status": "execution_error" if errors else "detected" if witnesses else "undetected",
-            "witnesses": witnesses, "errors": errors}
+    if any(e["status"] == "infra_error" for e in errors.values()):
+        status = "infrastructure_error"
+    elif errors:
+        status = "execution_error"
+    else:
+        status = "detected" if witnesses else "unavailable_evidence" if unavailable else "undetected"
+    return {"status": status, "witnesses": witnesses, "errors": errors, "unavailable": unavailable}
 
 
 def independent_defects(name: str) -> list[dict]:
@@ -195,6 +206,7 @@ def evaluate(name: str, submitted: list[dict]) -> dict:
     suites = own | {f"submitted:{n}.{s['file']}": s["cases"] for n, s in enumerate(submitted)}
     cases = {(kind, c.id): c for kind, suite in suites.items() for c in suite}
     ordered = [c.model_copy(update={"id": f"case{n}"}) for n, c in enumerate(cases.values())]
+    declared = {key: case.output_files for key, case in cases.items()}
     started = time.monotonic()
     executed_ms = 0
 
@@ -213,8 +225,11 @@ def evaluate(name: str, submitted: list[dict]) -> dict:
             problems.append(f"{kind}/{identifier}: COBOL {oracle[key].status.value}: {oracle[key].stderr[:300]}")
         elif kind in own and observed(oracle[key].stdout) != program["expected"][identifier]:
             problems.append(f"{kind}/{identifier}: COBOL gives {observed(oracle[key].stdout)}")
-        elif not (_usable(reference[key]) and _same(oracle[key], reference[key])):
+        elif not _usable(reference[key]):
             problems.append(f"{kind}/{identifier}: reference.py differs from COBOL")
+        elif (verdict := _verdict(oracle[key], reference[key], declared[key])) != "same":
+            problems.append(f"{kind}/{identifier}: " + ("reference.py differs from COBOL" if verdict == "different"
+                                                        else "evidence unavailable to compare reference.py"))
     compiled = oracle_batch.compile
     report = {
         "status": "not_scored" if problems else "scored", "execution_mode": oracle_batch.execution_mode,
@@ -235,7 +250,7 @@ def evaluate(name: str, submitted: list[dict]) -> dict:
                     table[kind][defect["id"]] = {
                         "category": defect["category"], "defect_sha256": _sha(defect["source"]),
                         **({"author": defect["author"]} if "author" in defect else {}),
-                        **_against(oracle, results, [(kind, c.id) for c in suite])}
+                        **_against(oracle, results, [(kind, c.id) for c in suite], declared)}
             return table
 
         report["suites"] = score(program["defects"])
@@ -247,9 +262,10 @@ def evaluate(name: str, submitted: list[dict]) -> dict:
                 results = run(Language.python, candidate)[1]
                 entry["candidate_against_cobol"] = {}
                 for kind, suite in own.items():
-                    outcome = _against(oracle, results, [(kind, c.id) for c in suite])
+                    outcome = _against(oracle, results, [(kind, c.id) for c in suite], declared)
                     entry["candidate_against_cobol"][kind] = {
-                        "cases": len(suite), "mismatched": outcome["witnesses"], "errors": outcome["errors"]}
+                        "cases": len(suite), "mismatched": outcome["witnesses"], "errors": outcome["errors"],
+                        "unavailable": outcome["unavailable"]}
     report["execution_ms"] = executed_ms
     report["wall_seconds"] = round(time.monotonic() - started, 1)
     return report
@@ -341,8 +357,10 @@ def main() -> int:
             for label, table in (("", entry["suites"]), (" independent", entry["independent"] or {})):
                 for kind, defects in table.items():
                     detected = sum(d["status"] == "detected" for d in defects.values())
-                    errors = sum(d["status"] == "execution_error" for d in defects.values())
-                    print(f"{name}{label} [{kind}]: {detected}/{len(defects)} detected, {errors} execution errors")
+                    errors = sum(d["status"] in ("execution_error", "infrastructure_error") for d in defects.values())
+                    unknown = sum(d["status"] == "unavailable_evidence" for d in defects.values())
+                    print(f"{name}{label} [{kind}]: {detected}/{len(defects)} detected, {errors} execution errors, "
+                          f"{unknown} without evidence")
     report["complete"], report["finished_utc"] = True, datetime.now(timezone.utc).isoformat()
     save()
     print("results:", target)
