@@ -16,6 +16,7 @@ from app.schemas import ExecResult
 from tests.pipeline.test_core_integration import candidate_source
 from tests.test_pipeline_runtime import CASES, RULE, api, create, gemini, wait  # noqa: F401 - fixtures
 from tests.test_v2_projects import new_project
+from tests.conftest import approval
 
 GOOD, BAD = candidate_source(30), candidate_source(90)
 PENALTY = {"type": "conditional_amount", "output": "penalty", "then": "500.00", "otherwise": "0.00",
@@ -191,7 +192,7 @@ def test_proposals_separate_inputs_from_expectations(api, mismatched):
 
 def test_repair_is_proposed_then_applied_by_a_person_and_reverified(api, mismatched, monkeypatch):
     client = Repairer(monkeypatch)
-    approve = api.post(f"/api/runs/{mismatched}/reviews", json={"reviewer": "r", "decision": "approve"})
+    approve = api.post(f"/api/runs/{mismatched}/reviews", json=approval(api, mismatched))
     assert approve.status_code == 409  # a mismatch can be repaired or rejected, never approved
     r = propose(api, mismatched)
     assert r.status_code == 201, r.text

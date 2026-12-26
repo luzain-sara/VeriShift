@@ -161,7 +161,7 @@ def test_proposals(run_id: RunId):
     derived = [(rule["id"], CONTRACT.validate_python(item["contract"], strict=False))
                for rule in extract(run["cobol_source"])["rules"] for item in rule["contracts"]]
     return {"run_id": run_id, "evidence_current": evidence is not None,
-            "execution_mode": observed_mode(evidence),
+            "execution_mode": observed_mode(run, evidence),
             **(propose(run["test_cases"] or [], contracts, mutants, mismatched, derived)
                if is_loan_program(run["cobol_source"])
                else propose_lines(run["cobol_source"], run["test_cases"] or [], contracts, mutants))}

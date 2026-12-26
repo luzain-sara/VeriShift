@@ -1,3 +1,5 @@
+import threading
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -24,6 +26,35 @@ def docker_mode(monkeypatch):
     approval need this; only test_docker_integration.py shows that real execution is approvable."""
     from app.executor import sandbox
     monkeypatch.setattr(sandbox, "_resolve", lambda runner: (runner or sandbox.DEFAULT_RUNNER, "docker"))
+
+
+@pytest.fixture
+def settled(monkeypatch):
+    """wait() returns once a run is published, but the worker then settles it, and would undo a write
+    made in between. Call settled() once per pipeline job before writing to the run directly."""
+    from app.pipeline_runtime.store import SqliteRunStore
+    finished, real = threading.Semaphore(0), SqliteRunStore.settle
+
+    def settle(store, run_id, reason):
+        try:
+            return real(store, run_id, reason)
+        finally:
+            finished.release()
+
+    monkeypatch.setattr(SqliteRunStore, "settle", settle)
+
+    def wait_for_worker():
+        assert finished.acquire(timeout=20)
+
+    return wait_for_worker
+
+
+def approval(api, rid, **extra) -> dict:
+    """An approve request naming the run's current candidate, as a reviewer's client sends it."""
+    from app.governance import sha
+    source = api.get(f"/api/runs/{rid}").json()["python_source"]
+    assert source is not None, "give the run a candidate, or the request tests a wrong hash instead"
+    return {"reviewer": "r", "decision": "approve", "expected_candidate_sha256": sha(source)} | extra
 
 
 # ---- execution-kind labels: every test is tagged so results can be reported by kind ----

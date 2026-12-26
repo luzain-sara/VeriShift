@@ -25,9 +25,10 @@ def current_evidence(run: dict) -> Optional[EvidenceReport]:
     return evidence if evidence.verification is not None else None
 
 
-def observed_mode(evidence: Optional[EvidenceReport]) -> Optional[str]:
-    """The sandbox that actually ran something for this evidence, or None."""
-    if evidence is None or observed_execution(evidence.verification)["coverage"] == "none":
+def observed_mode(run: dict, evidence: Optional[EvidenceReport]) -> Optional[str]:
+    """The sandbox that actually ran something for this evidence, or None. Reports the server did not
+    publish itself are claims, not observations."""
+    if evidence is None or not governance.server_generated(run) or observed_execution(evidence.verification)["coverage"] == "none":
         return None
     return evidence.execution_mode
 
@@ -73,7 +74,7 @@ def rules_view(conn, run: dict) -> list[dict]:
                          for side, key in (("reference", "cobol"), ("candidate", "python"))}
                 view["evaluation"] = sides
                 view["verification_status"] = rule_status(sides["reference"], sides["candidate"])
-                view["execution_mode"] = observed_mode(evidence)
+                view["execution_mode"] = observed_mode(run, evidence)
         views.append(view)
     return views
 
@@ -102,7 +103,7 @@ def extracted_view(conn, run: dict) -> dict:
             rule["contracts"].append({k: stored[k] for k in ("contract", "provenance", "reviewer", "created_at")}
                                      | check(stored["contract"]))
     return report | {"cobol_sha256": governance.sha(run["cobol_source"]),
-                     "execution_mode": observed_mode(evidence)}
+                     "execution_mode": observed_mode(run, evidence)}
 
 
 def execution_summary(run: dict) -> dict:
@@ -111,9 +112,13 @@ def execution_summary(run: dict) -> dict:
         return {"status": "not_run", "configured_mode": None, **observed_execution(None),
                 "verification": None, "failing_cases": []}
     report = evidence.verification
+    # What a client sent stays listed, but none of it counts as executed.
+    counts = observed_execution(report)
+    if not governance.server_generated(run):
+        counts |= {"coverage": "none", "cases_executed": 0}
     # not_run whenever no program ran, whatever sandbox was configured; the errors stay listed.
-    return {"status": {"docker": "real_sandbox", "mock": "mock", None: "not_run"}[observed_mode(evidence)],
-            "configured_mode": evidence.execution_mode, **observed_execution(report),
+    return {"status": {"docker": "real_sandbox", "mock": "mock", None: "not_run"}[observed_mode(run, evidence)],
+            "configured_mode": evidence.execution_mode, **counts,
             "verification": {"total": report.total, "matched": report.matched,
                              "mismatched": report.mismatched, "errored": report.errored},
             "failing_cases": [{"test_case_id": c.test_case_id, "verdict": c.verdict}

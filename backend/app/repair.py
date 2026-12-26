@@ -76,7 +76,7 @@ def view(conn, row: dict, run: dict) -> dict:
                 report = evidence.verification
                 coverage = observed_execution(report)["coverage"]
                 status = {"none": "not_executed", "partial": "incomplete", "complete": "executed"}[coverage]
-                after = {"status": status, "execution_mode": observed_mode(evidence), "total": report.total,
+                after = {"status": status, "execution_mode": observed_mode(run, evidence), "total": report.total,
                          "matched": report.matched, "mismatched": report.mismatched, "errored": report.errored}
     result["verification_after"] = after
     return result
@@ -124,7 +124,7 @@ def _reserve_attempt(run_id: int, expected_sha: str, model: Optional[str], limit
             "status, mismatched_before, execution_mode_before, model, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?, 'generating', ?, ?, ?, ?)",
             (run_id, run["snapshot_id"], run["candidate_version"], current, governance.suite_sha(run["test_cases"]),
-             used + 1, len(failing), evidence.execution_mode, model, db.now()))
+             used + 1, len(failing), observed_mode(run, evidence), model, db.now()))
         return run, failing, cur.lastrowid
 
 

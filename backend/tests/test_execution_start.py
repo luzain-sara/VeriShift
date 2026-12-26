@@ -19,6 +19,7 @@ from app.pipeline.verification import report_from_results
 from app.schemas import ExecResult, ExecStatus, Language, TestCase
 from tests.fakedocker import markers, not_started, ran
 from tests.test_pipeline_runtime import api, create, gemini, store, wait  # noqa: F401 - fixtures
+from tests.conftest import approval
 CASE = TestCase(id="c", stdin="")
 BOTH = [Language.cobol, Language.python]
 
@@ -210,7 +211,7 @@ def test_unconfirmed_execution_cannot_be_approved(api, monkeypatch, before_launc
     execution = api.get(f"/api/runs/{run['id']}/evidence").json()["execution"]
     assert (execution["status"], execution["coverage"], execution["cases_executed"]) == ("not_run", "none", 0)
     assert api.get(f"/api/runs/{run['id']}/export").json()["provenance"]["execution"] == execution
-    review = api.post(f"/api/runs/{run['id']}/reviews", json={"reviewer": "r", "decision": "approve"})
+    review = api.post(f"/api/runs/{run['id']}/reviews", json=approval(api, run["id"]))
     assert review.status_code == 409
 
 

@@ -1,11 +1,13 @@
 """Approval needs execution evidence this server produced, for exactly what is being approved.
 Docker is MOCKED. `docker_mode` only makes the fake report itself as Docker so that eligible
 evidence can be produced; test_docker_integration.py covers the real thing."""
+import subprocess
 import threading
 
 import pytest
 
 from app import db, governance
+from app.executor import sandbox
 from app.pipeline import orchestration
 from app.pipeline_runtime.store import SqliteRunStore
 from app.routers import runs
@@ -17,8 +19,9 @@ from app.schemas import ExecResult, TestCase
 from tests.test_pipeline_runtime import CASES, RULE, api, create, gemini, wait  # noqa: F401 - fixtures
 from tests.pipeline.test_core_integration import candidate_source
 from app.governance import sha as sha256
+from tests.conftest import approval
+from tests.test_v2_security import fake_repairer
 
-APPROVE = {"reviewer": "r", "decision": "approve"}
 
 
 def forged(rid, cobol, python, hashes):
@@ -43,7 +46,7 @@ def test_client_supplied_evidence_cannot_be_approved(client, hashes):
                                            "verification": evidence["verification"]})
     patched = client.patch(f"/api/runs/{rid}", json={"status": "completed", "evidence_seal": "0" * 64})
     assert patched.status_code == 200 and "evidence_seal" not in patched.json()
-    response = client.post(f"/api/runs/{rid}/reviews", json=APPROVE)
+    response = client.post(f"/api/runs/{rid}/reviews", json=approval(client, rid))
     assert response.status_code == 409 and "not produced by this server" in response.json()["detail"]
     assert "does not carry this server's verification seal" in client.get(f"/api/runs/{rid}/export").json()["notice"]
 
@@ -51,14 +54,14 @@ def test_client_supplied_evidence_cannot_be_approved(client, hashes):
 def test_mock_evidence_cannot_be_approved(api):
     run = wait(api, create(api)["id"])
     assert run["evidence"]["execution_mode"] == "mock"
-    response = api.post(f"/api/runs/{run['id']}/reviews", json=APPROVE)
+    response = api.post(f"/api/runs/{run['id']}/reviews", json=approval(api, run["id"]))
     assert response.status_code == 409 and "simulated or mocked" in response.json()["detail"]
 
 
 def test_behavioral_mismatch_cannot_be_approved(api, docker_mode):
     run = wait(api, create(api, python_source=candidate_source(90), business_rules=[RULE])["id"])
     run_is_wrong = run["evidence"]["verification"]["mismatched"]
-    response = api.post(f"/api/runs/{run['id']}/reviews", json=APPROVE)
+    response = api.post(f"/api/runs/{run['id']}/reviews", json=approval(api, run["id"]))
     assert response.status_code == 409 and "Not every test case matched" in response.json()["detail"]
     assert run_is_wrong == 1
     execution = api.get(f"/api/runs/{run['id']}/evidence").json()["execution"]  # still visible
@@ -68,31 +71,11 @@ def test_behavioral_mismatch_cannot_be_approved(api, docker_mode):
 # ---------- legitimate approval, and what ends it ----------
 
 def approve(api, rid, **extra):
-    return api.post(f"/api/runs/{rid}/reviews", json=APPROVE | extra)
+    return api.post(f"/api/runs/{rid}/reviews", json=approval(api, rid, **extra))
 
 
 def export(api, rid):
     return api.get(f"/api/runs/{rid}/export").json()
-
-
-@pytest.fixture
-def settled(monkeypatch):
-    """wait() returns once a run is published, but the worker then settles it, and would undo a write
-    made in between. Call settled() once per pipeline job before writing to the run directly."""
-    finished, real = threading.Semaphore(0), SqliteRunStore.settle
-
-    def settle(store, run_id, reason):
-        try:
-            return real(store, run_id, reason)
-        finally:
-            finished.release()
-
-    monkeypatch.setattr(SqliteRunStore, "settle", settle)
-
-    def wait_for_worker():
-        assert finished.acquire(timeout=20)
-
-    return wait_for_worker
 
 
 @pytest.fixture
@@ -247,16 +230,17 @@ def test_an_edit_waits_for_an_approval_in_progress_and_then_retires_it(api, veri
 @pytest.mark.parametrize("expect", [True, False], ids=["with-expected-sha", "without"])
 def test_an_approval_waits_for_an_edit_in_progress_and_is_then_refused(api, verified, monkeypatch, expect):
     rid = verified["id"]
-    extra = {"expected_candidate_sha256": sha256(verified["python_source"])} if expect else {}
+    seen = sha256(verified["python_source"])
     entered, release = held(monkeypatch, runs, "_invalidate")
     editing, edited = in_thread(lambda: edit(api, rid))
     assert entered.wait(10)
-    approval, approved = in_thread(lambda: approve(api, rid, **extra))
-    approval.join(0.5)
-    assert approval.is_alive()
+    send = (lambda: approve(api, rid, expected_candidate_sha256=seen)) if expect else (lambda: raw_approve(api, rid))
+    approval_thread, approved = in_thread(send)
+    approval_thread.join(0.5)
+    assert approval_thread.is_alive()
     release.set()
-    editing.join(10), approval.join(10)
-    assert (edited[0].status_code, approved[0].status_code) == (200, 409)
+    editing.join(10), approval_thread.join(10)
+    assert (edited[0].status_code, approved[0].status_code) == (200, 409 if expect else 422)
     assert ("stale" in approved[0].json()["detail"]) == expect
     wait(api, rid)
 
@@ -268,3 +252,129 @@ def test_a_patch_that_changes_nothing_keeps_the_approval(api, verified, unchange
     assert api.patch(f"/api/runs/{rid}", json={unchanged: verified[unchanged]}).status_code == 200
     assert export(api, rid)["latest_human_decision"] == "approve"
     assert approve(api, rid).status_code == 201
+
+
+# ---------- approval names the candidate that was inspected ----------
+
+def raw_approve(api, rid, **extra):
+    """An approve request exactly as given, without the hash the approve() helper adds."""
+    return api.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "approve"} | extra)
+
+
+@pytest.mark.parametrize("extra", [{}, {"expected_candidate_sha256": None}], ids=["absent", "null"])
+def test_approval_without_the_candidate_hash_is_refused(api, verified, extra):
+    response = raw_approve(api, verified["id"], **extra)
+    assert response.status_code == 422 and "expected_candidate_sha256 is required" in response.json()["detail"]
+    assert api.get(f"/api/runs/{verified['id']}/reviews").json() == []
+
+
+@pytest.mark.parametrize("wrong", ["", "0" * 64, "earlier"], ids=["empty", "incorrect", "stale"])
+def test_approval_with_a_wrong_candidate_hash_is_refused(api, verified, settled, wrong):
+    rid = verified["id"]
+    if wrong == "earlier":  # the hash of the candidate that was replaced after it was read
+        wrong = sha256(verified["python_source"])
+        api.post(f"/api/runs/{rid}/candidate", json={"python_source": candidate_source(31), "editor": "e"})
+        wait(api, rid)
+        settled()
+    response = raw_approve(api, rid, expected_candidate_sha256=wrong)
+    assert response.status_code == 409 and "stale" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("decision", ["reject", "needs_changes"])
+def test_reject_and_edit_decisions_need_no_hash(api, verified, decision):
+    response = api.post(f"/api/runs/{verified['id']}/reviews", json={"reviewer": "r", "decision": decision})
+    assert response.status_code == 201
+
+
+# ---------- what the server vouches for ----------
+
+def evidence_view(api, rid):
+    return api.get(f"/api/runs/{rid}/evidence").json()
+
+
+def test_genuine_eligible_evidence_is_trusted(api, verified):
+    view = evidence_view(api, verified["id"])
+    assert view["trust"] == {"server_generated": True, "approval_eligible": True, "approval_blockers": []}
+    assert view["execution"]["status"] == "real_sandbox"
+    assert export(api, verified["id"])["evidence_view"]["trust"] == view["trust"]
+
+
+def test_genuine_mismatch_evidence_is_trusted_but_not_eligible(api, docker_mode, settled):
+    run = wait(api, create(api, python_source=candidate_source(90), business_rules=[RULE])["id"])
+    settled()
+    view = evidence_view(api, run["id"])
+    assert view["trust"]["server_generated"] and not view["trust"]["approval_eligible"]
+    assert "Not every test case matched" in view["trust"]["approval_blockers"][0]
+    assert view["execution"]["status"] == "real_sandbox" and view["execution"]["failing_cases"]
+    refused = raw_approve(api, run["id"], expected_candidate_sha256=sha256(run["python_source"]))
+    assert refused.status_code == 409
+    assert evidence_view(api, run["id"]) == view  # refusing hides and changes nothing
+
+
+def test_genuine_evidence_of_a_failed_run_is_trusted(api, docker_mode, settled, monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("after the baseline")
+
+    monkeypatch.setattr(orchestration, "mutate", broken)
+    run = wait(api, create(api)["id"])
+    settled()
+    view = evidence_view(api, run["id"])
+    assert run["status"] == "failed" and view["trust"]["server_generated"]
+    assert view["trust"]["approval_blockers"] == ["the run is failed, not completed"]
+
+
+def test_a_report_sent_during_a_run_is_not_sealed_with_it(api, docker_mode, settled, monkeypatch):
+    """Publishing replaces every report field, so nothing a client slipped in gets the server's seal."""
+    sent = {}
+
+    def slip_in_a_report(*args, **kwargs):
+        run = api.get("/api/runs").json()[0]
+        _, evidence = forged(run["id"], run["cobol_source"], run["python_source"], {})
+        sent.update(evidence["verification"])
+        assert api.patch(f"/api/runs/{run['id']}", json={"verification": sent}).status_code == 200
+        raise RuntimeError("after the baseline")
+
+    monkeypatch.setattr(orchestration, "mutate", slip_in_a_report)
+    run = wait(api, create(api)["id"])
+    settled()
+    view = evidence_view(api, run["id"])
+    assert view["trust"]["server_generated"]
+    assert view["verification"] == view["evidence"]["verification"] != sent
+
+
+def test_client_supplied_sandbox_evidence_is_not_presented_as_real(client):
+    rid = client.post("/api/runs", json={"name": "n", "cobol_source": "X",
+                                         "python_source": "print(1)\n"}).json()["id"]
+    cases, evidence = forged(rid, "X", "print(1)\n", {})
+    client.patch(f"/api/runs/{rid}", json={
+        "status": "running", "test_cases": cases, "evidence": evidence, "verification": evidence["verification"],
+        "trust": {"server_generated": True, "approval_eligible": True, "approval_blockers": []}})
+    client.patch(f"/api/runs/{rid}", json={"status": "completed"})
+    view = evidence_view(client, rid)
+    assert view["trust"]["server_generated"] is False and view["trust"]["approval_eligible"] is False
+    assert view["execution"]["status"] == "not_run" and view["execution"]["cases_executed"] == 0
+    assert view["evidence"]["execution_mode"] == "docker" and view["verification"]  # still visible as sent
+    document = export(client, rid)
+    assert document["provenance"]["execution"]["status"] == "not_run"
+    assert document["provenance"]["extraction"]["execution_mode"] is None
+    assert "not trusted execution evidence" in document["notice"]
+    assert view["execution_modes"] == ["docker"]  # the stamps as sent; `execution` is what is vouched for
+
+
+def test_a_repair_attempt_on_unsealed_evidence_records_no_execution_mode(api, docker_mode, settled, monkeypatch):
+    run = wait(api, create(api, python_source=candidate_source(90), business_rules=[RULE])["id"])
+    settled()
+    with db.connect() as c:
+        c.execute("UPDATE runs SET evidence_seal = NULL WHERE id = ?", (run["id"],))
+    fake_repairer(monkeypatch)
+    response = api.post(f"/api/runs/{run['id']}/repair-proposals",
+                        json={"expected_candidate_sha256": sha256(run["python_source"])})
+    assert response.status_code < 300, response.text
+    assert api.get(f"/api/runs/{run['id']}/repair-proposals").json()[0]["execution_mode_before"] is None
+
+
+def test_nothing_but_the_real_docker_runner_is_recorded_as_docker():
+    """Guards the only path to docker-labelled evidence; the docker_mode fixture patches it in tests."""
+    assert sandbox.DEFAULT_RUNNER is subprocess.run
+    assert sandbox._resolve(None)[1] == "docker"
+    assert sandbox._resolve(lambda *a, **k: None)[1] == "mock"

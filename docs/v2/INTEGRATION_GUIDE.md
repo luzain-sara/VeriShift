@@ -153,7 +153,7 @@ export → `evidence_view.execution` and `provenance.execution`.
 
 | Field | Values |
 |---|---|
-| `status` | `real_sandbox`, `mock`, or `not_run` when no program ran (whatever was configured) |
+| `status` | `real_sandbox`, `mock`, or `not_run` when no program ran (whatever was configured) or the evidence is not vouched for (`trust.server_generated` false) |
 | `configured_mode` | `docker`, `mock`, or `null` without current evidence |
 | `coverage` | `none`, `partial`, `complete` (every case ran on both sides) |
 | `cases_total`, `cases_executed` | `cases_executed` counts cases where the COBOL and the Python both ran |
@@ -186,10 +186,19 @@ approve button.
 
 ### 4.4 Review
 
-`POST /api/runs/{run_id}/reviews` `{"reviewer", "decision", "comment"?, "expected_candidate_sha256"}`.
+`POST /api/runs/{run_id}/reviews` `{"reviewer", "decision", "comment"?, "expected_candidate_sha256"?}`.
 `decision` is `approve`, `reject` or `needs_changes`. `approve` is refused (409) unless the run is completed,
 every case matched in real Docker execution, and the evidence is the server's own for this candidate and suite.
 An approval stops being current when the candidate, the test suite or the stored results change.
+
+`expected_candidate_sha256` is **required to approve** (`422` if missing or `null`) and optional for `reject` and
+`needs_changes`.
+
+`GET .../evidence` and export `evidence_view` carry a server-derived `trust` object:
+`{"server_generated", "approval_eligible", "approval_blockers"}`. Show the blockers beside a disabled approve
+button. `server_generated` does not mean verification passed. When it is false, show the findings but do not label
+them as real sandbox execution: `execution_modes` and every report's `execution_mode` are returned as stored, so
+only `trust` and `execution` should drive that label.
 
 ### 4.5 Which calls need the candidate SHA
 
@@ -198,10 +207,11 @@ An approval stops being current when the candidate, the test suite or the stored
 | create repair, apply repair | required (`expected_candidate_sha256`) | `409 stale_candidate` |
 | restore a version | required | `409 stale_candidate` |
 | restore a checkpoint | required per run that differs (`expected_candidate_sha256s`) | `409 stale_candidate`, nothing restored |
-| review, candidate edit | **optional, send it** | `409`, string detail `stale: ...` |
+| approve | required (`expected_candidate_sha256`) | `409`, string detail `stale: ...` (`422` if missing) |
+| reject, needs_changes, candidate edit | **optional, send it** | `409`, string detail `stale: ...` |
 | `PATCH` run | not supported | last write wins |
 
-Without it on a review or an edit, a client can act on a candidate its user never saw. The value is
+Without it on a rejection or an edit, a client can act on a candidate its user never saw. The value is
 `candidate_sha256` from `GET .../evidence`, read together with what the user is shown; on `409`, reload and show
 the new candidate before asking again. Never re-read the hash just to retry the same decision.
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from app import db, provenance
+from app import governance, db, provenance
 from app.config import settings
 from app.executor import sandbox
 from app.pipeline.contracts import ComparisonPolicy
@@ -20,6 +20,7 @@ from tests.fakedocker import mounts, not_started, ran
 from tests.pipeline.test_core_integration import candidate_source
 from tests.test_pipeline_runtime import CASES, RULE, api, create, gemini, store, wait  # noqa: F401 - fixtures
 from tests.test_v2_governance import Repairer, mismatched, propose  # noqa: F401 - fixture
+from tests.conftest import approval
 
 SAMPLES = Path(__file__).resolve().parents[2] / "samples"
 SAME = "print('same')\n"  # nothing to mutate, so a matching run needs no Gemini call
@@ -50,7 +51,7 @@ def views(api, rid):
 
 
 def approve(api, rid):
-    return api.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "approve"}).status_code
+    return api.post(f"/api/runs/{rid}/reviews", json=approval(api, rid)).status_code
 
 
 def test_docker_unavailable_is_not_reported_as_execution(api, monkeypatch):
@@ -85,7 +86,9 @@ def test_execution_that_was_never_attempted(api):
     assert execution == {"status": "not_run", "configured_mode": None, "coverage": "none", "cases_total": 0,
                          "cases_executed": 0, "verification": None, "failing_cases": []}
     assert export["notice"] is None and export["evidence_view"]["execution_modes"] == []
-    assert approve(api, run["id"]) == 409
+    # there is no candidate to name, so no hash sent with an approval can match
+    assert api.post(f"/api/runs/{run['id']}/reviews", json={
+        "reviewer": "r", "decision": "approve", "expected_candidate_sha256": "0" * 64}).status_code == 409
 
 
 @pytest.mark.parametrize("outcome, status, coverage, executed, verdicts", [
@@ -127,6 +130,7 @@ def test_mock_execution_stays_labelled_mock(api, monkeypatch):
     with db.connect() as c:
         stored = db.row_to_dict(c.execute("SELECT * FROM runs WHERE id = ?", (run["id"],)).fetchone())
     real = json.loads(json.dumps(stored).replace('"execution_mode": "mock"', '"execution_mode": "docker"'))
+    real["evidence_seal"] = governance.evidence_seal(real)  # as if the pipeline had published it
     summary = provenance.execution_summary(real)
     assert (summary["status"], summary["coverage"], summary["cases_executed"]) == ("real_sandbox", "complete", 2)
 

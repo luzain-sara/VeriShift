@@ -115,8 +115,11 @@ class ResultsPatch(RunResultsUpdate):
 
 
 class ReviewInput(ReviewCreate):
-    # v2: when given, the decision is refused if the candidate is no longer this one
-    expected_candidate_sha256: Optional[str] = None
+    expected_candidate_sha256: Optional[str] = Field(
+        default=None,
+        description="Required to approve: SHA-256 (UTF-8, lowercase hex) of the Python candidate that was "
+                    "inspected. Optional for reject and needs_changes. When given, any decision is refused if "
+                    "the candidate is no longer this one.")
 
     @field_validator("target")
     @classmethod
@@ -287,9 +290,8 @@ def apply_update(run_id: int, body: RunResultsUpdate,
             cur) == ReviewDecision.approve.value
         _set(c, run_id, fields, origin="pipeline" if internal else "patch")
         if internal and fields.get("evidence") is not None:
-            stored = _get(c, run_id)
-            if stored["status"] == RunStatus.completed.value:
-                c.execute("UPDATE runs SET evidence_seal = ? WHERE id = ?", (governance.evidence_seal(stored), run_id))
+            stored = _get(c, run_id)  # failed publishes too: being genuine is not being approvable
+            c.execute("UPDATE runs SET evidence_seal = ? WHERE id = ?", (governance.evidence_seal(stored), run_id))
         if edited:
             what = " and ".join({"python_source": "Python candidate", "test_cases": "test cases"}[k] for k in changed)
             _invalidate(c, run_id, f"{what[0].upper()}{what[1:]} changed; previous reports cleared")
@@ -373,15 +375,18 @@ def _evidence_view(r: dict) -> dict:
                     if isinstance((rep := r.get(k)), dict) and "execution_mode" in rep})
     return {"run_id": r["id"], "status": r["status"], "candidate_sha256": cand,
             "evidence": r["evidence"], "verification": r["verification"], "mutation": r["mutation"],
-            "execution_modes": modes, "execution": execution_summary(r),
+            "execution_modes": modes, "execution": execution_summary(r), "trust": governance.evidence_trust(r),
             "stale": bool(stale), "stale_reasons": stale}
 
 
 def _execution_notice(view: dict) -> str | None:
     execution, notes = view["execution"], []
+    if view["evidence"] is not None and not view["trust"]["server_generated"]:
+        notes.append("This evidence does not carry this server's verification seal: it is not trusted execution "
+                     "evidence and cannot support an approval.")
     if "mock" in view["execution_modes"]:
         notes.append("Reports marked execution_mode='mock' were NOT produced by real sandbox execution.")
-    if execution["configured_mode"] and execution["coverage"] == "none":
+    if view["trust"]["server_generated"] and execution["configured_mode"] and execution["coverage"] == "none":
         notes.append("No program was executed. execution_mode values name the configured sandbox "
                      "and are not evidence of execution.")
     elif execution["coverage"] == "partial":
@@ -406,14 +411,10 @@ def export_run(run_id: RunId):
         provenance = build_provenance(c, r)
         ai_usage = usage_store.listing(c, run_id)
     view = _evidence_view(r)
-    notice = _execution_notice(view)
-    if r["evidence"] is not None and r.get("evidence_seal") != governance.evidence_seal(r):
-        notice = " ".join(filter(None, [notice, "This evidence does not carry this server's verification seal "
-                                                "and cannot support an approval."]))
     doc = {
         "export_schema_version": "1",
         "exported_at": datetime.now(timezone.utc).isoformat(),
-        "notice": notice,
+        "notice": _execution_notice(view),
         "run": Run.model_validate(r).model_dump(mode="json"),
         "evidence_view": view,
         "reviews": reviews,
@@ -428,12 +429,15 @@ def export_run(run_id: RunId):
 
 @router.post("/{run_id}/reviews", response_model=Review, status_code=201)
 def add_review(run_id: RunId, body: ReviewInput):
-    """Record a human decision. An `approve` is refused (409) unless the run is completed and
-    pipeline.review.build_review_report says it is ready for human review; the check and the
-    insert share one transaction. reject / needs_changes are always accepted."""
+    """Record a human decision. An `approve` needs expected_candidate_sha256 (422 without it) and is
+    refused (409) unless it names the current candidate and the evidence view's trust.approval_eligible
+    is true. The checks and the insert share one transaction. reject / needs_changes need no hash."""
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")  # the run cannot change between the check and the insert
         r = _get(c, run_id)
+        if body.decision == ReviewDecision.approve and body.expected_candidate_sha256 is None:
+            raise HTTPException(422, "cannot approve: expected_candidate_sha256 is required; send the SHA-256 "
+                                     "of the candidate that was reviewed")
         _check_expected(r, body.expected_candidate_sha256)
         if body.decision == ReviewDecision.approve:
             blockers = governance.approval_blockers(r)

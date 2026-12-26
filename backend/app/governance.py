@@ -31,6 +31,18 @@ def evidence_seal(run: dict) -> str:
     return hashlib.sha256(json.dumps(state, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
+def server_generated(run: dict) -> bool:
+    """Whether the stored evidence is exactly what this server's pipeline published. It says who made
+    the evidence, not that verification succeeded."""
+    return run.get("evidence") is not None and run.get("evidence_seal") == evidence_seal(run)
+
+
+def evidence_trust(run: dict) -> dict:
+    blockers = approval_blockers(run)
+    return {"server_generated": server_generated(run), "approval_eligible": not blockers,
+            "approval_blockers": blockers}
+
+
 def approval_blockers(run: dict) -> list[str]:
     """Why this run, as stored now, cannot be approved; empty when it can. Mutation survivors are a
     testing gap rather than a shown defect, so no mutation score is required."""
@@ -42,7 +54,7 @@ def approval_blockers(run: dict) -> list[str]:
     except ValueError:
         return ["The stored evidence is not a valid report."]
     blockers = list(report["issues"])
-    if run.get("evidence_seal") != evidence_seal(run):
+    if not server_generated(run):
         blockers.append("Evidence was not produced by this server's verification pipeline, or has changed "
                         "since; verify again.")
     if evidence is None:

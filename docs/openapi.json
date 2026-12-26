@@ -938,7 +938,7 @@
           "runs"
         ],
         "summary": "Add Review",
-        "description": "Record a human decision. An `approve` is refused (409) unless the run is completed and\npipeline.review.build_review_report says it is ready for human review; the check and the\ninsert share one transaction. reject / needs_changes are always accepted.",
+        "description": "Record a human decision. An `approve` needs expected_candidate_sha256 (422 without it) and is\nrefused (409) unless it names the current candidate and the evidence view's trust.approval_eligible\nis true. The checks and the insert share one transaction. reject / needs_changes need no hash.",
         "operationId": "add_review_api_runs__run_id__reviews_post",
         "parameters": [
           {
@@ -975,7 +975,7 @@
             }
           },
           "422": {
-            "description": "code: invalid_body",
+            "description": "code: invalid_body; string detail: approve without expected_candidate_sha256, or invalid input",
             "content": {
               "application/json": {
                 "schema": {
@@ -5592,7 +5592,8 @@
                 "type": "null"
               }
             ],
-            "title": "Expected Candidate Sha256"
+            "title": "Expected Candidate Sha256",
+            "description": "Required to approve: SHA-256 (UTF-8, lowercase hex) of the Python candidate that was inspected. Optional for reject and needs_changes. When given, any decision is refused if the candidate is no longer this one."
           }
         },
         "type": "object",
@@ -6824,6 +6825,36 @@
         "title": "Evaluation",
         "type": "object"
       },
+      "EvidenceTrust": {
+        "description": "Derived by the server on every read. No request field can set it.",
+        "properties": {
+          "server_generated": {
+            "description": "The stored evidence is exactly what this server's verification pipeline published. It does not mean verification succeeded.",
+            "title": "Server Generated",
+            "type": "boolean"
+          },
+          "approval_eligible": {
+            "description": "An approve naming the current candidate would be accepted",
+            "title": "Approval Eligible",
+            "type": "boolean"
+          },
+          "approval_blockers": {
+            "description": "Why it would be refused; empty when eligible",
+            "items": {
+              "type": "string"
+            },
+            "title": "Approval Blockers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "server_generated",
+          "approval_eligible",
+          "approval_blockers"
+        ],
+        "title": "EvidenceTrust",
+        "type": "object"
+      },
       "EvidenceView": {
         "properties": {
           "run_id": {
@@ -6891,6 +6922,9 @@
           "execution": {
             "$ref": "#/components/schemas/ExecutionSummary"
           },
+          "trust": {
+            "$ref": "#/components/schemas/EvidenceTrust"
+          },
           "stale": {
             "title": "Stale",
             "type": "boolean"
@@ -6912,6 +6946,7 @@
           "mutation",
           "execution_modes",
           "execution",
+          "trust",
           "stale",
           "stale_reasons"
         ],
@@ -6950,7 +6985,7 @@
         "description": "Observed execution of the current candidate.",
         "properties": {
           "status": {
-            "description": "not_run when no program ran, whatever sandbox was configured",
+            "description": "not_run when no program ran, whatever sandbox was configured, or when the evidence is not this server's own (see trust)",
             "enum": [
               "not_run",
               "mock",

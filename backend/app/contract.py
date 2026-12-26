@@ -95,6 +95,14 @@ class CandidateResponse(BaseModel):
     reverification: Literal["queued", "no_pipeline_registered"]
 
 
+class EvidenceTrust(BaseModel):
+    """Derived by the server on every read. No request field can set it."""
+    server_generated: bool = Field(..., description="The stored evidence is exactly what this server's "
+                                   "verification pipeline published. It does not mean verification succeeded.")
+    approval_eligible: bool = Field(..., description="An approve naming the current candidate would be accepted")
+    approval_blockers: list[str] = Field(..., description="Why it would be refused; empty when eligible")
+
+
 class EvidenceView(BaseModel):
     run_id: int
     status: RunStatus
@@ -105,6 +113,7 @@ class EvidenceView(BaseModel):
     execution_modes: list[str] = Field(..., description="Configured sandbox stamped on the stored reports "
                                        "('docker' and/or 'mock'). Not evidence that anything ran: use execution.")
     execution: "ExecutionSummary"
+    trust: EvidenceTrust
     stale: bool
     stale_reasons: list[str]
 
@@ -456,7 +465,8 @@ class ExecutionCounts(BaseModel):
 class ExecutionSummary(BaseModel):
     """Observed execution of the current candidate."""
     status: Literal["not_run", "mock", "real_sandbox"] = Field(
-        ..., description="not_run when no program ran, whatever sandbox was configured")
+        ..., description="not_run when no program ran, whatever sandbox was configured, or when the "
+                         "evidence is not this server's own (see trust)")
     configured_mode: Optional[Literal["docker", "mock"]]
     coverage: Literal["none", "partial", "complete"]
     cases_total: int
@@ -654,7 +664,8 @@ STRING_ERRORS: dict[tuple[str, str], dict[int, str]] = {
     ("get", "/api/runs/{run_id}/evidence"): {404: "run not found"},
     ("get", "/api/runs/{run_id}/export"): {404: "run not found"},
     ("post", "/api/runs/{run_id}/reviews"): {404: "run not found",
-                                             409: "'stale: ...' candidate, or 'cannot approve: ...'"},
+                                             409: "'stale: ...' candidate, or 'cannot approve: ...'",
+                                             422: "approve without expected_candidate_sha256, or invalid input"},
     ("get", "/api/runs/{run_id}/reviews"): {404: "run not found"},
 }
 

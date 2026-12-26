@@ -9,6 +9,7 @@ from app.pipeline.verification import missing_outputs, report_from_results
 from app.reports import ComparisonPolicy
 from tests.test_pipeline_runtime import api, create, gemini, wait  # noqa: F401
 from app.schemas import ExecStatus, Language, TestCase
+from tests.conftest import approval
 
 ok, why = sandbox.docker_available()
 pytestmark = pytest.mark.skipif(not ok, reason=f"Docker unavailable: {why}")
@@ -224,6 +225,6 @@ def test_real_evidence_can_be_approved(api, monkeypatch):
                            test_cases=[{"id": "r1", "stdin": ""}])["id"])
     assert run["status"] == "completed", run["progress"]
     assert run["evidence"]["execution_mode"] == "docker"
-    response = api.post(f"/api/runs/{run['id']}/reviews", json={"reviewer": "r", "decision": "approve"})
+    response = api.post(f"/api/runs/{run['id']}/reviews", json=approval(api, run["id"]))
     assert response.status_code == 201, response.json()
     assert api.get(f"/api/runs/{run['id']}/export").json()["latest_human_decision"] == "approve"

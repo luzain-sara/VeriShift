@@ -14,6 +14,7 @@ from app.schemas import ExecResult, Language, TestCase
 from tests.fakedocker import mounts, ran, volume
 from tests.test_pipeline_runtime import (CASES, api, create, fake_docker, gemini, store, wait,  # noqa: F401
                                          candidate_source)
+from tests.conftest import approval
 
 pytestmark = pytest.mark.usefixtures("docker_mode")
 CASE = TestCase(id="T", output_files=["OUT"])
@@ -137,7 +138,7 @@ def verified(api):
 
 
 def approve(api, run):
-    return api.post(f"/api/runs/{run['id']}/reviews", json={"reviewer": "r", "decision": "approve"})
+    return api.post(f"/api/runs/{run['id']}/reviews", json=approval(api, run["id"]))
 
 
 def forget_byte_identity(run_id):
@@ -195,6 +196,9 @@ def test_ambiguous_legacy_evidence_stays_visible_though_unapprovable(api, monkey
     writing(monkeypatch, "\ufffd".encode(), "\ufffd".encode())
     run = verified(api)
     forget_byte_identity(run["id"])
-    execution = api.get(f"/api/runs/{run['id']}/evidence").json()["execution"]
-    assert execution["status"] != "not_run" and execution["cases_executed"] == len(CASES)
+    view = api.get(f"/api/runs/{run['id']}/evidence").json()
+    # rewritten outside the pipeline: still shown in full, but no longer vouched for
+    assert view["verification"]["total"] == len(CASES) and view["execution"]["verification"]["total"] == len(CASES)
+    assert view["trust"]["server_generated"] is False and view["execution"]["status"] == "not_run"
+    assert any("replacement characters" in why for why in view["trust"]["approval_blockers"])
     assert approve(api, run).status_code == 409

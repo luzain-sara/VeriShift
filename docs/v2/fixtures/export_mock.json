@@ -854,6 +854,13 @@
         },
         "failing_cases": []
       },
+      "trust": {
+        "server_generated": true,
+        "approval_eligible": false,
+        "approval_blockers": [
+          "Results were simulated or mocked; real sandbox execution is required."
+        ]
+      },
       "stale": false,
       "stale_reasons": []
     },

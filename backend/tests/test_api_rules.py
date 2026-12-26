@@ -8,8 +8,8 @@ import pytest
 from app import db, pipeline_hooks
 from app.config import settings
 from tests.test_pipeline_runtime import CASES, COBOL, api, create, gemini, wait  # noqa: F401 - fixtures
+from tests.conftest import approval
 
-APPROVE = {"reviewer": "r", "decision": "approve"}
 NEW_CASE = {"id": "I90", "stdin": "L001|100.00|5.00|90\nEND\n", "origin": "manual"}
 HUGE = 99999999999999999999
 
@@ -21,21 +21,21 @@ def reviews(api, rid, decision):
 # ---------- 1. approve only completed, review-ready runs ----------
 
 def test_approve_refused_for_a_never_verified_run(client):
-    rid = client.post("/api/runs", json={"name": "n", "cobol_source": "X"}).json()["id"]
-    r = client.post(f"/api/runs/{rid}/reviews", json=APPROVE)
+    rid = client.post("/api/runs", json={"name": "n", "cobol_source": "X", "python_source": "a=1\n"}).json()["id"]
+    r = client.post(f"/api/runs/{rid}/reviews", json=approval(client, rid))
     assert r.status_code == 409 and "not ready" in r.json()["detail"]
 
 
 def test_approve_refused_for_a_failed_run(client):
-    rid = client.post("/api/runs", json={"name": "n", "cobol_source": "X"}).json()["id"]
+    rid = client.post("/api/runs", json={"name": "n", "cobol_source": "X", "python_source": "a=1\n"}).json()["id"]
     client.patch(f"/api/runs/{rid}", json={"status": "failed"})
-    assert client.post(f"/api/runs/{rid}/reviews", json=APPROVE).status_code == 409
+    assert client.post(f"/api/runs/{rid}/reviews", json=approval(client, rid)).status_code == 409
 
 
 def test_approve_refused_for_completed_without_versioned_evidence(client):
-    rid = client.post("/api/runs", json={"name": "n", "cobol_source": "X"}).json()["id"]
+    rid = client.post("/api/runs", json={"name": "n", "cobol_source": "X", "python_source": "a=1\n"}).json()["id"]
     client.patch(f"/api/runs/{rid}", json={"status": "completed", "verification": {"total": 1}})
-    r = client.post(f"/api/runs/{rid}/reviews", json=APPROVE)
+    r = client.post(f"/api/runs/{rid}/reviews", json=approval(client, rid))
     assert r.status_code == 409 and "No versioned evidence" in r.json()["detail"]
     for d in ("reject", "needs_changes"):
         assert reviews(client, rid, d).status_code == 201
@@ -43,18 +43,19 @@ def test_approve_refused_for_completed_without_versioned_evidence(client):
 
 def test_approve_refused_for_mock_evidence_and_export_says_mock(api):
     rid = wait(api, create(api)["id"])["id"]
-    r = api.post(f"/api/runs/{rid}/reviews", json=APPROVE)
+    r = api.post(f"/api/runs/{rid}/reviews", json=approval(api, rid))
     assert r.status_code == 409 and "simulated or mocked" in r.json()["detail"]
     j = api.get(f"/api/runs/{rid}/export").json()
     assert j["latest_human_decision"] is None and "mock" in j["notice"].lower()
     assert reviews(api, rid, "reject").status_code == 201
 
 
-def test_approve_refused_when_the_evidence_no_longer_matches_the_suite(api, docker_mode):
+def test_approve_refused_when_the_evidence_no_longer_matches_the_suite(api, docker_mode, settled):
     rid = wait(api, create(api)["id"])["id"]
+    settled()  # or the worker may see the rewritten suite and put the run back to pending
     with db.connect() as c:  # a write that bypassed the API: the suite differs from the evidence
         c.execute("UPDATE runs SET test_cases = ? WHERE id = ?", ('[{"id": "other"}]', rid))
-    r = api.post(f"/api/runs/{rid}/reviews", json=APPROVE)
+    r = api.post(f"/api/runs/{rid}/reviews", json=approval(api, rid))
     assert r.status_code == 409 and "fingerprint" in r.json()["detail"]
 
 
@@ -68,7 +69,7 @@ def test_patching_test_cases_on_a_completed_run_reverifies(api, docker_mode):
     run = wait(api, rid)
     assert run["status"] == "completed"
     assert "I90" in {c["test_case_id"] for c in run["evidence"]["verification"]["cases"]}
-    assert api.post(f"/api/runs/{rid}/reviews", json=APPROVE).status_code == 201
+    assert api.post(f"/api/runs/{rid}/reviews", json=approval(api, rid)).status_code == 201
 
 
 def test_patching_test_cases_on_a_failed_run_reverifies(client):
@@ -102,7 +103,7 @@ def test_a_run_created_without_test_cases_starts_when_they_are_added(api, gemini
 
 def test_earlier_approve_is_not_current_after_inputs_change(api, docker_mode):
     rid = wait(api, create(api)["id"])["id"]
-    assert api.post(f"/api/runs/{rid}/reviews", json=APPROVE).status_code == 201
+    assert api.post(f"/api/runs/{rid}/reviews", json=approval(api, rid)).status_code == 201
     api.patch(f"/api/runs/{rid}", json={"test_cases": CASES + [NEW_CASE]})
     j = api.get(f"/api/runs/{rid}/export").json()
     assert j["latest_human_decision"] is None

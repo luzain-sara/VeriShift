@@ -192,18 +192,35 @@ Lightweight; the UI polls it every 1.5 s while `status == "running"`.
   "evidence": {...} , "verification": {...}, "mutation": {...},   // as stored (may be null)
   "execution_modes": ["mock"],          // configured sandbox stamped on the stored reports; NOT proof of execution
   "execution": {                        // observed execution of the current candidate
-    "status": "mock",                   // "real_sandbox" | "mock" | "not_run" (no program ran)
+    "status": "mock",                   // "real_sandbox" | "mock" | "not_run" (no vouched execution)
     "configured_mode": "mock",          // "docker" | "mock" | null
     "coverage": "complete",             // "none" | "partial" | "complete"
     "cases_total": 2, "cases_executed": 2,
     "verification": {"total": 2, "matched": 2, "mismatched": 0, "errored": 0}, "failing_cases": []
   },
+  "trust": {"server_generated": true, "approval_eligible": false, "approval_blockers": ["..."]},
   "stale": true,
   "stale_reasons": ["evidence was produced for a different candidate"]
 }
 ```
 A report is stale when its `candidate_sha256` differs from the current source's hash.
 **Line endings count:** CRLF and LF give different hashes. The editor always stores LF.
+
+**`trust`** is derived by the server on every read; nothing a client sends can set it. It is returned by
+`GET /evidence` and in export `evidence_view`, not by `GET /api/runs/{id}`.
+```json
+"trust": {"server_generated": true, "approval_eligible": false,
+          "approval_blockers": ["Not every test case matched: ..."]}
+```
+- `server_generated`: this server's pipeline published the stored evidence and nothing has overwritten it since.
+  It says where the evidence came from, **not** that verification passed.
+- `approval_eligible`: an approval naming the current candidate would be accepted now.
+- `approval_blockers`: why not; empty when eligible.
+
+When `server_generated` is false the findings are still returned in full, but `execution` reports `not_run` /
+`cases_executed: 0`. `execution_modes` and each report's own `execution_mode` are still returned as stored. This includes reports sent with `PATCH` and
+runs verified before evidence was sealed (verify those again). Only `trust` and `execution` should drive a
+"real execution" label.
 
 ### `GET /api/runs/{id}/export` → 200, downloadable JSON
 The response has the header `Content-Disposition: attachment; filename="verishift-run-{id}.json"`.
@@ -225,9 +242,17 @@ or null if there is none. Earlier decisions stay in `reviews`.
 ### Reviews
 - `POST /api/runs/{id}/reviews` → 201 `Review` | 404 | **409** | 422
   ```json
-  {"reviewer": "name (1..100)", "decision": "approve", "comment": "", "target": "candidate"}
+  {"reviewer": "name (1..100)", "decision": "approve", "comment": "", "target": "candidate",
+   "expected_candidate_sha256": "64 lowercase hex characters"}
   ```
   `decision` is `"approve"`, `"reject"` or `"needs_changes"`. `target` is optional, by convention `"candidate"`, `"rule:R3"`, `"test:TC12"` or `"mutant:M7"`.
+  **Candidate hash:** `expected_candidate_sha256` is the SHA-256 (UTF-8, lowercase hex) of the candidate the reviewer
+  inspected: `candidate_sha256` from `GET /evidence`, read together with what was shown. It is **required to approve**:
+  missing or `null` → **422**. A hash that is not the current candidate's → **409** `"stale: ..."`, for any decision
+  that sends one. It is optional for `reject` and `needs_changes`. The hash check, the guard below and the insert are
+  one transaction. On 409, reload and show the new candidate before asking again. The hash covers the candidate only,
+  not the test suite.
+
   **Approve guard:** `decision: "approve"` is accepted only when all of these hold, else **409**
   `"cannot approve: the run is not ready for review (<reasons>)"`:
   - the run is `completed`;
@@ -243,7 +268,7 @@ or null if there is none. Earlier decisions stay in `reviews`.
 
   **Mock results** cannot be approved.
 
-  `reject` and `needs_changes` are always accepted. The `target` prefix `system:` is reserved for the server (422).
+  `reject` and `needs_changes` are not subject to this guard. The `target` prefix `system:` is reserved for the server (422).
 - `GET /api/runs/{id}/reviews` → 200 `Review[]`, oldest first.
 
 `Review = {id, run_id, reviewer, decision, comment, target, created_at}`
@@ -251,7 +276,7 @@ or null if there is none. Earlier decisions stay in `reviews`.
 How the UI buttons map to decisions:
 | Button | Decision |
 |---|---|
-| Accept | `approve` (disabled with a reason in the UI unless the run looks ready; the server decides, and a 409 is shown as an error) |
+| Accept | `approve` with `expected_candidate_sha256` (disabled with a reason in the UI unless the run looks ready; the server decides, and a 409 is shown as an error) |
 | Reject | `reject` (comment required) |
 | Edit | `POST /candidate`, which records `needs_changes` |
 
