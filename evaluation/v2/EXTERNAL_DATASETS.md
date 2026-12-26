@@ -94,6 +94,10 @@ To measure a suite VeriShift built, add `--suite <program>=<run export.json>` (a
 model). Defects are scored against that suite, the run's candidate is compared on your cases, and
 `heldout_inputs_present` names any of your inputs already in the suite, which would mean it was not blind.
 
+A detection rate is `detected / (detected + undetected)`. A defect that ended in `compile_error`,
+`execution_error` or `infrastructure_error` is in neither number: report those counts beside the rate. A Python
+file that does not parse is launched but runs none of its code, so it is not in `case_executions_ran`.
+
 ## Results
 
 `evaluation/v2/results/external-<dataset>-<time>.json` (change with `--output`), rewritten after each program.
@@ -111,7 +115,3 @@ stops with `invalid dataset: ...` before anything runs.
 | `summary` | counts, with `compile_errors`, `execution_errors`, `infrastructure_errors`, `unsupported`, `not_scored` and `failed` listed separately |
 
 A host-side timeout is counted as an execution: the sandbox does not confirm the program had started.
-
-A detection rate is `detected / (detected + undetected)`. A defect that ended in `compile_error`,
-`execution_error` or `infrastructure_error` is in neither number: report those counts beside the rate. A Python
-file that does not parse is launched but runs none of its code, so it is not in `case_executions_ran`.
