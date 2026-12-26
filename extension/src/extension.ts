@@ -1,6 +1,7 @@
 ﻿import * as vscode from 'vscode';
 import { VerificationRunsProvider } from './views/VerificationRunsProvider';
 import { VeriShiftApiClient } from './api/client';
+import { errorMessage } from './api/request';
 export function activate(context: vscode.ExtensionContext): void {
     const apiClient = new VeriShiftApiClient();
 
@@ -15,7 +16,7 @@ const checkBackendCommand = vscode.commands.registerCommand(
             );
         } catch (error) {
             vscode.window.showErrorMessage(
-                `Cannot connect to VeriShift backend: ${String(error)}`
+                `VeriShift: ${errorMessage(error)}`
             );
         }
     }
@@ -33,7 +34,7 @@ const checkBackendCommand = vscode.commands.registerCommand(
         }
     );
 
-    const runsProvider = new VerificationRunsProvider();
+    const runsProvider = new VerificationRunsProvider(apiClient);
 
     const runsView = vscode.window.createTreeView(
         'verishift.runs',
@@ -43,11 +44,18 @@ const checkBackendCommand = vscode.commands.registerCommand(
     );
     const refreshRunsCommand = vscode.commands.registerCommand(
     'verishift.refreshRuns',
-    () => {
-        runsProvider.refresh();
-        vscode.window.showInformationMessage(
-            'Verification runs refreshed.'
-        );
+    async () => {
+        const result = await runsProvider.refresh();
+
+        if (result.ok) {
+            vscode.window.showInformationMessage(
+                'Verification runs refreshed.'
+            );
+        } else {
+            vscode.window.showErrorMessage(
+                `VeriShift: ${result.message}`
+            );
+        }
     }
 );
     context.subscriptions.push(

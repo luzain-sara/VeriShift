@@ -1,5 +1,10 @@
 
 import * as vscode from 'vscode';
+import { ApiError, getJson } from './request';
+
+const DEFAULT_TIMEOUT_MS = 10_000;
+// The health route asks Docker for its status, which can be slow.
+const HEALTH_TIMEOUT_MS = 30_000;
 
 export interface VerificationRun {
     id: number;
@@ -18,22 +23,24 @@ export class VeriShiftApiClient {
     }
 
     async getHealth(): Promise<unknown> {
-        return this.get('/api/health');
+        return getJson(this.baseUrl, '/api/health', HEALTH_TIMEOUT_MS);
     }
 
     async getRuns(): Promise<VerificationRun[]> {
-        return this.get('/api/runs') as Promise<VerificationRun[]>;
-    }
+        const runs = await getJson(
+            this.baseUrl,
+            '/api/runs',
+            DEFAULT_TIMEOUT_MS
+        );
 
-    private async get(path: string): Promise<unknown> {
-        const response = await fetch(`${this.baseUrl}${path}`);
-
-        if (!response.ok) {
-            throw new Error(
-                `VeriShift API error: ${response.status} ${response.statusText}`
+        if (!Array.isArray(runs)) {
+            throw new ApiError(
+                'invalid-response',
+                `${this.baseUrl} did not return a list of runs. ` +
+                'Is it the VeriShift backend?'
             );
         }
 
-        return response.json();
+        return runs as VerificationRun[];
     }
 }

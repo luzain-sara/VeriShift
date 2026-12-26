@@ -4,11 +4,20 @@ import {
     VeriShiftApiClient,
     VerificationRun
 } from '../api/client';
+import { errorMessage } from '../api/request';
+
+export type RunsResult =
+    | { ok: true; runs: VerificationRun[] }
+    | { ok: false; message: string };
 
 export class VerificationRunsProvider
     implements vscode.TreeDataProvider<vscode.TreeItem> {
 
-    private readonly apiClient = new VeriShiftApiClient();
+    // The latest load. The tree and the refresh command share it, so they
+    // always report the same outcome from one request.
+    private latest: Promise<RunsResult> | undefined;
+
+    constructor(private readonly apiClient: VeriShiftApiClient) {}
 
     private readonly onDidChangeTreeDataEmitter =
         new vscode.EventEmitter<void>();
@@ -21,8 +30,10 @@ export class VerificationRunsProvider
     }
 
     async getChildren(): Promise<vscode.TreeItem[]> {
-        try {
-            const runs = await this.apiClient.getRuns();
+        const result = await (this.latest ??= this.load());
+
+        if (result.ok) {
+            const runs = result.runs;
 
             if (runs.length === 0) {
                 const emptyItem = new vscode.TreeItem(
@@ -55,20 +66,34 @@ export class VerificationRunsProvider
                 return item;
             });
 
-        } catch (error) {
+        } else {
             const errorItem = new vscode.TreeItem(
                 'Unable to load verification runs',
                 vscode.TreeItemCollapsibleState.None
             );
 
-            errorItem.description = String(error);
+            errorItem.description = result.message;
+            errorItem.tooltip = result.message;
             errorItem.iconPath = new vscode.ThemeIcon('warning');
 
             return [errorItem];
         }
     }
 
-    refresh(): void {
+    /** Loads the runs again, redraws the view and reports how it went. */
+    refresh(): Promise<RunsResult> {
+        const result = this.load();
+        this.latest = result;
         this.onDidChangeTreeDataEmitter.fire();
+        return result;
+    }
+
+    /** Never rejects: a failure is part of the result. */
+    private async load(): Promise<RunsResult> {
+        try {
+            return { ok: true, runs: await this.apiClient.getRuns() };
+        } catch (error) {
+            return { ok: false, message: errorMessage(error) };
+        }
     }
 }

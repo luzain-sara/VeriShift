@@ -19,6 +19,7 @@
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "check-types": "tsc --noEmit -p ./",
+    "test": "npm run compile && node --test \"dist/test/**/*.test.js\"",
     "package": "vsce package"
   },
   "devDependencies": {
@@ -50,9 +51,19 @@
   },
   {
     "command": "verishift.refreshRuns",
-    "title": "VeriShift: Refresh Verification Runs"
+    "title": "VeriShift: Refresh Verification Runs",
+    "icon": "$(refresh)"
   }
 ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "verishift.refreshRuns",
+          "when": "view == verishift.runs",
+          "group": "navigation"
+        }
+      ]
+    },
     "viewsContainers": {
       "activitybar": [
         {
