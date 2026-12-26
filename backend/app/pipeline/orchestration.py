@@ -9,6 +9,7 @@ from app.schemas import RunResultsUpdate
 from .contracts import Budget, BudgetExceeded, Executor, GeminiGateway, ProtocolSpec, RuleContract, RunStore, protocol_for, source_sha256
 from .cobol_syntax import parse
 from .gaps import strengthen
+from .line_gaps import strengthen_lines
 from .intelligence import IntelligenceError, modernize
 from .mutation import mutate, retest_mutations
 from .verification import verify
@@ -214,13 +215,14 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
             generated, scored = budget.used.get('mutants', 0), mutations.report.total
             limitations.append(f'Mutation accounting: generated={generated} scored={scored} '
                                f'not_scored={generated - scored}. Unscored mutants are not counted as killed.')
-        if mutations.report.survived and not loan:
-            limitations.append('No automated test proposals outside loan-processing-v1; '
-                               'add test cases for surviving mutants by hand.')
-        if mutations.report.survived and loan:
+        if mutations.report.survived:
             progress('generating_tests')
-            gap = strengthen(cobol, candidate, mutations, cases, rules, protocol,
-                             gemini=gemini, execute=execute, policy=policy, budget=budget)
+            if loan:
+                gap = strengthen(cobol, candidate, mutations, cases, rules, protocol,
+                                 gemini=gemini, execute=execute, policy=policy, budget=budget)
+            else:
+                gap = strengthen_lines(cobol, candidate, mutations, cases, rules,
+                                       gemini=gemini, execute=execute, policy=policy, budget=budget)
             limitations.extend(gap.remaining_gaps)
             if list(gap.cases) != cases:
                 progress('reverifying')

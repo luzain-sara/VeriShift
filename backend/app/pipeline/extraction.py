@@ -517,10 +517,12 @@ def _derive(program: Program, by_statement: dict) -> list[str]:
     return notes
 
 
-def _derive_lines(program: Program, by_statement: dict) -> list[str]:
+def _derive_lines(program: Program, rules: list[dict], by_statement: dict) -> list[str]:
     found, notes = derive_line_contracts(program)
-    for statement, contract, basis in found:
-        rule = by_statement.get(id(statement))
+    for statement, line, contract, basis in found:
+        # The narrowest rule of this statement that covers the line, such as one WHEN branch.
+        covering = [r for r in rules if r["lines"] and statement.line <= r["lines"][0] <= line <= r["lines"][-1]]
+        rule = min(covering, key=lambda r: len(r["lines"]), default=by_statement.get(id(statement)))
         if rule is None:
             continue
         value = CONTRACT.validate_python(contract, strict=False).model_dump(mode="json")
@@ -538,7 +540,7 @@ def extract(source: str) -> dict:
         program = parse(source)
         rules, by_statement = _extract_rules(program)
         notes = (_derive(program, by_statement) if is_loan_program(source)
-                 else _derive_lines(program, by_statement))
+                 else _derive_lines(program, rules, by_statement))
         if len(rules) > MAX_RULES:
             notes.append(f"Only the first {MAX_RULES} of {len(rules)} rules are listed.")
             rules = rules[:MAX_RULES]

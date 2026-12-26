@@ -6,6 +6,8 @@ Python candidate."""
 from decimal import Decimal
 import hashlib
 
+from .line_contracts import LineDecision, LineValue, amount as line_amount, holds, read_inputs
+from .line_gaps import candidate_inputs
 from .rule_contracts import ConditionalAmount, RangeRejection, RoundedProduct, expected_output, parse_inputs
 
 MAX_PROPOSALS = 30
@@ -40,6 +42,43 @@ def boundary_records(contract, seed: dict):
     elif isinstance(contract, RoundedProduct) and set(contract.factors) == {"balance", "rate"}:
         yield seed | {"balance": Decimal("100.10"), "rate": Decimal("5.00")}, "half-cent rounding case"
         yield seed | {"balance": Decimal("0.00")}, "zero balance"
+
+
+def propose_lines(cobol_source: str, cases: list[dict], contracts: dict[str, object], mutants: list[dict]) -> dict:
+    """Inputs for an ACCEPT/DISPLAY program. contracts: reviewed line contracts per rule id."""
+    unsupported = []
+    try:
+        inputs = candidate_inputs(cobol_source, [c.get("stdin", "") for c in cases])[:MAX_PROPOSALS]
+    except ValueError as error:
+        inputs, unsupported = [], [str(error)]
+    found = []
+    for stdin, why in inputs:
+        identifier = "P-" + hashlib.sha256(stdin.encode("utf-8")).hexdigest()[:16]
+        entry = {"test_case": {"id": identifier, "stdin": stdin, "origin": "manual", "rule_ids": [],
+                               "description": why[:200]},
+                 "rationale": [why], "target_mutant_ids": [], "expected": None,
+                 "expected_source": "original_cobol_execution_required", "status": "not_run"}
+        for rule_id, contract in sorted(contracts.items()):
+            if not isinstance(contract, (LineDecision, LineValue)):
+                continue
+            values = read_inputs(contract.inputs, stdin)
+            if values is None or not holds(contract, values):
+                continue
+            if not rule_id.startswith("X-"):
+                entry["test_case"]["rule_ids"].append(rule_id)
+                entry["target_mutant_ids"] = sorted(set(entry["target_mutant_ids"])
+                                                    | {m["id"] for m in mutants if rule_id in m["rule_ids"]})
+            try:
+                wanted = ({"stdout_line": contract.then} if isinstance(contract, LineDecision)
+                          else {contract.label: str(line_amount(contract, contract.then, values))})
+            except OverflowError:
+                continue
+            entry["expected"] = (entry["expected"] or {}) | wanted
+            entry["expected_source"] = "reviewed_contract"
+        found.append(entry)
+    unaddressed = [m["id"] for m in mutants if not set(m["rule_ids"]) & set(contracts)]
+    return {"proposals": found, "surviving_mutants_without_reviewed_contract": unaddressed,
+            "unsupported": unsupported}
 
 
 def propose(cases: list[dict], contracts: dict[str, object], mutants: list[dict], mismatched: list[str],

@@ -31,21 +31,31 @@ class LineCondition(Contract):
     value: Number
 
 
+class Storage(Contract):
+    """The receiving field of an intermediate result: truncation or rounding happens there."""
+    integer_digits: int = Field(ge=1, le=18)
+    scale: int = Field(ge=0, le=6)
+    signed: bool = True
+    rounding: Literal["ROUND_HALF_UP", "ROUND_DOWN"] = "ROUND_DOWN"
+
+
 class Operand(Contract):
     input: Optional[int] = Field(default=None, ge=1, le=50)
     constant: Optional[Number] = None
+    expression: Optional["Expression"] = None
 
     @model_validator(mode="after")
     def _one(self):
-        if (self.input is None) == (self.constant is None):
-            raise ValueError("an operand is exactly one of input or constant")
+        if sum(v is not None for v in (self.input, self.constant, self.expression)) != 1:
+            raise ValueError("an operand is exactly one of input, constant or expression")
         return self
 
 
 class Expression(Contract):
     operation: Literal["value", "sum", "difference", "product"]
-    operands: tuple[Operand, ...] = Field(min_length=1, max_length=4)
+    operands: tuple[Operand, ...] = Field(min_length=1, max_length=8)
     divisor: Number = "1"
+    store: Optional[Storage] = None
 
     @model_validator(mode="after")
     def _shape(self):
@@ -53,21 +63,42 @@ class Expression(Contract):
             raise ValueError("'value' takes one operand; other operations take at least two")
         if Decimal(self.divisor) == 0:
             raise ValueError("divisor must not be zero")
+        if _size(self) > 40:
+            raise ValueError("the expression is too large")
         return self
+
+
+def _size(expression) -> int:
+    return sum(1 + (_size(o.expression) if o.expression else 0) for o in expression.operands)
+
+
+def _inputs_of(expression) -> set:
+    found = set()
+    for o in expression.operands:
+        if o.input is not None:
+            found.add(o.input)
+        elif o.expression is not None:
+            found |= _inputs_of(o.expression)
+    return found
+
+
+Operand.model_rebuild()
 
 
 class _LineContract(Contract):
     inputs: tuple[InputSpec, ...] = Field(min_length=1, max_length=8)
-    when: tuple[LineCondition, ...] = Field(default=(), max_length=6)
+    when: tuple[LineCondition, ...] = Field(default=(), max_length=12)
     match: Literal["all", "any"] = "all"
+    also: tuple[Annotated[tuple[LineCondition, ...], Field(min_length=1, max_length=8)], ...] = Field(
+        default=(), max_length=8)  # further groups, each needing at least one true comparison
 
     @model_validator(mode="after")
     def _declared(self):
         lines = [i.line for i in self.inputs]
-        used = {c.input for c in self.when}
+        used = {c.input for c in (*self.when, *(c for group in self.also for c in group))}
         for side in (getattr(self, "then", None), getattr(self, "otherwise", None)):
             if isinstance(side, Expression):
-                used |= {o.input for o in side.operands if o.input is not None}
+                used |= _inputs_of(side)
         if len(set(lines)) != len(lines) or not used <= set(lines):
             raise ValueError("every input used must be declared once")
         return self
@@ -76,9 +107,14 @@ class _LineContract(Contract):
 class LineDecision(_LineContract):
     """When the condition holds the output has the line `then`; otherwise the line `otherwise`."""
     type: Literal["line_decision"]
-    when: tuple[LineCondition, ...] = Field(min_length=1, max_length=6)
     then: str = Field(min_length=1, max_length=200)
     otherwise: Optional[str] = Field(default=None, min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def _guarded(self):
+        if not self.when and not self.also:
+            raise ValueError("a decision needs a condition")
+        return self
 
 
 class LineValue(_LineContract):
@@ -94,7 +130,7 @@ class LineValue(_LineContract):
 
     @model_validator(mode="after")
     def _guarded(self):
-        if self.otherwise is not None and not self.when:
+        if self.otherwise is not None and not (self.when or self.also):
             raise ValueError("'otherwise' needs a condition")
         return self
 
@@ -118,20 +154,36 @@ def read_inputs(specs, stdin: str) -> Optional[dict]:
     return values
 
 
-def _amount(contract: LineValue, expression: Expression, values: dict) -> Decimal:
-    with localcontext() as context:
-        context.prec = 60
-        operands = [values[o.input] if o.input is not None else Decimal(o.constant) for o in expression.operands]
-        value = operands[0]
-        for other in operands[1:]:
-            value = (value + other if expression.operation == "sum" else
-                     value - other if expression.operation == "difference" else value * other)
-        value /= Decimal(expression.divisor)
-        mode = ROUND_HALF_UP if contract.rounding == "ROUND_HALF_UP" else ROUND_DOWN
-        value = value.quantize(Decimal(1).scaleb(-contract.scale), rounding=mode)
-    if abs(value) >= Decimal(10) ** contract.integer_digits or (value < 0 and not contract.signed):
+def _evaluate(expression: Expression, values: dict) -> Decimal:
+    operands = [values[o.input] if o.input is not None else Decimal(o.constant) if o.constant is not None
+                else _evaluate(o.expression, values) for o in expression.operands]
+    value = operands[0]
+    for other in operands[1:]:
+        value = (value + other if expression.operation == "sum" else
+                 value - other if expression.operation == "difference" else value * other)
+    value /= Decimal(expression.divisor)
+    return value if expression.store is None else _stored(value, expression.store)
+
+
+def _stored(value: Decimal, field) -> Decimal:
+    mode = ROUND_HALF_UP if field.rounding == "ROUND_HALF_UP" else ROUND_DOWN
+    value = value.quantize(Decimal(1).scaleb(-field.scale), rounding=mode)
+    if abs(value) >= Decimal(10) ** field.integer_digits or (value < 0 and not field.signed):
         raise OverflowError("result exceeds the modelled receiving field")
     return value
+
+
+def amount(contract: LineValue, expression: Expression, values: dict) -> Decimal:
+    with localcontext() as context:
+        context.prec = 60
+        return _stored(_evaluate(expression, values), contract)
+
+
+def holds(contract, values: dict) -> bool:
+    def one(c):
+        return _OPERATORS[c.op](values[c.input], Decimal(c.value))
+    base = (any if contract.match == "any" else all)(map(one, contract.when)) if contract.when else True
+    return base and all(any(map(one, group)) for group in contract.also)
 
 
 def check(contract, stdin: str, stdout: str) -> Optional[bool]:
@@ -140,14 +192,13 @@ def check(contract, stdin: str, stdout: str) -> Optional[bool]:
     values = read_inputs(contract.inputs, stdin)
     if values is None:
         raise ValueError("input outside the modelled subset")
-    holds = (any if contract.match == "any" else all)(
-        _OPERATORS[c.op](values[c.input], Decimal(c.value)) for c in contract.when) if contract.when else True
-    chosen = contract.then if holds else contract.otherwise
+    met = holds(contract, values)
+    chosen = contract.then if met else contract.otherwise
     lines = [line.rstrip() for line in stdout.replace("\r\n", "\n").split("\n")]
     if isinstance(contract, LineDecision):
         if chosen is None:  # only the absence of the guarded line is claimed
             return contract.then.rstrip() not in lines
-        other = contract.otherwise if holds else contract.then
+        other = contract.otherwise if met else contract.then
         return chosen.rstrip() in lines and (other is None or other.rstrip() == chosen.rstrip()
                                              or other.rstrip() not in lines)
     if chosen is None:
@@ -155,7 +206,7 @@ def check(contract, stdin: str, stdout: str) -> Optional[bool]:
     shown = [line[len(contract.label):].strip() for line in lines if line.startswith(contract.label)]
     if len(shown) > 1:
         raise ValueError("the label appears on several lines")
-    wanted = _amount(contract, chosen, values)
+    wanted = amount(contract, chosen, values)
     if not shown:
         return False
     if not _NUMERIC.fullmatch(shown[0]):

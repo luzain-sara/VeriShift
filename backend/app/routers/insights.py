@@ -10,7 +10,8 @@ from ..errors import api_error
 from ..pipeline.contracts import Budget, BudgetExceeded
 from ..pipeline.extraction import extract
 from ..pipeline.intelligence import IntelligenceError
-from ..pipeline.proposals import propose
+from ..pipeline.contracts import is_loan_program
+from ..pipeline.proposals import propose, propose_lines
 from ..pipeline.rule_contracts import CONTRACT, suggest_contracts
 from ..pipeline_runtime.limits import budget_settings
 from ..provenance import current_evidence, extracted_view, observed_mode, reviewed_contracts, rules_view
@@ -147,7 +148,9 @@ def test_proposals(run_id: RunId):
                for rule in extract(run["cobol_source"])["rules"] for item in rule["contracts"]]
     return {"run_id": run_id, "evidence_current": evidence is not None,
             "execution_mode": observed_mode(evidence),
-            **propose(run["test_cases"] or [], contracts, mutants, mismatched, derived)}
+            **(propose(run["test_cases"] or [], contracts, mutants, mismatched, derived)
+               if is_loan_program(run["cobol_source"])
+               else propose_lines(run["cobol_source"], run["test_cases"] or [], contracts, mutants))}
 
 
 @router.get("/{run_id}/repair-proposals")
