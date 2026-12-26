@@ -178,6 +178,8 @@ COMPILE_FAIL_EXIT = 97  # sentinel exit code from the COBOL wrapper script
 _ISOLATED_TEMPLATE = (
     "{prepare}"
     "cd /work; "
+    "{check} || exit 1; "  # nothing to launch: no marker
+    "echo \"$m:program\" >&2; "  # $m is set by _guard_script
     "{{ {run} 2>/tmp/e; echo $? > /tmp/rc; }} | head -c {lim}; "
     "head -c {lim} /tmp/e >&2; "
     "exit \"$(cat /tmp/rc 2>/dev/null || echo 1)\""
@@ -191,12 +193,15 @@ _ISOLATED_PREPARE = {
     Language.python: "",
 }
 _ISOLATED_RUN = {Language.cobol: "/tmp/prog", Language.python: "python -I -S /src/program.py"}
+_LAUNCHABLE = {Language.cobol: "[ -x /tmp/prog ]",
+               Language.python: "command -v python >/dev/null && [ -r /src/program.py ]"}
 
 
 def build_isolated_script(language: Language) -> str:
     lim = int(settings.max_output_bytes) + 1
     prepare = _ISOLATED_PREPARE[language].format(lim=lim)
-    return _ISOLATED_TEMPLATE.format(prepare=prepare, run=_ISOLATED_RUN[language], lim=lim)
+    return _ISOLATED_TEMPLATE.format(prepare=prepare, check=_LAUNCHABLE[language], run=_ISOLATED_RUN[language],
+                                     lim=lim)
 
 
 # The in-container time limit is this much longer than the host deadline. It is only a
@@ -208,8 +213,10 @@ def _guard_script(script: str, name: str, timeout: float, setup: str = "") -> st
     """Wrap an in-container script with execution markers and a backstop time limit.
 
     "<name>:started" goes to stderr before any untrusted code runs. The program cannot
-    take it back, so if it is missing nothing ran. "<name>:finished" is written when the
-    script exits. The marker text never appears literally in the command, so a docker
+    take it back, so if it is missing nothing ran. The run script writes "<name>:program"
+    immediately before it launches the program (after compiling, for COBOL), so "started"
+    alone does not mean the program ran. "<name>:finished" is written when the script
+    exits. The marker text never appears literally in the command, so a docker
     error message that quotes the command is not mistaken for a marker. `setup` runs
     before the started marker: if it fails, that is our failure, not the program's.
 
@@ -228,6 +235,40 @@ def _split_markers(stderr: bytes, name: str) -> tuple[bool, bool, bytes]:
     # The genuine finished marker is the script's last output, so use the last one.
     body, finished, _ = rest.rpartition(f"{name}:finished\n".encode())
     return (True, True, body) if finished else (True, False, rest)
+
+
+# What a result may claim. The ":program" marker shows that the launch line was reached with
+# something to launch. It does not show that any of the program's own code then ran (a
+# Python file that does not parse is one case; pipeline/review.py excludes it from coverage). Only a confirmed launch allows ok, runtime_error or
+# timeout; everything else is infra_error (or compile_error), which counts as not executed.
+# The reason is kept in stderr under one of these prefixes.
+START_UNCONFIRMED = "[verishift] execution start not confirmed"
+PROGRAM_NOT_STARTED = "[verishift] the program never started"
+
+
+def _split_program(stderr: bytes, name: str) -> tuple[bool, bytes]:
+    """(was the program launched, stderr without that marker). Takes _split_markers output.
+    The first occurrence is genuine: it is written before the program exists."""
+    before, marker, after = stderr.partition(f"{name}:program\n".encode())
+    return (True, before + after) if marker else (False, stderr)
+
+
+def _why(reason: str, stderr: bytes | str) -> str:
+    """Our explanation first, then whatever Docker or the compiler said."""
+    said = stderr if isinstance(stderr, str) else _trunc(stderr)
+    return f"{reason}\n{said}" if said.strip() else reason
+
+
+def _overrun(stderr: bytes, name: str, timeout: float) -> tuple[bool, str, bytes]:
+    """The host deadline passed. (was the program launched, the reason if not, stderr without markers)."""
+    started, _, body = _split_markers(stderr, name)
+    if not started:
+        return False, (f"{START_UNCONFIRMED}: docker did not report that the sandbox started within "
+                       f"{timeout:g}s. Nothing is known to have run."), body
+    launched, body = _split_program(body, name)
+    return launched, ("" if launched else
+                      f"{PROGRAM_NOT_STARTED}: the sandbox started, but the {timeout:g}s case time limit ran out "
+                      "before the program was launched (for COBOL this includes compiling)."), body
 
 
 _SOURCE_NAME = {Language.cobol: "program.cbl", Language.python: "program.py"}
@@ -516,24 +557,30 @@ def run_case(language: Language, source: str, case: TestCase,
             return ExecResult(test_case_id=case.id, status=ExecStatus.infra_error,
                               stderr=str(e), execution_mode=mode)
         except subprocess.TimeoutExpired as e:
+            launched, reason, body = _overrun(e.stderr or b"", name, timeout)
             out, t1 = _cap(e.stdout or b"")
-            err, t2 = _cap(_split_markers(e.stderr or b"", name)[2])
-            return ExecResult(test_case_id=case.id, status=ExecStatus.timeout,
-                              stdout=out, stderr=err, truncated=t1 or t2, execution_mode=mode,
-                              duration_ms=int((time.monotonic() - start) * 1000))
+            err, t2 = _cap(body)
+            return ExecResult(test_case_id=case.id,
+                              status=ExecStatus.timeout if launched else ExecStatus.infra_error,
+                              stdout=out, stderr=err if launched else _why(reason, err), truncated=t1 or t2,
+                              execution_mode=mode, duration_ms=int((time.monotonic() - start) * 1000))
         except FileNotFoundError as e:
             return ExecResult(test_case_id=case.id, status=ExecStatus.infra_error,
                               stderr=f"docker not available: {e}", execution_mode=mode)
         dur = int((time.monotonic() - start) * 1000)
         docker_failed, err_bytes = _read_outcome(runner, proc, name)
+        launched, err_bytes = _split_program(err_bytes, name)
         stderr, t_err = _cap(err_bytes)
         stdout, t_out = _cap(proc.stdout)
         truncated = t_err or t_out
         rc = proc.returncode
         if docker_failed:
             status = ExecStatus.infra_error
-        elif language == Language.cobol and rc == COMPILE_FAIL_EXIT:
+        elif language == Language.cobol and rc == COMPILE_FAIL_EXIT and not launched:
             status = ExecStatus.compile_error
+        elif not launched:  # e.g. the compiler was killed for exceeding the memory limit
+            status = ExecStatus.infra_error
+            stderr = _why(f"{PROGRAM_NOT_STARTED}: the sandbox ended (exit code {rc}) before launching it.", stderr)
         elif rc == 0:
             status = ExecStatus.ok
         else:
@@ -610,7 +657,8 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
         return fail("infra_error", str(e))
 
     def run(workdir: Path, script: str, mounts: dict[str, Path], stdin: bytes, timeout: float, setup: str = ""):
-        """Returns (completed process or None on timeout, did Docker fail, stdout, stderr, duration in ms)."""
+        """Returns (completed process or None on timeout, did Docker fail, stdout, stderr, duration in ms,
+        name). On a timeout stderr still carries the markers, for _overrun."""
         name = f"verishift-{uuid.uuid4().hex[:12]}"
         cmd = build_docker_cmd(language, workdir, name)
         for target, host_dir in mounts.items():
@@ -621,13 +669,13 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
             proc = _run_in_slot(runner, cmd, name, stdin, timeout)
         except subprocess.TimeoutExpired as e:
             dur = int((time.monotonic() - start) * 1000)
-            return None, False, e.stdout or b"", _split_markers(e.stderr or b"", name)[2], dur
+            return None, False, e.stdout or b"", e.stderr or b"", dur, name
         dur = int((time.monotonic() - start) * 1000)
         failed, stderr = _read_outcome(runner, proc, name)
-        return proc, failed, proc.stdout or b"", stderr, dur
+        return proc, failed, proc.stdout or b"", stderr, dur, name
 
     lim = int(settings.max_output_bytes) + 1
-    script = _ISOLATED_TEMPLATE.format(prepare="", run=_ISOLATED_RUN[language], lim=lim)
+    script = _ISOLATED_TEMPLATE.format(prepare="", check=_LAUNCHABLE[language], run=_ISOLATED_RUN[language], lim=lim)
     results: list[ExecResult] = []
     comp = CompileResult(status="not_applicable")
     try:
@@ -638,10 +686,13 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
                 build = root / "build"
                 build.mkdir()
                 ws.writable(build)  # written by the compile step only; mounted read-only afterwards
-                proc, docker_failed, _, err, dur = run(
+                proc, docker_failed, _, err, dur, name = run(
                     build, _COMPILE_SCRIPT.format(lim=lim), mounts, b"", compile_timeout)
                 if proc is None:
-                    return fail("timeout", "compilation exceeded its time limit", dur)
+                    started, _, body = _split_markers(err, name)
+                    reason = (f"{PROGRAM_NOT_STARTED}: compilation exceeded its {compile_timeout:g}s time limit."
+                              if started else _overrun(err, name, compile_timeout)[1])
+                    return fail("infra_error", _why(reason, body), dur)
                 cerr = _trunc(err)
                 if docker_failed:
                     return fail("infra_error", cerr)
@@ -654,14 +705,25 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
                 work = root / "cases" / f"c{i:05d}"  # our own names; never user-controlled
                 _write_files(work, files)
                 ws.writable(work, list(files))
-                proc, docker_failed, out, err, dur = run(
+                proc, docker_failed, out, err, dur, name = run(
                     work, script, mounts, c.stdin.encode("utf-8"), case_timeout, _BATCH_SETUP[language])
+                if proc is None:
+                    launched, reason, err = _overrun(err, name, case_timeout)
+                else:
+                    launched, err = _split_program(err, name)
                 stdout, t1 = _cap(out)
                 stderr, t2 = _cap(err)
                 if proc is None:
                     results.append(ExecResult(
-                        test_case_id=c.id, status=ExecStatus.timeout, stdout=stdout, stderr=stderr,
+                        test_case_id=c.id, status=ExecStatus.timeout if launched else ExecStatus.infra_error,
+                        stdout=stdout, stderr=stderr if launched else _why(reason, stderr),
                         duration_ms=dur, truncated=t1 or t2, execution_mode=mode))
+                    if not launched and not docker_available(runner)[0]:
+                        # Docker is not answering: keep what is recorded, do not wait on every case.
+                        results += [ExecResult(test_case_id=r.id, status=ExecStatus.infra_error,
+                                               stderr=_why(reason, "not attempted"), execution_mode=mode)
+                                    for r in cases[i + 1:]]
+                        break
                     continue
                 if docker_failed:
                     if not results and language == Language.python:
@@ -671,8 +733,12 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
                                            stderr=stderr, execution_mode=mode) for r in cases[i:]]
                     break
                 out_files, t3, problems = _collect_outputs(work, outs)
-                status, stderr = _with_problems(
-                    ExecStatus.ok if proc.returncode == 0 else ExecStatus.runtime_error, stderr, problems)
+                status = ExecStatus.ok if proc.returncode == 0 else ExecStatus.runtime_error
+                if not launched:
+                    status = ExecStatus.infra_error
+                    stderr = _why(f"{PROGRAM_NOT_STARTED}: the sandbox ended (exit code {proc.returncode}) "
+                                  "before launching it.", stderr)
+                status, stderr = _with_problems(status, stderr, problems)
                 results.append(ExecResult(
                     test_case_id=c.id, status=status,
                     exit_code=proc.returncode, stdout=stdout, stderr=stderr, output_files=out_files,

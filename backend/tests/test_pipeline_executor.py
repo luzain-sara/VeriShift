@@ -8,7 +8,7 @@ from app.pipeline_runtime.executor import SandboxExecutor
 from app.pipeline.contracts import Budget, BudgetExceeded, Executor
 from app.pipeline.verification import execute_checked
 from app.schemas import ExecStatus, ExecuteRequest, TestCase
-from tests.fakedocker import FakeBatchDocker, ran
+from tests.fakedocker import FakeBatchDocker, overran, ran
 
 execute = SandboxExecutor()
 
@@ -81,7 +81,7 @@ def test_failures_come_back_unchanged(monkeypatch):
         if cmd[1] != "run":
             return subprocess.CompletedProcess(cmd, 0, b"", b"")
         if kw["input"] == b"a":
-            raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+            raise overran(cmd)
         return ran(cmd, rc=3, err=b"boom")
     monkeypatch.setattr(sandbox, "DEFAULT_RUNNER", runner)
     r = execute(request("ab"), budget=Budget())

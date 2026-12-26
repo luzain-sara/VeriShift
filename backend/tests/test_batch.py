@@ -51,8 +51,8 @@ def test_compile_error_fans_out():
 
 def test_compile_timeout():
     b = sandbox.run_batch(Language.cobol, "X", CASES, runner=FakeBatchDocker(compile_timeout=True))
-    assert b.compile.status == "timeout"
-    assert all(r.status == ExecStatus.timeout for r in b.results)
+    assert b.compile.status == "infra_error" and "program never started" in b.compile.stderr  # no program ran
+    assert all(r.status == ExecStatus.infra_error for r in b.results)
 
 
 def test_per_case_runtime_error_output_files_and_timeout():

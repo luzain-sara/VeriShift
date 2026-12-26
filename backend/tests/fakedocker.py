@@ -20,12 +20,29 @@ def volume(cmd):
     return mounts(cmd)["/work"][0]
 
 
-def ran(cmd, rc=0, out=b"", err=b"", finished=True):
+def markers(cmd, program=None):
+    """What the real wrapper has printed once it is running: ":started", then ":program" just before
+    the program itself. program=None: as the script in `cmd` would (not after a failed compile)."""
+    name = cmd[cmd.index("--name") + 1].encode()
+    if program is None:
+        program = "$m:program" in cmd[-1]
+    return name + b":started\n" + (name + b":program\n" if program else b"")
+
+
+def ran(cmd, rc=0, out=b"", err=b"", finished=True, program=None):
     """Result of a container that really started: stderr carries the wrapper's markers.
     finished=False: the wrapper never reported its exit (killed, or Docker went away)."""
     name = cmd[cmd.index("--name") + 1].encode()
     end = name + b":finished\n" if finished else b""
-    return subprocess.CompletedProcess(cmd, rc, out, name + b":started\n" + err + end)
+    if program is None and rc == 97 and "cobc" in cmd[-1]:
+        program = False  # the compile failed, so the program was never launched
+    return subprocess.CompletedProcess(cmd, rc, out, markers(cmd, program) + err + end)
+
+
+def overran(cmd, output=None):
+    """The host deadline passed while the program was running. A TimeoutExpired without these markers
+    means that Docker never said it started anything."""
+    return subprocess.TimeoutExpired(cmd, 1, output=output, stderr=markers(cmd))
 
 
 def not_started(cmd, rc, err=b""):
@@ -59,12 +76,12 @@ class FakeBatchDocker:
         if self.docker_rc and self.runs > self.docker_fails_from:
             return not_started(cmd, self.docker_rc, self.docker_err)
         if "cobc" in cmd[-1]:
-            if self.compile_timeout:
-                raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+            if self.compile_timeout:  # the compiler was running
+                raise subprocess.TimeoutExpired(cmd, kw.get("timeout"), stderr=markers(cmd, False))
             return ran(cmd, self.compile_rc, b"", self.compile_err.encode())
         i, self.n = self.n, self.n + 1
-        if self.timeout_after is not None and i >= self.timeout_after:
-            raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+        if self.timeout_after is not None and i >= self.timeout_after:  # the program was running
+            raise overran(cmd)
         rc, out, err, files = self.cases.get(i, (0, f"out{i}\n", "", {}))
         for name, content in files.items():
             (volume(cmd) / name).write_bytes(content.encode())

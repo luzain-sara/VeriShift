@@ -11,7 +11,7 @@ import pytest
 
 from app.executor import sandbox
 from app.schemas import ExecStatus, Language, TestCase
-from tests.fakedocker import FakeBatchDocker, mounts, not_started, ran, volume
+from tests.fakedocker import FakeBatchDocker, mounts, not_started, overran, ran, volume
 
 PY, COBOL = Language.python, Language.cobol
 
@@ -134,7 +134,7 @@ def test_deadline_is_a_timeout_and_keeps_partial_output(mode):
         if cmd[1] == "kill":
             return proc(cmd)
         assert kw["timeout"] == sandbox.settings.timeout_seconds
-        raise subprocess.TimeoutExpired(cmd, kw["timeout"], output=b"partial")
+        raise overran(cmd, output=b"partial")
     r = run_one(mode, TestCase(id="t"), runner)
     assert r.status == ExecStatus.timeout and r.exit_code is None and r.stdout == "partial"
 
@@ -243,6 +243,8 @@ def cleanup_runner(calls, run, kill=0, rm=0):
     def runner(cmd, **kw):
         calls.append((cmd[1], cmd[cmd.index("--name") + 1] if cmd[1] == "run" else cmd[-1]))
         outcome = {"run": run, "kill": kill, "rm": rm}[cmd[1]]
+        if outcome is TIMEOUT:  # the program was running when the deadline passed
+            raise overran(cmd)
         if isinstance(outcome, BaseException):
             raise outcome
         return ran(cmd) if cmd[1] == "run" else subprocess.CompletedProcess(cmd, outcome, b"", b"cleanup-reason")
