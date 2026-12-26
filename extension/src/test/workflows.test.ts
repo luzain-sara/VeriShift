@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../api/request';
+import { candidateSha } from '../services/candidate';
 import { EvidenceView, RunProgress, VerificationRun } from '../models/run';
 import { isActive, watchRun } from '../services/runWatcher';
 import { parseTestSuite } from '../services/testSuite';
@@ -107,4 +108,10 @@ test('a run without results still gets a page, without invented sections', () =>
         { ...view, evidence: null }, []);
     assert.match(page, /Verification:\*\* not run yet/);
     assert.doesNotMatch(page, /## Test cases|## Review history/);
+});
+
+test('a candidate is identified as the backend does it', () => {
+    assert.equal(candidateSha('abc'),
+        'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    assert.equal(candidateSha(null), undefined);
 });

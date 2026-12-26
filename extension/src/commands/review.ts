@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { candidateSha } from '../services/candidate';
 import { describeRun } from '../views/runDetails';
 import { CommandContext } from './context';
 
@@ -59,8 +60,12 @@ export function registerReview(context: CommandContext): vscode.Disposable[] {
             );
         }
         // The backend refuses this when the evidence is not ready.
-        await context.api.addReview(
-            id, { reviewer, decision: 'approve', comment: '' });
+        await context.api.addReview(id, {
+            reviewer,
+            decision: 'approve',
+            comment: '',
+            expected_candidate_sha256: candidateSha(run.python_source)
+        });
         await context.refresh();
         vscode.window.showInformationMessage(`Run ${id} was accepted.`);
     });
@@ -70,6 +75,8 @@ export function registerReview(context: CommandContext): vscode.Disposable[] {
         if (id === undefined) {
             return;
         }
+        // The version the user is rejecting.
+        const run = await context.api.getRun(id);
         const comment = await vscode.window.showInputBox({
             title: `Reject run ${id}`,
             prompt: 'Why is this Python rejected?',
@@ -84,8 +91,12 @@ export function registerReview(context: CommandContext): vscode.Disposable[] {
         if (reviewer === undefined) {
             return;
         }
-        await context.api.addReview(
-            id, { reviewer, decision: 'reject', comment: comment.trim() });
+        await context.api.addReview(id, {
+            reviewer,
+            decision: 'reject',
+            comment: comment.trim(),
+            expected_candidate_sha256: candidateSha(run.python_source)
+        });
         await context.refresh();
         vscode.window.showInformationMessage(`Run ${id} was rejected.`);
     });
@@ -158,7 +169,8 @@ export function registerReview(context: CommandContext): vscode.Disposable[] {
         const result = await context.api.editCandidate(runId, {
             python_source: source,
             editor,
-            comment: 'Edited in VS Code'
+            comment: 'Edited in VS Code',
+            expected_candidate_sha256: candidateSha(session.base)
         });
         session.base = source;
         await context.refresh();

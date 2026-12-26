@@ -100,8 +100,16 @@ function verificationRow(run: VerificationRun, view: EvidenceView): DetailRow {
     if (errored) { parts.push(`${errored} not compared`); }
     if (missing.length) { parts.push(`${missing.length} not verified yet`); }
 
+    const executed = view.execution;
+    const partial = executed !== undefined && executed.coverage !== 'complete';
+    if (partial) {
+        parts.push(
+            `only ${executed.cases_executed}/${executed.cases_total} executed`);
+    }
+
     const failed = matched !== total;
     const incomplete =
+        partial ||
         missing.length > 0 ||
         run.status !== 'completed' ||
         execution_mode === 'mock';
@@ -171,6 +179,15 @@ function noResult(
             description: 'unknown report format',
             tooltip: 'This run has an old report that cannot be summarised.',
             icon: 'question'
+        };
+    }
+    // A v2 report can name a sandbox although no program ran in it.
+    if (view.execution?.status === 'not_run') {
+        return {
+            label,
+            description: 'not executed',
+            tooltip: 'The backend has no record that any program ran.',
+            icon: 'warning'
         };
     }
     return undefined;

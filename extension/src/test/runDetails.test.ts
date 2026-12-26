@@ -106,3 +106,31 @@ test('progress shows the stage and the counts', () => {
     assert.equal(result.description, 'mutation testing (3/10)');
     assert.equal(result.tooltip, 'M3');
 });
+
+const execution = {
+    status: 'real_sandbox', coverage: 'complete',
+    cases_total: 2, cases_executed: 2
+} as const;
+
+test('v2: a report where nothing ran is never summarised as a result', () => {
+    for (const label of ['Verification', 'Mutation testing']) {
+        const result = row(label, {}, { execution: {
+            ...execution, status: 'not_run', coverage: 'none',
+            cases_executed: 0
+        } });
+        assert.equal(result.description, 'not executed');
+        assert.equal(result.icon, 'warning');
+    }
+});
+
+test('v2: partial execution cannot pass', () => {
+    const result = row('Verification', {}, { execution: {
+        ...execution, coverage: 'partial', cases_executed: 1
+    } });
+    assert.match(result.description ?? '', /only 1\/2 executed$/);
+    assert.equal(result.icon, 'warning');
+});
+
+test('v2: complete real execution can pass', () => {
+    assert.equal(row('Verification', {}, { execution }).icon, 'pass');
+});

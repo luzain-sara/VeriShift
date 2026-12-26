@@ -76,7 +76,13 @@ export class VeriShiftApiClient {
     /** Replaces the Python. The backend clears the evidence of the old one. */
     async editCandidate(
         id: number,
-        edit: { python_source: string; editor: string; comment: string }
+        edit: {
+            python_source: string;
+            editor: string;
+            comment: string;
+            /** A v2 backend refuses if the Python is no longer this one. */
+            expected_candidate_sha256?: string;
+        }
     ): Promise<{ run: VerificationRun; reverification: string }> {
         return await this.request(`/api/runs/${id}/candidate`, edit) as
             { run: VerificationRun; reverification: string };
@@ -84,7 +90,12 @@ export class VeriShiftApiClient {
 
     async addReview(
         id: number,
-        review: { reviewer: string; decision: ReviewDecision; comment: string }
+        review: {
+            reviewer: string;
+            decision: ReviewDecision;
+            comment: string;
+            expected_candidate_sha256?: string;
+        }
     ): Promise<Review> {
         return await this.request(`/api/runs/${id}/reviews`, {
             ...review,

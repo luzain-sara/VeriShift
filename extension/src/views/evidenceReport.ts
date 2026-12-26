@@ -47,6 +47,13 @@ export function evidenceMarkdown(
     if ([verification, mutation].some((r) => r?.execution_mode === 'mock')) {
         lines.push('> **Mock result.** No real program was executed.', '');
     }
+    if (view.execution?.status === 'not_run' && verification) {
+        lines.push(
+            '> **Not executed.** The backend has no record that any program ' +
+            'ran. The entries below are not test results.',
+            ''
+        );
+    }
     lines.push(
         ...summary,
         '',

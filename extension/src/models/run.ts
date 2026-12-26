@@ -105,7 +105,17 @@ export interface EvidenceReport {
  * GET /api/runs/{id}/evidence. The reports are `unknown` because the backend
  * also returns old reports without a schema_version, in any shape.
  */
+export interface Execution {
+    /** 'not_run' means no program ran, whatever sandbox was configured. */
+    status: 'real_sandbox' | 'mock' | 'not_run';
+    coverage: 'none' | 'partial' | 'complete';
+    cases_total: number;
+    cases_executed: number;
+}
+
 export interface EvidenceView {
+    /** Only the v2 backend reports what was actually executed. */
+    execution?: Execution;
     evidence: unknown;
     verification: unknown;
     mutation: unknown;
