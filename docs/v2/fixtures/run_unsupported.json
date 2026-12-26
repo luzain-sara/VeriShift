@@ -38,7 +38,7 @@
           "path": "BROKEN.cbl",
           "line": 1,
           "name": "BROKEN.cbl",
-          "message": "automated translation and gap generation support only the loan-processing-v1 protocol",
+          "message": "automated gap generation and loan contracts need the loan-processing-v1 protocol; translation is generic and checked only on supplied test cases",
           "blocking": false
         }
       ]

@@ -14,7 +14,7 @@ from typing import Any, Callable
 from pydantic import Field
 
 from .contracts import (Budget, BudgetExceeded, Contract, GeminiGateway, Modernization,
-                        ProtocolSpec, ResponseT, RuleContract)
+                        GenericProtocol, ProtocolSpec, ResponseT, RuleContract)
 
 SYSTEM_INSTRUCTION = (
     "You are VeriShift's COBOL modernization assistant. Return only the requested JSON schema. "
@@ -143,7 +143,18 @@ def _prompt(task: str, data: dict) -> str:
     return task + "\nUNTRUSTED_INPUT_JSON:\n" + json.dumps(data, ensure_ascii=False, sort_keys=True)
 
 
-def _protocol_instructions(protocol: ProtocolSpec) -> str:
+def _protocol_instructions(protocol: ProtocolSpec | GenericProtocol) -> str:
+    if isinstance(protocol, GenericProtocol):
+        return (
+            "Generate a single Python 3.11 standard-library-only stdin/stdout program equivalent to the "
+            "supplied COBOL. Read one input line for each ACCEPT, in execution order. Write each DISPLAY "
+            "as one line with the same text, spacing and edited numeric formatting. Use Decimal "
+            "constructed from text, never float; respect every PICTURE's size, sign, truncation and "
+            "ROUNDED clause. Do not add prompts, output or files the COBOL does not have. Do not emulate "
+            "a construct you cannot reproduce faithfully: list it as unsupported instead. Provide a "
+            "plain-English explanation, business rules with real one-based COBOL/Python line anchors, "
+            "unsupported constructs and uncertainties."
+        )
     return (
         "Generate a single Python 3.11 standard-library-only stdin/stdout program. "
         "Read ID|BALANCE|RATE|DAYS records until an explicit END line. Preserve the original "
@@ -164,7 +175,8 @@ def validate_candidate(candidate: str, protocol: ProtocolSpec) -> None:
     except (SyntaxError, ValueError, RecursionError):
         raise IntelligenceError("candidate_syntax", "Generated candidate is not valid Python 3.11 syntax.") from None
     literals = {node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)}
-    required = (protocol.prompt, "END", "BATCH_COMPLETE", "RECORDS_PROCESSED|")
+    required = (() if isinstance(protocol, GenericProtocol)
+                else (protocol.prompt, "END", "BATCH_COMPLETE", "RECORDS_PROCESSED|"))
     if any(not any(marker in literal for literal in literals) for marker in required):
         raise IntelligenceError("candidate_protocol", "Candidate omits required literal protocol markers; regenerate or review it.")
     for node in ast.walk(tree):
@@ -201,8 +213,9 @@ def modernize(cobol_source: str, protocol: ProtocolSpec, rule_context: list[Rule
     except ValueError:
         raise IntelligenceError("source_mapping", "Gemini source mappings are invalid for the supplied sources.") from None
     validate_candidate(result.candidate, protocol)
-    from .semantics import refine_mappings
-    result = result.model_copy(update={'rules': tuple(refine_mappings(cobol_source, result.candidate, list(result.rules)))})
+    if isinstance(protocol, ProtocolSpec):  # the remapping knows the loan program's names
+        from .semantics import refine_mappings
+        result = result.model_copy(update={'rules': tuple(refine_mappings(cobol_source, result.candidate, list(result.rules)))})
     uncertainties = list(result.uncertainties)
     uncertainties.append("Static validation only; protocol preservation and behavior require sandboxed differential execution.")
     for rule in result.rules:

@@ -6,7 +6,8 @@ from threading import Lock
 
 from app.reports import ComparisonPolicy, EvidenceReport
 from app.schemas import RunResultsUpdate
-from .contracts import Budget, BudgetExceeded, Executor, GeminiGateway, ProtocolSpec, RuleContract, RunStore, source_sha256
+from .contracts import Budget, BudgetExceeded, Executor, GeminiGateway, ProtocolSpec, RuleContract, RunStore, protocol_for, source_sha256
+from .cobol_syntax import parse
 from .gaps import strengthen
 from .intelligence import IntelligenceError, modernize
 from .mutation import mutate, retest_mutations
@@ -170,7 +171,11 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
         cases = [case.model_copy(deep=True) for case in original.test_cases or []]
         if not cases:
             raise ValueError('run requires an explicit nonempty initial test suite')
-        protocol = ProtocolSpec()
+        protocol = protocol_for(cobol)
+        loan = isinstance(protocol, ProtocolSpec)
+        if not loan:
+            limitations.extend(f'Unsupported COBOL construct at line {line}: {construct}'
+                               for line, construct in parse(cobol).problems)
         policy = ComparisonPolicy()
         if candidate is None:
             progress('translating')
@@ -209,7 +214,10 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
             generated, scored = budget.used.get('mutants', 0), mutations.report.total
             limitations.append(f'Mutation accounting: generated={generated} scored={scored} '
                                f'not_scored={generated - scored}. Unscored mutants are not counted as killed.')
-        if mutations.report.survived:
+        if mutations.report.survived and not loan:
+            limitations.append('No automated test proposals outside loan-processing-v1; '
+                               'add test cases for surviving mutants by hand.')
+        if mutations.report.survived and loan:
             progress('generating_tests')
             gap = strengthen(cobol, candidate, mutations, cases, rules, protocol,
                              gemini=gemini, execute=execute, policy=policy, budget=budget)

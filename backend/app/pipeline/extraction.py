@@ -9,6 +9,8 @@ from decimal import Decimal, InvalidOperation
 import hashlib
 
 from .cobol_syntax import Program, Statement, parse
+from .contracts import is_loan_program
+from .line_derivation import derive_line_contracts
 from .rule_contracts import CONTRACT
 
 EXTRACTOR = "veriShift-subset-1"  # change when a rule or contract could come out differently
@@ -515,6 +517,17 @@ def _derive(program: Program, by_statement: dict) -> list[str]:
     return notes
 
 
+def _derive_lines(program: Program, by_statement: dict) -> list[str]:
+    found, notes = derive_line_contracts(program)
+    for statement, contract, basis in found:
+        rule = by_statement.get(id(statement))
+        if rule is None:
+            continue
+        value = CONTRACT.validate_python(contract, strict=False).model_dump(mode="json")
+        rule["contracts"].append({"contract": value, "provenance": "derived_from_source", "basis": basis})
+    return notes
+
+
 def _empty(limitation: str) -> dict:
     return {"extractor": EXTRACTOR, "rules": [], "data_items": [], "limitations": [limitation], "unsupported": []}
 
@@ -524,7 +537,8 @@ def extract(source: str) -> dict:
     try:
         program = parse(source)
         rules, by_statement = _extract_rules(program)
-        notes = _derive(program, by_statement)
+        notes = (_derive(program, by_statement) if is_loan_program(source)
+                 else _derive_lines(program, by_statement))
         if len(rules) > MAX_RULES:
             notes.append(f"Only the first {MAX_RULES} of {len(rules)} rules are listed.")
             rules = rules[:MAX_RULES]

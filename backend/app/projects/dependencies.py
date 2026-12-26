@@ -350,7 +350,8 @@ def resolve_module(files: dict[str, str], module_path: str, cache: dict | None =
         everything = [files[p] for p in [module_path, *used]]
         if not any(LOAN_PROMPT in text for text in everything):
             add(_issue("protocol_unsupported", module_path, 1, module_path,
-                       "automated translation and gap generation support only the loan-processing-v1 protocol",
+                       "automated gap generation and loan contracts need the loan-processing-v1 protocol; "
+                       "translation is generic and checked only on supplied test cases",
                        blocking=False))
     issues = list(found_issues.values())
     blocking_codes = sorted({i["code"] for i in issues if i["blocking"]})

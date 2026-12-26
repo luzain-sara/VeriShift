@@ -38,7 +38,9 @@ limit and call `sandbox.run_case`. The fix belongs in `backend/app/executor/sand
 - **Independent evaluation:** [EXTERNAL_DATASETS.md](../../evaluation/v2/EXTERNAL_DATASETS.md); the cases must come
   from someone other than the backend author.
 - **Studio:** see "Studio" below (execution badge and candidate SHA).
-- **Limits:** subset COBOL parser; contracts and translation only for `loan-processing-v1`; a `CALL` to another file
+- **Limits:** subset COBOL parser; automated gap tests and loan contracts only for `loan-processing-v1`; other programs are translated
+  generically and get contracts only in the narrow single-record form (API_V2.md), none of it yet run on real
+  GnuCOBOL or live Gemini; a `CALL` to another file
   is unsupported; public GitHub only; z/OSMF untested on a real system; one shared token, no user accounts or roles,
   no rate limiting; one backend process.
 

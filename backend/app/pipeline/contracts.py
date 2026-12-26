@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 import hashlib
 import math
+import re
 from threading import Lock
 import time
 from typing import Literal, Protocol, TypeVar, runtime_checkable
@@ -51,6 +52,25 @@ class ProtocolSpec(Contract):
         if value != ("ID", "BALANCE", "RATE", "DAYS"):
             raise ValueError("loan field order is fixed")
         return value
+
+
+class GenericProtocol(Contract):
+    """Any other line-oriented program. The COBOL itself defines the input and output."""
+    name: Literal["stdin-stdout-v1"] = "stdin-stdout-v1"
+    uncertainties: tuple[str, ...] = (
+        "Outside loan-processing-v1, input and output behaviour is checked only on the supplied test cases",
+        "Numeric overflow, truncation and representation semantics require real COBOL validation",
+    )
+
+
+def is_loan_program(cobol_source: str) -> bool:
+    """A source without a PROCEDURE DIVISION is not a program and keeps the v1 (loan) handling."""
+    return (ProtocolSpec().prompt in cobol_source
+            or not re.search(r"\bPROCEDURE\s+DIVISION\b", cobol_source, re.IGNORECASE))
+
+
+def protocol_for(cobol_source: str) -> "ProtocolSpec | GenericProtocol":
+    return ProtocolSpec() if is_loan_program(cobol_source) else GenericProtocol()
 
 
 class RuleContract(Contract):

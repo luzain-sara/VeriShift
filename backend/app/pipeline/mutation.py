@@ -162,8 +162,28 @@ def _numeric(node: ast.AST) -> tuple[Decimal, bool] | None:
     return None
 
 
+def _record_filters(tree):
+    """Tests that only decide whether a record is kept: `if c: continue` and comprehension filters.
+    Parsing guards (lengths, blank or END lines, bare truth tests) are left alone."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.If) and not node.orelse and len(node.body) == 1 \
+                and isinstance(node.body[0], ast.Continue):
+            found = [(node.test, "False")]
+        elif isinstance(node, ast.comprehension):
+            found = [(test, "True") for test in node.ifs]
+        else:
+            continue
+        for test, keep_all in found:
+            inner = test.operand if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not) else test
+            if isinstance(inner, (ast.Name, ast.Attribute)) or any(
+                    (isinstance(n, ast.Name) and n.id == "len")
+                    or (isinstance(n, ast.Constant) and n.value in ("", "END")) for n in ast.walk(test)):
+                continue
+            yield test, keep_all
+
+
 def _extended_edits(candidate, tree, tokens, rules, *, budget):
-    """Arithmetic and boolean operators on rule-mapped lines, and ROUND_HALF_UP arguments."""
+    """Arithmetic, boolean and record-filter operators on rule-mapped lines, and rounding modes."""
     lines = candidate.splitlines(keepends=True)
 
     def offset(position):
@@ -178,6 +198,17 @@ def _extended_edits(candidate, tree, tokens, rules, *, budget):
 
     tests = {id(part) for node in ast.walk(tree) if isinstance(node, (ast.If, ast.IfExp))
              for part in ast.walk(node.test)}
+    for test, keep_all in _record_filters(tree):
+        budget.remaining_seconds()
+        associated = _rule_ids(test, rules)
+        if not associated:
+            continue
+        start, end = _span(candidate, test)
+        for replacement, label, description in (
+                (keep_all, "filter_removal", "record filter removed"),
+                (f"not ({ast.get_source_segment(candidate, test)})", "filter_negation", "record filter negated")):
+            yield (4, start, end, replacement, label, associated, test.lineno, test.col_offset,
+                   description, (start, end))
     for node in ast.walk(tree):
         budget.remaining_seconds()
         if isinstance(node, ast.BinOp) and type(node.op) in _ARITHMETIC:

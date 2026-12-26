@@ -123,7 +123,15 @@ same source file. A module with anything else is refused with `422 unsupported_d
 or truncated. Issue codes: `missing_copybook`, `ambiguous_copybook`, `unsupported_copybook`, `copy_cycle`,
 `copy_depth`, `format_mismatch`, `not_a_program`, `dynamic_call`, `external_call`, `missing_call` and
 `ambiguous_call` (inventory only), `unsupported_construct`, `context_budget`, and the non-blocking
-`protocol_unsupported`. Automated translation supports only the `loan-processing-v1` input/output protocol.
+`protocol_unsupported`: the source does not use the `loan-processing-v1` prompt. It is still translated (see
+"Translation protocol"); automated gap tests and the loan contract types do not apply to it.
+
+**Translation protocol.** A source with the loan prompt is handled as before. Any other program with a
+`PROCEDURE DIVISION` is translated as `stdin-stdout-v1`: one input line per `ACCEPT`, the same `DISPLAY` output.
+For it there are no required output markers, no loan-specific rule remapping and no automated gap tests (a
+limitation says to add cases for surviving mutants by hand), and constructs the parser does not understand are
+listed in `limitations`. Behaviour is checked only on the supplied test cases. File I/O, `EXEC` and calls outside
+the source file remain unsupported.
 
 A project run's `cobol_source` is the module with its copybooks expanded. `source_map` maps its line ranges
 back to snapshot files.
@@ -208,6 +216,22 @@ condition holds.
 Inputs are `balance`, `rate`, `days`; outputs `interest`, `penalty`, `total`. Truncation on overflow is not
 modelled: such records are reported as unsupported.
 
+Two more types describe `stdin-stdout-v1` programs. `inputs` names each value read, by 1-based input line, with
+the digits its receiving field holds; an input that would be truncated or is not a plain number is reported as
+unsupported.
+
+```json
+{"type": "line_decision", "inputs": [{"line": 1, "integer_digits": 5, "decimal_digits": 2, "width": 10}],
+ "match": "any", "when": [{"input": 1, "op": "<", "value": "0"}, {"input": 1, "op": ">", "value": "100"}],
+ "then": "OUT OF RANGE", "otherwise": "IN RANGE"}
+{"type": "line_value", "inputs": [{"line": 1, "integer_digits": 5, "decimal_digits": 2}], "label": "T=",
+ "then": {"operation": "product", "operands": [{"input": 1}, {"constant": "1.175"}], "divisor": "1"},
+ "integer_digits": 7, "scale": 2, "signed": true, "rounding": "ROUND_HALF_UP"}
+```
+
+`operation` is `value`, `sum`, `difference` or `product`. `line_value` also takes `when`, `match` and `otherwise`.
+Lines are compared ignoring trailing spaces. A match shows consistency on the tested inputs, not equivalence.
+
 `POST /api/runs/{id}/contract-proposals` asks Gemini for suggestions. They are returned with `"trusted": false`,
 not stored, and used only if a person submits one.
 
@@ -241,7 +265,8 @@ A rule has `id` (`X-...`), `kind` (`validation`, `range_constraint`, `threshold`
 (why no contract was derived) and `extractor` (version label).
 
 **Rules** are listed for `IF`, `EVALUATE`, `PERFORM ... UNTIL`, `COMPUTE`, `ADD`, `SUBTRACT`, `MULTIPLY` and
-`DIVIDE`. **Contracts** are derived only when all of these hold; otherwise `limitations` says what failed:
+`DIVIDE`. **Contracts** for a `loan-processing-v1` source are derived only when all of these hold; otherwise `limitations`
+says what failed:
 
 - the `loan-processing-v1` shape: one `UNSTRING` of four `|` fields, a `|SUCCESS|` line showing three amounts
   and a `|REJECTED|` line;
@@ -251,6 +276,14 @@ A rule has `id` (`X-...`), `kind` (`validation`, `range_constraint`, `threshold`
 - one validity flag, set to `"Y"` once per record, that alone guards the calculation;
 - each amount assigned in the calculation paragraph in one of these forms: initial constant plus one guarded
   constant, an `IF`/`ELSE` pair of constants, a product of inputs divided by a power of ten, or a sum.
+
+For other programs, `line_decision` and `line_value` are derived only for a single-paragraph, one-record program
+using `ACCEPT`, `COMPUTE`, `MOVE`, `IF`, `DISPLAY` and a final `STOP RUN`/`GOBACK`: each numeric input converted
+once by `FUNCTION NUMVAL` into a signed variable; decisions comparing inputs with constants that display a
+unique literal; and `DISPLAY "label" variable` where the variable is set once, or by `IF`/`ELSE` (or an initial
+constant and one `IF`), from a literal or a single sum, difference or product. An edited display field is accepted
+only if it can hold every digit and sign of its source. Loops, files, `EVALUATE`, mixed arithmetic and anything
+else get no contract.
 
 Range checks performed in another paragraph, `EVALUATE` tier tables and other arithmetic are listed as rules
 without contracts. Extraction does not read outside one program and does not follow `CALL`.

@@ -10,7 +10,7 @@ from . import db, governance
 from .encodable import has_unencodable
 from .errors import api_error
 from .pipeline.review import observed_execution
-from .pipeline.contracts import Budget, BudgetExceeded, ProtocolSpec
+from .pipeline.contracts import Budget, BudgetExceeded, protocol_for
 from .pipeline.intelligence import GoogleGeminiGateway, IntelligenceError, suggest_repair
 from .pipeline.orchestration import _rules
 from .pipeline_runtime.limits import budget_settings, gateway_settings
@@ -174,7 +174,7 @@ def _generate(run_id, expected_sha, gateway, budget, run, failing, proposal_id) 
              "python_stderr": _clip(f.python.stderr)} for f in failing[:MAX_EVIDENCE_CASES]]}
         try:
             candidate = run["python_source"]
-            suggestion = suggest_repair(run["cobol_source"], candidate, evidence, ProtocolSpec(),
+            suggestion = suggest_repair(run["cobol_source"], candidate, evidence, protocol_for(run["cobol_source"]),
                                         _rules(run["business_rules"], run["cobol_source"], candidate),
                                         gemini=gateway, budget=budget)
         except BudgetExceeded:

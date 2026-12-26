@@ -14,6 +14,8 @@ from pydantic import Field, TypeAdapter, model_validator
 from .adapters import parse_transcript
 from .contracts import Budget, Contract, GeminiGateway, ProtocolSpec
 from .intelligence import _prompt
+from . import line_contracts
+from .line_contracts import LineDecision, LineValue
 
 Number = Annotated[str, Field(pattern=r"^-?[0-9]{1,10}(\.[0-9]{1,4})?$")]  # strings only: no floats
 InputField = Literal["balance", "rate", "days"]
@@ -83,7 +85,8 @@ class Sum(Contract):
     when: tuple[Condition, ...] = Field(default=(), max_length=4)
 
 
-ExecutableContract = Annotated[Union[RangeRejection, ConditionalAmount, RoundedProduct, Sum],
+ExecutableContract = Annotated[Union[RangeRejection, ConditionalAmount, RoundedProduct, Sum,
+                                     LineDecision, LineValue],
                                Field(discriminator="type")]
 CONTRACT = TypeAdapter(ExecutableContract)
 
@@ -146,6 +149,18 @@ def evaluate(contract, observations: list[tuple[str, str, object]]) -> dict:
     """observations: (case id, stdin, recorded ExecResult)."""
     applied, violated, unsupported = 0, [], []
     for case_id, stdin, result in observations:
+        if isinstance(contract, (LineDecision, LineValue)):
+            try:
+                if result.status != "ok" or result.truncated:
+                    raise ValueError("unusable observation")
+                held = line_contracts.check(contract, stdin, result.stdout)
+                if held is not None:
+                    applied += 1
+                    if not held:
+                        violated.append(case_id)
+            except (ValueError, OverflowError):
+                unsupported.append(case_id)
+            continue
         records = parse_inputs(stdin)
         try:
             if records is None or result.status != "ok" or result.truncated:

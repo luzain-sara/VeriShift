@@ -162,3 +162,16 @@ export.
 **Test results:** 1127 passed, 14 skipped, 0 failed (13 Docker tests, one migration test). The scripts were
 exercised against stand-in sandbox and Gemini doubles only. The Vite dev proxy was run against the backend
 without Docker or Gemini. Still not run: Docker, GnuCOBOL, live Gemini, a real mainframe, frontend tests.
+
+## Generic programs, line contracts, record filters (2026-12-26)
+
+**Root cause:** orchestration and repair always used the loan protocol, and candidate validation required loan
+output markers. Execution and comparison were already generic.
+
+**Changes:** `stdin-stdout-v1` translation path; `line_decision` and `line_value` contracts with deterministic
+derivation (`pipeline/line_contracts.py`, `pipeline/line_derivation.py`); extended mutation operators
+`filter_removal` and `filter_negation` (opt-in as before; parsing guards are skipped). No executor, sandbox,
+frontend or frozen dataset changes.
+
+**Test results:** 1180 passed, 16 skipped, 0 failed, with test doubles for Gemini and execution. Not run: Docker,
+GnuCOBOL, live Gemini.
