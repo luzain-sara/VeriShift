@@ -12,7 +12,7 @@ from .gaps import strengthen
 from .line_gaps import strengthen_lines
 from .intelligence import IntelligenceError, modernize
 from .mutation import mutate, retest_mutations
-from .verification import BatchExecutor, verify
+from .verification import BatchExecutor, missing_outputs, verify
 from .review import NOTHING_EXECUTED, SUITE_BINDING, observed_execution, test_suite_sha256
 from .semantics import refine_mappings
 
@@ -220,6 +220,9 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
         baseline = verify(cobol, candidate, cases, execute=checked_execute, policy=policy, budget=budget)
         if baseline.execution_mode == 'mock':
             limitations.append('MOCK execution evidence; no real COBOL or Python sandbox execution is established.')
+        for case, compared in zip(cases, baseline.cases):
+            limitations.extend(f'Test {case.id}: required output file {name!r} was not written by {who}.'
+                               for name, who in missing_outputs(case.output_files, compared.cobol, compared.python))
         if baseline.errored:
             limitations.append('Baseline execution incomplete; mutation analysis was not attempted.')
             if observed_execution(baseline)['coverage'] == 'none':

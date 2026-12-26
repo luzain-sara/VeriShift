@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from itertools import zip_longest
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 import re
 
 from app.reports import CaseComparison, ComparisonPolicy, OutputDiff, TestOrigin, VerificationReport
@@ -119,8 +120,22 @@ def _text_diffs(channel: str, expected: str, actual: str) -> list[OutputDiff]:
             if left != right]
 
 
+def missing_outputs(declared: list[str], cobol: ExecResult, python: ExecResult) -> list[tuple[str, str]]:
+    """(file name, who did not write it) for every required file that a finished side left out.
+    Every declared output is required. A side that failed, timed out or was truncated proves nothing
+    about what the program writes, so it is reported by its own status instead."""
+    finished = {side: result.output_files for side, result in (("COBOL", cobol), ("Python", python))
+                if result.status == ExecStatus.ok and not result.truncated}
+    found = []
+    for name in sorted({PurePosixPath(n).name for n in declared}):  # the names results are keyed by
+        absent = [side for side, files in finished.items() if name not in files]
+        if absent:
+            found.append((name, " and ".join(absent)))
+    return found
+
+
 def compare(cobol: ExecResult, python: ExecResult, *, origin: TestOrigin,
-            policy: ComparisonPolicy) -> CaseComparison:
+            policy: ComparisonPolicy, required: list[str] = ()) -> CaseComparison:
     """Compare exact observable channels, preserving both original results."""
     cobol, python = _result(cobol), _result(python)
     policy = ComparisonPolicy.model_validate(policy.model_dump())
@@ -137,7 +152,8 @@ def compare(cobol: ExecResult, python: ExecResult, *, origin: TestOrigin,
         differences.extend(_text_diffs(channel, expected, actual))
     if cobol.exit_code != python.exit_code:
         differences.append(OutputDiff(channel="exit_code", expected=str(cobol.exit_code), actual=str(python.exit_code)))
-    for name in sorted(cobol.output_files.keys() | python.output_files.keys()):
+    unwritten = {name for name, who in missing_outputs(required, cobol, python) if who == "COBOL and Python"}
+    for name in sorted(cobol.output_files.keys() | python.output_files.keys() | unwritten):
         if name not in cobol.output_files or name not in python.output_files:
             differences.append(OutputDiff(channel=f"file:{name}",
                 expected=cobol.output_files.get(name, "<missing>"), actual=python.output_files.get(name, "<missing>")))
@@ -154,6 +170,8 @@ def compare(cobol: ExecResult, python: ExecResult, *, origin: TestOrigin,
         verdict = "cobol_error"
     elif python.status != ExecStatus.ok:
         verdict = "python_error"
+    elif unwritten:
+        verdict = "cobol_error"  # the reference produced nothing to compare the candidate against
     else:
         verdict = "mismatch" if differences else "match"
     return CaseComparison(test_case_id=cobol.test_case_id, origin=origin, verdict=verdict,
@@ -174,7 +192,8 @@ def report_from_results(cobol_source: str, candidate: str, cases: list[TestCase]
     ids = [case.id for case in cases]
     if [r.test_case_id for r in cobol_results] != ids or [r.test_case_id for r in python_results] != ids:
         raise ValueError("baseline/result IDs do not match cases in order")
-    comparisons = [compare(cobol, python, origin=case.origin or "manual", policy=policy)
+    comparisons = [compare(cobol, python, origin=case.origin or "manual", policy=policy,
+                           required=case.output_files)
                    for case, cobol, python in zip(cases, cobol_results, python_results)]
     modes = {r.execution_mode for case in comparisons for r in (case.cobol, case.python)}
     if len(modes) != 1:

@@ -370,7 +370,8 @@ def _baseline(candidate: str, cases: list[TestCase], baseline: VerificationRepor
         if any(r.status != "ok" or r.truncated or r.execution_mode != checked.execution_mode
                for r in (result.cobol, result.python)):
             raise ValueError("baseline execution is incomplete or provenance differs")
-        if compare(result.cobol, result.python, origin=result.origin, policy=policy).verdict != "match":
+        if compare(result.cobol, result.python, origin=result.origin, policy=policy,
+                   required=case.output_files).verdict != "match":
             raise ValueError("baseline evidence does not match")
 
 

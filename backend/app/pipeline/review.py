@@ -5,7 +5,7 @@ import json
 from app.reports import EvidenceReport, validate_versioned
 from app.schemas import ExecStatus, Run
 from .contracts import source_sha256
-from .verification import report_from_results
+from .verification import missing_outputs, report_from_results
 
 
 SUITE_BINDING = 'Input-suite SHA256: '
@@ -72,6 +72,12 @@ def build_review_report(run: Run) -> dict:
         nested = getattr(evidence, kind)
         if stored is not None and validate_versioned(kind, stored) != (nested.model_dump(mode='json') if nested else None):
             issues.append(f'Top-level {kind} differs from nested evidence.')
+    # A missing required output blocks approval whatever the verdict: a one-sided omission is a
+    # mismatch in a completed run, which a reviewer could otherwise approve.
+    declared = {case.id: case.output_files for case in run.test_cases or []}
+    for compared in verified.cases if verified else []:
+        for name, who in missing_outputs(declared.get(compared.test_case_id, []), compared.cobol, compared.python):
+            issues.append(f'Test {compared.test_case_id}: required output file {name!r} was not written by {who}.')
     verified_ids = {c.test_case_id for c in verified.cases} if verified else set()
     accepted = [g for g in evidence.generated_tests if g.accepted]
     if any(g.id not in verified_ids for g in accepted):

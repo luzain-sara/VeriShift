@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import pytest
 from app.executor import sandbox
+from app.pipeline.verification import missing_outputs, report_from_results
+from app.reports import ComparisonPolicy
 from app.schemas import ExecStatus, Language, TestCase
 
 ok, why = sandbox.docker_available()
@@ -116,3 +118,56 @@ def test_unreadable_declared_output_is_reported_not_dropped():
         return
     assert r.status == ExecStatus.infra_error, (r.status, r.stderr)
     assert "declared output file 'OUT' exists but could not be read" in r.stderr
+
+
+# ---- required output files, compared between real COBOL and real Python ----
+
+_FILE_COBOL = """       IDENTIFICATION DIVISION.
+       PROGRAM-ID. T.
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT OUT-FILE ASSIGN TO "OUT.DAT"
+               ORGANIZATION IS LINE SEQUENTIAL.
+       DATA DIVISION.
+       FILE SECTION.
+       FD OUT-FILE.
+       01 OUT-REC PIC X(5).
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+{body}           STOP RUN.
+"""
+_OPEN_CLOSE = "           OPEN OUTPUT OUT-FILE.\n{}           CLOSE OUT-FILE.\n"
+_COBOL_WRITES = {
+    "text": _OPEN_CLOSE.format("           MOVE \"HELLO\" TO OUT-REC.\n           WRITE OUT-REC.\n"),
+    "empty": _OPEN_CLOSE.format(""),
+    "nothing": "",
+}
+_PYTHON_WRITES = {
+    "text": "open('OUT.DAT', 'w').write('HELLO\\n')\n",
+    "other": "open('OUT.DAT', 'w').write('WORLD\\n')\n",
+    "empty": "open('OUT.DAT', 'w').close()\n",
+    "nothing": "pass\n",
+}
+
+
+@pytest.mark.parametrize("cobol, python, verdict, unwritten_by", [
+    ("text", "text", "match", None),
+    ("text", "other", "mismatch", None),
+    ("empty", "empty", "match", None),
+    ("empty", "nothing", "mismatch", "Python"),
+    ("nothing", "text", "mismatch", "COBOL"),
+    ("text", "nothing", "mismatch", "Python"),
+    ("nothing", "nothing", "cobol_error", "COBOL and Python"),
+])
+def test_required_output_file(cobol, python, verdict, unwritten_by):
+    case = TestCase(id="o", output_files=["OUT.DAT"])
+    original = sandbox.run_case(Language.cobol, _FILE_COBOL.format(body=_COBOL_WRITES[cobol]), case, timeout=60)
+    modern = sandbox.run_case(Language.python, _PYTHON_WRITES[python], case)
+    assert original.status == ExecStatus.ok, original.stderr
+    assert modern.status == ExecStatus.ok, modern.stderr
+    compared = report_from_results("cobol", "python", [case], cobol_results=[original],
+                                   python_results=[modern], policy=ComparisonPolicy()).cases[0]
+    assert compared.verdict == verdict, compared.diffs
+    expected = [("OUT.DAT", unwritten_by)] if unwritten_by else []
+    assert missing_outputs(case.output_files, original, modern) == expected
