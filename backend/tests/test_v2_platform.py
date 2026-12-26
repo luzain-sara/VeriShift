@@ -153,7 +153,7 @@ def test_repair_records_its_context(api, mismatched, monkeypatch):
     Repairer(monkeypatch)
     proposal = propose(api, mismatched).json()
     assert proposal["context"]["failing_case_ids"]
-    assert set(proposal["context"]) == {"failing_case_ids", "contract_violations", "surviving_mutants",
+    assert set(proposal["context"]) == {"failing_case_ids", "differential_failures", "contract_violations", "surviving_mutants",
                                         "remaining_gaps"}
 
 

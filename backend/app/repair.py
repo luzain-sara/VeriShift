@@ -13,6 +13,7 @@ from .pipeline import usage
 from .pipeline.review import observed_execution
 from .pipeline.contracts import Budget, BudgetExceeded, protocol_for
 from .pipeline.intelligence import GoogleGeminiGateway, IntelligenceError, suggest_repair
+from .pipeline.localize import differential_failures
 from .pipeline.orchestration import _rules
 from .pipeline_runtime.limits import budget_settings, gateway_settings
 from .provenance import extracted_view, rules_view, current_evidence, observed_mode
@@ -177,6 +178,7 @@ def _context(run: dict, failing: list) -> dict:
         {"id": m.id, "line": m.line, "description": m.description, "rule_ids": list(m.rule_ids)}
         for m in evidence.mutation.mutants if m.status == "survived"]
     return {"failing_case_ids": [f.test_case_id for f in failing[:MAX_EVIDENCE_CASES]],
+            "differential_failures": differential_failures(run["cobol_source"], failing[:MAX_EVIDENCE_CASES]),
             "contract_violations": violations[:10], "surviving_mutants": mutants[:10],
             "remaining_gaps": [] if evidence is None else list(evidence.limitations)[:10]}
 
@@ -198,7 +200,8 @@ def _generate(run_id, expected_sha, gateway, budget, run, failing, proposal_id) 
              "cobol_stdout": _clip(f.cobol.stdout), "python_stdout": _clip(f.python.stdout),
              "python_stderr": _clip(f.python.stderr)} for f in failing[:MAX_EVIDENCE_CASES]]}
         context = _context(run, failing)
-        evidence |= {k: context[k] for k in ("contract_violations", "surviving_mutants", "remaining_gaps")}
+        evidence |= {k: context[k] for k in ("differential_failures", "contract_violations", "surviving_mutants",
+                                             "remaining_gaps")}
         with db.connect() as c:
             c.execute("UPDATE repair_proposals SET context = ? WHERE id = ?", (json.dumps(context), proposal_id))
         try:
