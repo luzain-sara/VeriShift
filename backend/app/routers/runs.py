@@ -386,6 +386,8 @@ def get_evidence(run_id: RunId):
 @router.get("/{run_id}/export")
 def export_run(run_id: RunId):
     """Downloadable JSON record: run, reports, staleness, and all human reviews."""
+    usage_store.replay()
+    usage_status = usage_store.status(run_id)  # before the read: a concurrent replay cannot overclaim
     with db.connect() as c:
         r = _get(c, run_id)
         reviews = [dict(x) for x in c.execute(
@@ -406,7 +408,8 @@ def export_run(run_id: RunId):
         "ai_usage": ai_usage,
     }
     return JSONResponse(doc, headers={
-        "Content-Disposition": f'attachment; filename="verishift-run-{run_id}.json"'})
+        "Content-Disposition": f'attachment; filename="verishift-run-{run_id}.json"',
+        "X-AI-Usage-Status": usage_status})
 
 
 def approval_blockers(r: dict) -> list[str]:

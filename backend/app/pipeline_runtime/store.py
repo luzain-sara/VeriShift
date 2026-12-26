@@ -66,9 +66,9 @@ class SqliteRunStore:
 
     def flush_usage(self, run_id: int) -> None:
         """Calls no finishing write stored, e.g. because the inputs changed during the job."""
-        if self._calls:
-            usage_store.save(run_id, self.get(run_id).python_source, self._calls)
-            self._calls.clear()
+        usage_store.replay()
+        usage_store.save(run_id, self._source, self._calls)  # the job's own Python; needs no read
+        self._calls.clear()
 
     def begin(self, run_id: int) -> Run:
         row = runs.get_run(run_id)
@@ -104,6 +104,7 @@ class SqliteRunStore:
     def recover(self) -> list[int]:
         """Startup: no job survives a restart. Fails runs left running, and returns the runs
         that were still waiting, oldest first."""
+        usage_store.replay()
         waiting = []
         for row in reversed(runs.list_runs()):
             if row["status"] == RunStatus.running.value:

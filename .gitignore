@@ -27,6 +27,7 @@ build/
 # Local databases
 backend/data/
 *.db
+*.usage-pending/
 *.sqlite3
 
 # Temporary files
