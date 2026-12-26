@@ -202,12 +202,25 @@ class _Line:
     def value(self, name: str, before: int, used: dict, depth: int = 0) -> dict:
         """The stored value of a variable set only by unconditional statements before `before`."""
         earlier = [w for w in self.writes.get(name, []) if w[0] < before]
+        if not earlier and (declared := self.declared(name)):
+            return declared
         if depth > 5 or not earlier or any(w[3] for w in earlier):
             raise _Unsupported(f"the value of {name} is not established")
         index, statement, node, _ = earlier[-1]
         if statement.verb not in ("COMPUTE", "MOVE", *_ARITHMETIC) or not node:
             raise _Unsupported(f"{name} is not set by MOVE or arithmetic")
         return self.expression(node, index, used, depth) | {"store": self.storage(name, statement)}
+
+    def declared(self, name: str) -> dict | None:
+        """The VALUE of a numeric item, which holds until the first statement that writes it."""
+        item = self.item(name, "numeric")
+        if item is None or len(item.values) != 1:
+            return None
+        kind, text = item.values[0]
+        number = _constant({"num": "0" if kind == "fig" and text.startswith("ZERO") else text if kind == "num" else ""})
+        if number is None:
+            return None
+        return {"operation": "value", "operands": [{"constant": number}], "divisor": "1"}
 
     def expression(self, node, at: int, used: dict, depth: int = 0) -> dict:
         divisor = "1"
@@ -338,7 +351,8 @@ class _Line:
         initial = [w for w in writes if not w[3]]
         if len(owners) != 1 or len(initial) > 1 or any(w[0] >= min(owners) for w in initial) \
                 or any(not _exclusive(a[3], b[3]) for i, a in enumerate(conditional) for b in conditional[i + 1:]):
-            raise _Unsupported(f"{source}: its assignments do not form one set of exclusive branches")
+            at_lines = ", ".join(str(w[1].line) for w in writes)
+            raise _Unsupported(f"{source}: its assignments (lines {at_lines}) do not form one set of exclusive branches")
         at = owners.pop()
         owner = self.top[at]
         changed_here = {name for name, ws in self.writes.items() if any(w[0] == at for w in ws)}
@@ -358,21 +372,29 @@ class _Line:
                 raise _Unsupported(f"{source} is not set from a literal")
             return (label + node["lit"][:target.digits].ljust(target.digits)).rstrip()
 
-        # IF/ELSE, or an initial value changed by one IF: one contract states both outcomes.
-        pair = None
-        if owner.verb == "IF" and not initial and len(conditional) == 2 \
-                and owner.then == [conditional[0][1]] and owner.otherwise == [conditional[1][1]]:
+        # IF/ELSE, or an earlier value that one branch of an IF changes: one contract states both outcomes.
+        def direct(write, branch):
+            return owner.verb == "IF" and write[3] == ((id(owner), branch),)
+
+        pair, declared = None, None
+        if not initial and len(conditional) == 2 and direct(conditional[0], 0) and direct(conditional[1], 1):
             pair = conditional
-        elif owner.verb == "IF" and len(initial) == 1 and len(conditional) == 1 and not owner.otherwise \
-                and owner.then == [conditional[0][1]] and initial[0][1].verb == "MOVE":
-            pair = [conditional[0], initial[0]]
+        elif len(conditional) == 1 and (direct(conditional[0], 0) or direct(conditional[0], 1)):
+            if initial:
+                verbs = ("MOVE",) if target.category == "alphanumeric" else ("MOVE", "COMPUTE", *_ARITHMETIC)
+                rounds = {self.storage(source, w[1])["rounding"] for w in (conditional[0], initial[0])
+                          if w[1].verb != "MOVE"} if target.category == "numeric" else set()
+                if initial[0][1].verb in verbs and len(rounds) < 2:
+                    pair = [conditional[0], initial[0]]
+            elif target.category == "numeric" and (declared := self.declared(source)):
+                pair = [conditional[0], None]
         if target.category == "alphanumeric":
             lines = [text(w) for w in writes]
             if len(set(lines)) != len(lines):
                 raise _Unsupported(f"{source}: two branches show the same text")
         for write in ([pair[0]] if pair else conditional):
             used = {}
-            guards = [owner.condition] if pair else self.guards[id(write[1])]
+            guards = self.guards[id(write[1])]  # negated for a statement in the ELSE branch
             condition = self.condition(guards, at, used)
             if target.category == "alphanumeric":
                 yield owner, write[1].line, {
@@ -380,8 +402,8 @@ class _Line:
                     "otherwise": text(pair[1]) if pair else None}
                 continue
             first = amount(write, used)
-            second = amount(pair[1], used) if pair else None
-            stores = [self.storage(source, w[1]) for w in (pair or [write]) if w[1].verb != "MOVE"]
+            second = (declared or amount(pair[1], used)) if pair else None
+            stores = [self.storage(source, w[1]) for w in (pair or [write]) if w and w[1].verb != "MOVE"]
             if len({s["rounding"] for s in stores}) > 1:
                 raise _Unsupported(f"{source}: branches round differently")
             if not used:
