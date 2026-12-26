@@ -2,11 +2,13 @@
 import {
     EvidenceReport,
     EvidenceView,
+    ExtractedRule,
     MutationReport,
     Review,
     VerificationReport,
     VerificationRun
 } from '../models/run';
+import { findings } from '../services/findings';
 import { currentReport, describeRun, isV1 } from './runDetails';
 
 const MAX_DIFFS_PER_CASE = 20;
@@ -16,7 +18,8 @@ const SUITE_BINDING = /^Input-suite SHA256: /;
 export function evidenceMarkdown(
     run: VerificationRun,
     view: EvidenceView,
-    reviews: Review[]
+    reviews: Review[],
+    extracted: ExtractedRule[] = []
 ): string {
     const verification =
         currentReport<VerificationReport>(view, 'verification');
@@ -62,6 +65,13 @@ export function evidenceMarkdown(
         ''
     );
 
+    if (isV1(verification) && view.execution?.status !== 'not_run') {
+        lines.push(...section(
+            'Key findings',
+            findings((verification as VerificationReport).cases, run.test_cases),
+            (finding) => `**${escape(finding.testCaseId)}**: ` +
+                escape(finding.problems.join(' '))));
+    }
     if (isV1(verification)) {
         lines.push(...verificationSection(verification as VerificationReport));
     }
@@ -78,6 +88,12 @@ export function evidenceMarkdown(
             ? ` (COBOL lines ${escape(rule.cobol_lines.join('-'))})`
             : '')));
     lines.push(...section(
+        'Rules read from the COBOL (not reviewed)',
+        extracted,
+        (rule) => `**${escape(rule.id)}** ${escape(rule.kind)}` +
+            (rule.condition_text ? `: ${escape(rule.condition_text)}` : '') +
+            sourceReference(rule)));
+    lines.push(...section(
         'Unsupported COBOL',
         evidence?.unsupported_constructs,
         (item) => `${escape(item.construct)}` +
@@ -93,6 +109,16 @@ export function evidenceMarkdown(
         (review.comment ? `: ${escape(review.comment)}` : '')));
 
     return lines.join('\n');
+}
+
+function sourceReference(rule: ExtractedRule): string {
+    const places = rule.source_refs?.length
+        ? rule.source_refs.map((ref) =>
+            `${ref.path} lines ${ref.start_line}-${ref.end_line}`)
+        : rule.lines?.length
+            ? [`lines ${rule.lines[0]}-${rule.lines[rule.lines.length - 1]}`]
+            : [];
+    return places.length ? ` (${escape(places.join(', '))})` : '';
 }
 
 function verificationSection(report: VerificationReport): string[] {

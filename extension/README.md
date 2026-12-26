@@ -16,7 +16,7 @@ Use VeriShift's COBOL-to-Python modernization from inside VS Code.
    `[{"id": "T-1", "stdin": "World\n"}]`.
 3. Expand a run to see its progress, sources and results.
 4. Right-click a run to compare, view evidence, accept, edit, reject or open
-   it in Studio.
+   it in Studio, or re-run its verification.
 
 After **Edit Python**, change the copy and click the upload button at the top
 right of the editor. The old results are cleared and the new version has to be

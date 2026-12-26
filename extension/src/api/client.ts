@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import {
     EvidenceView,
+    ExtractedRule,
     Review,
     ReviewDecision,
     RunProgress,
@@ -71,6 +72,20 @@ export class VeriShiftApiClient {
 
     async getEvidence(id: number): Promise<EvidenceView> {
         return await this.request(`/api/runs/${id}/evidence`) as EvidenceView;
+    }
+
+    /** Only the v2 backend has this; older ones answer 404. */
+    async getExtractedRules(id: number): Promise<ExtractedRule[]> {
+        try {
+            const answer = await this.request(
+                `/api/runs/${id}/extracted-rules`) as { rules?: ExtractedRule[] };
+            return answer.rules ?? [];
+        } catch (error) {
+            if (error instanceof ApiError && error.status === 404) {
+                return [];
+            }
+            throw error;
+        }
     }
 
     async getReviews(id: number): Promise<Review[]> {

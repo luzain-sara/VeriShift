@@ -32,7 +32,8 @@ export class RunSourceProvider implements vscode.TextDocumentContentProvider {
             return evidenceMarkdown(...await Promise.all([
                 this.apiClient.getRun(id),
                 this.apiClient.getEvidence(id),
-                this.apiClient.getReviews(id)
+                this.apiClient.getReviews(id),
+                this.apiClient.getExtractedRules(id)
             ]));
         }
 

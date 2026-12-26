@@ -2,11 +2,13 @@
 // The wording rules follow Studio (frontend/src/lib/runState.ts), so both
 // clients describe the same run in the same way.
 import {
+    CaseComparison,
     EvidenceView,
     MutationReport,
     VerificationReport,
     VerificationRun
 } from '../models/run';
+import { missingOutputs } from '../services/findings';
 
 /** What clicking a row opens. */
 export type RunPage = 'cobol' | 'python' | 'compare' | 'evidence';
@@ -107,8 +109,23 @@ function verificationRow(run: VerificationRun, view: EvidenceView): DetailRow {
             `only ${executed.cases_executed}/${executed.cases_total} executed`);
     }
 
+    const byId = new Map((run.test_cases ?? []).map((t) => [t.id, t]));
+    const count = (test: (item: CaseComparison) => boolean) =>
+        cases.filter(test).length;
+    const timedOut = count((item) =>
+        [item.cobol, item.python].some((side) => side?.status === 'timeout'));
+    const infrastructure = count((item) => item.verdict === 'infra_error');
+    const noOutput = count((item) =>
+        missingOutputs(item, byId.get(item.test_case_id)).length > 0);
+    if (timedOut) { parts.push(`${timedOut} timed out`); }
+    if (infrastructure) {
+        parts.push(`${infrastructure} infrastructure errors`);
+    }
+    if (noOutput) { parts.push(`${noOutput} missing an output file`); }
+
     const failed = matched !== total;
     const incomplete =
+        noOutput > 0 ||
         partial ||
         missing.length > 0 ||
         run.status !== 'completed' ||

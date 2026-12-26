@@ -19,6 +19,7 @@ export interface RunProgress {
 export interface TestCase {
     id: string;
     stdin?: string;
+    output_files?: string[];
     [field: string]: unknown;
 }
 
@@ -41,6 +42,26 @@ export interface VerificationRun extends RunProgress {
 
 export type ExecutionMode = 'docker' | 'mock';
 
+/** One program's execution of one test case. */
+export interface ExecutionSide {
+    status?: string;
+    exit_code?: number | null;
+    stderr: string;
+    truncated?: boolean;
+    output_files?: Record<string, string>;
+    /** Outputs that are not valid UTF-8 (newer backends only). */
+    undecoded_sha256?: Record<string, string> | null;
+}
+
+/** A rule read from the COBOL by the v2 backend; unreviewed. */
+export interface ExtractedRule {
+    id: string;
+    kind: string;
+    condition_text?: string | null;
+    source_refs?: { path: string; start_line: number; end_line: number }[];
+    lines?: number[];
+}
+
 export interface CaseComparison {
     test_case_id: string;
     origin: string;
@@ -51,8 +72,8 @@ export interface CaseComparison {
         expected: string;
         actual: string;
     }[];
-    cobol: { stderr: string };
-    python: { stderr: string };
+    cobol: ExecutionSide;
+    python: ExecutionSide;
 }
 
 export interface VerificationReport {

@@ -135,6 +135,11 @@
         "title": "Modernize with VeriShift",
         "category": "VeriShift",
         "icon": "$(play)"
+      },
+      {
+        "command": "verishift.rerun",
+        "title": "Re-run Verification",
+        "category": "VeriShift"
       }
     ],
     "menus": {
@@ -241,6 +246,11 @@
           "command": "verishift.modernizeModule",
           "when": "view == verishift.projects && viewItem == verishift.program",
           "group": "1_program@0"
+        },
+        {
+          "command": "verishift.rerun",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "2_review@4"
         }
       ],
       "commandPalette": [
