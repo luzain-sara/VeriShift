@@ -59,15 +59,15 @@ test('shows why loading failed', async () => {
     body = { detail: 'database is locked' };
     const [item] = await newProvider().getChildren();
 
-    assert.equal(item.label, 'Unable to load verification runs');
-    assert.match(String(item.description), /500: database is locked/);
-    assert.equal(item.tooltip, item.description);
+    assert.equal(item.label, 'Backend error 500');
+    assert.match(String(item.tooltip), /500: database is locked/);
 });
 
 test('JSON that is not a list is an error, not a crash', async () => {
     body = { hello: 'world' };
     const [item] = await newProvider().getChildren();
-    assert.match(String(item.description), /did not return a list of runs/);
+    assert.equal(item.label, 'Unexpected backend response');
+    assert.match(String(item.tooltip), /did not return a list of runs/);
 });
 
 test('refresh reports failure, then recovery, and redraws', async () => {

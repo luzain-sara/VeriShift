@@ -4,11 +4,11 @@ import {
     VeriShiftApiClient,
     VerificationRun
 } from '../api/client';
-import { errorMessage } from '../api/request';
+import { errorMessage, errorTitle } from '../api/request';
 
 export type RunsResult =
     | { ok: true; runs: VerificationRun[] }
-    | { ok: false; message: string };
+    | { ok: false; title: string; message: string };
 
 export class VerificationRunsProvider
     implements vscode.TreeDataProvider<vscode.TreeItem> {
@@ -68,11 +68,10 @@ export class VerificationRunsProvider
 
         } else {
             const errorItem = new vscode.TreeItem(
-                'Unable to load verification runs',
+                result.title,
                 vscode.TreeItemCollapsibleState.None
             );
 
-            errorItem.description = result.message;
             errorItem.tooltip = result.message;
             errorItem.iconPath = new vscode.ThemeIcon('warning');
 
@@ -93,7 +92,11 @@ export class VerificationRunsProvider
         try {
             return { ok: true, runs: await this.apiClient.getRuns() };
         } catch (error) {
-            return { ok: false, message: errorMessage(error) };
+            return {
+                ok: false,
+                title: errorTitle(error),
+                message: errorMessage(error)
+            };
         }
     }
 }

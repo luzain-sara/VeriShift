@@ -23,6 +23,20 @@ export function errorMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
+/** A few words that fit in the narrow sidebar; errorMessage has the details. */
+export function errorTitle(error: unknown): string {
+    if (error instanceof ApiError) {
+        switch (error.kind) {
+            case 'invalid-url': return 'Invalid backend address';
+            case 'offline': return 'Backend not reachable';
+            case 'timeout': return 'Backend not responding';
+            case 'http': return `Backend error ${error.status}`;
+            case 'invalid-response': return 'Unexpected backend response';
+        }
+    }
+    return 'Unable to load';
+}
+
 export async function getJson(
     baseUrl: string,
     path: string,
