@@ -358,7 +358,7 @@ Only repair generation can be cancelled; runs cannot.
 - `GET /api/runs/{id}/ai-usage` (also `ai_usage` in the export): operation, requested and reported model,
   duration, token counts, retries, outcome, estimated cost. Anything the provider did not report is `null`.
   Cost needs `VERISHIFT_GEMINI_INPUT_USD_PER_MTOK` and `..._OUTPUT_USD_PER_MTOK`; reported thinking tokens are priced as output. Cached answers add no row.
-- Both responses carry `X-AI-Usage-Status`: `recorded` (nothing known missing), `pending` (rows the database
+- Both responses carry `X-AI-Usage-Status` (a saved export keeps it in `provenance.limitations`; see INTEGRATION_GUIDE.md 4.8): `recorded` (nothing known missing), `pending` (rows the database
   refused wait in `<database>.usage-pending/` and are stored by a later read, job or restart) or `unavailable`
   (neither the database nor a file took them; remembered only until restart). A process killed during a job
   loses that job's unrecorded calls. Missing rows never mean zero tokens or zero cost.

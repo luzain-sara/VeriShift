@@ -395,6 +395,9 @@ def export_run(run_id: RunId):
         provenance = build_provenance(c, r)
         ai_usage = usage_store.listing(c, run_id)
     view = _evidence_view(r)
+    # The saved file must keep this, and the published export schema has no field of its own for it.
+    provenance["limitations"] = [*provenance["limitations"], f"AI usage status at export: {usage_status}. "
+                                 "Missing usage does not mean zero tokens or zero cost."]
     doc = {
         "export_schema_version": "1",
         "exported_at": datetime.now(timezone.utc).isoformat(),
