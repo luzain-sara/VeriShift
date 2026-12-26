@@ -4,17 +4,29 @@ Branch `rach/m2-backend`. API reference: [INTEGRATION_GUIDE.md](INTEGRATION_GUID
 
 ## What has and has not been run
 
-The author's machine has no Docker, no GnuCOBOL, no Gemini access and no mainframe. Real execution has run in
-GitHub Actions (Linux) from the branch `luzain/v2-validation`; its `docs/v2/VALIDATION_REPORT.md` has the figures
-and the run links.
+The author's machine has no Docker, no GnuCOBOL, no Gemini access and no mainframe. Real execution ran in GitHub
+Actions (Ubuntu) on 26 December, on commit `2a0776d`
+([run](https://github.com/luzain-sara/VeriShift/actions/runs/51905192153); the sandbox jobs in that run are for a
+separate, unmerged experiment). The temporary harness branch that produced it has been removed, so to repeat it
+follow the runbook below.
 
-| Run for real, in CI | Not run anywhere |
+| Check on `2a0776d` | Result |
 |---|---|
-| The 13 Docker tests; GnuCOBOL compilation of the v2 fixtures and evaluation programs | Any live Gemini call: translation, repair, test generation |
-| Derived contracts against COBOL; the v2 evaluation; extended mutation on the hand-written references | Studio against a real execution; Docker Desktop on Windows |
-| The frozen v1 benchmark | An independent evaluation; z/OSMF against a real system |
+| Docker tests | 13 passed, 0 skipped |
+| Backend suite | 1181 passed, 0 failed, 3 skipped (2 Windows-only, 1 needs an old dev database) |
+| Synthetic external dataset, documented commands | scored; 8 of 8 executions; D01 detected |
+| COBOL compilation and derived contracts; v2 evaluation; frozen v1 benchmark; extended mutation | jobs passed |
+
+Not run anywhere: any live Gemini call (translation, repair, test generation), Studio against a real execution,
+Docker Desktop on Windows, an independent evaluation, z/OSMF against a real system.
 
 Where "Expected" below describes a Gemini step, it is what the code should print, not an observed run.
+
+## Open defect for the sandbox owner (Member 1)
+
+A host-side timeout is recorded as `timeout` without confirming that the program had started. A hung Docker daemon
+therefore counts as execution, and can enter mutation results. Reproduce: make `docker run` sleep past the case
+limit and call `sandbox.run_case`. The fix belongs in `backend/app/executor/sandbox.py`; it is not in this branch.
 
 ## Member 1 (Luzain): runbook
 
@@ -99,7 +111,7 @@ on Linux and requires exactly 13 with none skipped. On a failure, send the test 
 ```
 
 It expands copybooks with the backend's resolver and compiles six programs in the sandbox: the split loan
-project, the two rule-extraction fixtures and the three evaluation programs. None has ever been compiled.
+project, the two rule-extraction fixtures and the three evaluation programs.
 
 Expected: one `...: ok` line each, then `RESULT: PASS` (exit 0). Exit 1 prints the `cobc` messages for each
 failure: send them. Exit 2 (`NOT RUN`) means Docker was not found.

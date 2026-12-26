@@ -159,7 +159,8 @@ export → `evidence_view.execution` and `provenance.execution`.
 
 Badge rule: show real execution only for `status: real_sandbox`; show it as incomplete unless
 `coverage: complete`; show "not executed" for `not_run`; show `mock` as proving nothing. A side counts as run when
-its status is `ok`, `runtime_error` or `timeout`, never for `compile_error` or `infra_error`. A program that ran
+its status is `ok`, `runtime_error` or `timeout`, never for `compile_error` or `infra_error`, nor for a Python file that
+does not parse. A program that ran
 may still have failed: read `verification` too.
 
 These fields are `null` unless something ran: `execution_mode` in `.../rules`, `.../extracted-rules`,

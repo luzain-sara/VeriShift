@@ -14,12 +14,22 @@ NOTHING_EXECUTED = 'No program was executed in the sandbox; execution_mode names
 _RAN = (ExecStatus.ok, ExecStatus.runtime_error, ExecStatus.timeout)
 
 
+def unparsed_python(result) -> bool:
+    """The interpreter was launched and rejected the file, so none of the program's code ran.
+    A SyntaxError the program raises while running has a "Traceback" header instead."""
+    text = result.stderr.lstrip()
+    return (result.status == ExecStatus.runtime_error and not result.stdout
+            and text.startswith('File "/src/program.py"')
+            and any(line.startswith(("SyntaxError:", "IndentationError:", "TabError:")) for line in text.splitlines()))
+
+
 def observed_execution(verification) -> dict:
     """What the recorded results show was executed. A report's execution_mode only names the
     configured sandbox: it is stamped before anything runs."""
     cases = verification.cases if verification else []
-    both = sum(c.cobol.status in _RAN and c.python.status in _RAN for c in cases)
-    any_ran = any(side.status in _RAN for c in cases for side in (c.cobol, c.python))
+    ran = [(c.cobol.status in _RAN, c.python.status in _RAN and not unparsed_python(c.python)) for c in cases]
+    both = sum(cobol and python for cobol, python in ran)
+    any_ran = any(cobol or python for cobol, python in ran)
     coverage = 'none' if not any_ran else 'complete' if both == len(cases) else 'partial'
     return {'coverage': coverage, 'cases_total': len(cases), 'cases_executed': both}
 

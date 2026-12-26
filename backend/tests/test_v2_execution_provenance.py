@@ -12,7 +12,10 @@ import pytest
 from app import db, provenance
 from app.config import settings
 from app.executor import sandbox
-from app.pipeline.review import NOTHING_EXECUTED, build_review_report
+from app.pipeline.contracts import ComparisonPolicy
+from app.pipeline.review import NOTHING_EXECUTED, build_review_report, observed_execution
+from app.pipeline.verification import report_from_results
+from app.schemas import ExecResult, ExecStatus, TestCase
 from tests.fakedocker import mounts, not_started, ran
 from tests.pipeline.test_core_integration import candidate_source
 from tests.test_pipeline_runtime import CASES, RULE, api, create, gemini, store, wait  # noqa: F401 - fixtures
@@ -178,3 +181,19 @@ def test_successful_real_execution(api, monkeypatch):
     assert execution["verification"] == {"total": 1, "matched": 0, "mismatched": 1, "errored": 0}
     assert export["notice"] is None
     assert run["evidence"]["verification"]["cases"][0]["cobol"]["stdout"].strip() == "HELLO WORLD"
+
+
+_PARSE_FAILURE = '  File "/src/program.py", line 1\n    def broken(:\n               ^\nSyntaxError: invalid syntax\n'
+_RAISED = 'Traceback (most recent call last):\n  File "/src/program.py", line 1, in <module>\nSyntaxError: x\n'
+
+
+@pytest.mark.parametrize("stderr, executed", [(_PARSE_FAILURE, 0), (_RAISED, 1)], ids=["does-not-parse", "raised"])
+def test_a_file_that_does_not_parse_is_not_counted_as_executed(stderr, executed):
+    cobol = ExecResult(test_case_id="c", status=ExecStatus.ok, exit_code=0, execution_mode="docker")
+    python = ExecResult(test_case_id="c", status=ExecStatus.runtime_error, exit_code=1, stderr=stderr,
+                        execution_mode="docker")
+    report = report_from_results("source", "candidate", [TestCase(id="c")], cobol_results=[cobol],
+                                 python_results=[python], policy=ComparisonPolicy())
+    observed = observed_execution(report)
+    assert (observed["cases_executed"], observed["coverage"]) == (executed, "complete" if executed else "partial")
+    assert report.matched == 0
