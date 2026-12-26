@@ -104,10 +104,14 @@ stops with `invalid dataset: ...` before anything runs.
 |---|---|
 | `dataset` | name, author, `synthetic`, whether committed, SHA-256 of every file and of the set |
 | `commit`, `worktree_modified`, `harness_sha256`, `docker`, `images`, `model` | what measured it |
-| `programs.*.status` | `scored`, `not_scored`, `compile_error`, `execution_error`, `unsupported`, `failed` (the runner itself) |
+| `programs.*.status` | `scored`, `not_scored`, `compile_error`, `execution_error`, `infrastructure_error`, `unsupported`, `failed` (the runner itself) |
 | `programs.*.cases` | totals and suite SHA-256; `unsupported_cases` lists cases the sandbox cannot run, with why |
-| `programs.*.candidates` | SHA-256 and `matches`/`differs` or `detected`/`undetected`, or `compile_error`/`execution_error`, with witnesses and errors |
+| `programs.*.candidates` | SHA-256 and `matches`/`differs` or `detected`/`undetected`, or `compile_error`/`execution_error`/`infrastructure_error`, with witnesses and errors |
 | `programs.*.execution` | `real_sandbox` or `not_run`, and how many case executions really ran |
-| `summary` | counts, with `compile_errors`, `execution_errors`, `unsupported`, `not_scored` and `failed` listed separately |
+| `summary` | counts, with `compile_errors`, `execution_errors`, `infrastructure_errors`, `unsupported`, `not_scored` and `failed` listed separately |
 
 A host-side timeout is counted as an execution: the sandbox does not confirm the program had started.
+
+A detection rate is `detected / (detected + undetected)`. A defect that ended in `compile_error`,
+`execution_error` or `infrastructure_error` is in neither number: report those counts beside the rate. A Python
+file that does not parse is launched but runs none of its code, so it is not in `case_executions_ran`.

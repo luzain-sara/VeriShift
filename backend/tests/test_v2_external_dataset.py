@@ -168,7 +168,9 @@ def test_each_kind_of_failure_is_recorded_separately(stand_in, dataset, monkeypa
     (folder / "crash.py").write_text("raise ValueError('boom')\n", encoding="utf-8")
     good = _program(manifest)
     good["candidates"] += [{"id": "syntax", "file": "syntax.py", "kind": "candidate"},
-                           {"id": "crash", "file": "crash.py", "kind": "candidate"}]
+                           {"id": "crash", "file": "crash.py", "kind": "candidate"},
+                           {"id": "raised", "file": "raised.py", "kind": "candidate"}]
+    (folder / "raised.py").write_text("compile('(', 'x', 'exec')\n", encoding="utf-8")
     cases = json.loads((folder / "doubling" / "cases.json").read_text(encoding="utf-8"))
     (folder / "doubling" / "cases.json").write_text(json.dumps(
         cases + [{"id": "reserved", "files": {"program.py": "x"}}]), encoding="utf-8")
@@ -186,10 +188,10 @@ def test_each_kind_of_failure_is_recorded_separately(stand_in, dataset, monkeypa
         "doubling": "scored", "uncompilable": "compile_error", "external-call": "unsupported",
         "wrong-expectation": "not_scored"}
     assert summary["compile_errors"] == ["doubling/syntax", "uncompilable"]
-    assert summary["execution_errors"] == ["doubling/crash"]
-    # COBOL and four candidates ran both cases. The file that does not parse was launched and ran none of its code.
+    assert summary["execution_errors"] == ["doubling/crash", "doubling/raised"]  # a SyntaxError it raised itself
+    # COBOL and five candidates ran both cases. The file that does not parse was launched and ran none of its code.
     execution = programs["doubling"]["execution"]
-    assert (execution["case_executions_attempted"], execution["case_executions_ran"]) == (12, 10)
+    assert (execution["case_executions_attempted"], execution["case_executions_ran"]) == (14, 12)
     assert "external-call" in summary["unsupported"] and "doubling/case reserved" in summary["unsupported"]
     assert summary["not_scored"] == ["wrong-expectation"]
     # nothing ran for a program that did not compile or cannot be resolved
@@ -213,6 +215,26 @@ def test_a_submitted_suite_is_measured_against_external_defects(stand_in, datase
     assert given["defects"]["D01"]["status"] == "undetected"  # its one input is below the boundary
     assert given["run"]["cobol_matches_dataset"] is True and given["heldout_inputs_present"] == []
     assert given["candidate_against_cobol"]["status"] == "matches" and len(given["suite_sha256"]) == 64
+
+
+def test_an_infrastructure_failure_is_neither_a_detection_nor_a_program_error(stand_in, dataset, monkeypatch,
+                                                                             tmp_path):
+    working = sandbox.run_batch
+    defect = (dataset.folder / "doubling" / "defect_01.py").read_text(encoding="utf-8")
+
+    def run_batch(language, source, cases, **kwargs):
+        batch = working(language, source, cases, **kwargs)
+        if source == defect:  # one case of the defect could not be run
+            batch.results[0] = ExecResult(test_case_id=cases[0].id, status="infra_error", execution_mode="docker")
+        return batch
+
+    monkeypatch.setattr(sandbox, "run_batch", run_batch)
+    code, report = evaluate(monkeypatch, tmp_path, dataset.folder)
+    program, summary = report["programs"]["doubling"], report["summary"]
+    assert program["candidates"]["D01"]["status"] == "infrastructure_error"  # although the other case differs
+    assert summary["infrastructure_errors"] == ["doubling/D01"]
+    assert summary["execution_errors"] == summary["compile_errors"] == []
+    assert program["execution"]["case_executions_ran"] == 7
 
 
 # ---------- real Docker ----------

@@ -233,16 +233,28 @@ class _Executions:
                 "case_executions_attempted": self.attempted, "case_executions_ran": self.ran}
 
 
+FAILED = ("compile_error", "execution_error", "infrastructure_error")
+
+
 def _failure(result) -> dict | None:
     """None when the output can be compared; otherwise what went wrong."""
     if result.status == "ok" and result.exit_code == 0 and not result.truncated:
         return None
     status = "truncated" if result.truncated else result.status.value
-    lines = result.stderr.splitlines()
-    if (status == "runtime_error" and '"/src/program.py"' in result.stderr
-            and any(line.startswith(("SyntaxError:", "IndentationError:", "TabError:")) for line in lines)):
+    # A file the interpreter rejects has no "Traceback" header; a SyntaxError raised while running does.
+    text = result.stderr.lstrip()
+    if (status == "runtime_error" and not result.stdout and text.startswith('File "/src/program.py"')
+            and any(line.startswith(("SyntaxError:", "IndentationError:", "TabError:")) for line in text.splitlines())):
         status = "compile_error"
     return {"status": status, "exit_code": result.exit_code, "stderr": result.stderr[-500:]}
+
+
+def _kind(errors: dict, otherwise: str = "execution_error") -> str:
+    """One status for several failed cases. Any infrastructure failure means nothing can be concluded."""
+    found = {e["status"] for e in errors.values()}
+    if "infra_error" in found:
+        return "infrastructure_error"
+    return "compile_error" if found == {"compile_error"} else otherwise
 
 
 def _outputs(result) -> tuple:
@@ -256,8 +268,7 @@ def _compare(run: _Executions, oracle: dict, candidate: dict, tests: list[TestCa
     witnesses = [r.test_case_id for r in results
                  if r.test_case_id not in errors and _outputs(r) != _outputs(oracle[r.test_case_id])]
     if errors:
-        compiled = all(e["status"] == "compile_error" for e in errors.values())
-        status = "compile_error" if compiled else "execution_error"
+        status = _kind(errors)
     elif candidate["kind"] == "defect":
         status = "detected" if witnesses else "undetected"
     else:
@@ -278,7 +289,7 @@ def _oracle(run: _Executions, cobol: str, tests: list[TestCase]) -> tuple[str, d
         return "compile_error", record, results, {}
     errors = {key: failed for key, r in results.items() if (failed := _failure(r))}
     broken = errors or (compiled is not None and compiled.status != "ok")
-    return "execution_error" if broken else "ok", record, results, errors
+    return _kind(errors) if broken else "ok", record, results, errors
 
 
 def _against_expected(cases: dict, oracle: dict) -> list[dict]:
@@ -336,7 +347,7 @@ def evaluate(program: dict, submitted: list[dict]) -> dict:
             status = "scored"
             if reference:
                 checked = entry["candidates"][reference["id"]] = _compare(run, oracle, reference, tests)
-                if checked["status"] in ("compile_error", "execution_error"):
+                if checked["status"] in FAILED:
                     status = checked["status"]
                 elif checked["status"] == "differs":
                     entry["disagreements"] += [{"case": k, "what": "reference"} for k in checked["witnesses"]]
@@ -361,15 +372,17 @@ def evaluate(program: dict, submitted: list[dict]) -> dict:
 
 def summarize(programs: dict) -> dict:
     """Compilation errors, execution errors and unsupported work, each listed on its own."""
-    lists = {"compile_errors": [], "execution_errors": [], "unsupported": [], "not_scored": [], "failed": []}
+    lists = {"compile_errors": [], "execution_errors": [], "infrastructure_errors": [], "unsupported": [],
+             "not_scored": [], "failed": []}
     by_status = {"compile_error": "compile_errors", "execution_error": "execution_errors",
+                 "infrastructure_error": "infrastructure_errors",
                  "unsupported": "unsupported", "not_scored": "not_scored", "failed": "failed"}
     for name, entry in programs.items():
         if entry["status"] in by_status:
             lists[by_status[entry["status"]]].append(name)
         lists["unsupported"] += [f"{name}/case {k}" for k in entry.get("unsupported_cases", {})]
         for identifier, candidate in entry.get("candidates", {}).items():
-            if candidate["status"] in ("compile_error", "execution_error"):
+            if candidate["status"] in FAILED:
                 lists[by_status[candidate["status"]]].append(f"{name}/{identifier}")
     execution = [e["execution"] for e in programs.values() if "execution" in e]
     ran = sum(e["case_executions_ran"] for e in execution)
