@@ -36,6 +36,8 @@ different business rules. Output columns keep their protocol names but not their
   file under `programs/`, and the limitations below. A change makes a new dataset version and must be stated.
   Do not change a case or defect because a system missed it.
 - `independent/`: defects written by other people, reported separately. See [independent/README.md](independent/README.md).
+- Independently written **programs, cases and defects** go in their own folder, run with `--dataset`: see
+  [EXTERNAL_DATASETS.md](EXTERNAL_DATASETS.md). `example_dataset/` is synthetic and only tests that loader.
 
 ## Limitations
 
@@ -77,7 +79,7 @@ what it measured (`complete: false`). The exit code is 0 only when every program
 
 | Field | Content |
 |---|---|
-| `execution_mode`, `docker`, `images` | always `docker`; server version and exact image ids |
+| `execution_mode`, `docker`, `images` | always `docker`, the configured sandbox (whether each program ran is in its `status`); server version and exact image ids |
 | `commit`, `worktree_modified`, `dataset_sha256`, `harness_sha256` | what was measured, with what |
 | `model` | the model as declared with `--model`; `token_usage` is always null |
 | `programs.*.status` | `scored`, `not_scored` (COBOL, reference and expected lines disagree) or `failed` |

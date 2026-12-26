@@ -1,0 +1,1 @@
+       01 WS-FACTOR PIC 9 VALUE 2.

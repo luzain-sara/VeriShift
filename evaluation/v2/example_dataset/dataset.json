@@ -1,0 +1,21 @@
+{
+  "schema_version": "1",
+  "dataset": "synthetic-loader-example",
+  "author": "VeriShift backend (synthetic)",
+  "description": "SYNTHETIC. Exists only to exercise the external dataset loader. Not evaluation material.",
+  "synthetic": true,
+  "programs": [
+    {
+      "name": "doubling",
+      "source": "doubling/program.cbl",
+      "copybooks": ["doubling/FACTOR.cpy"],
+      "cases": "doubling/cases.json",
+      "candidates": [
+        {"id": "reference", "file": "doubling/reference.py", "kind": "reference"},
+        {"id": "rewrite", "file": "doubling/rewrite.py", "kind": "candidate"},
+        {"id": "D01", "file": "doubling/defect_01.py", "kind": "defect", "category": "boundary",
+         "description": "Numbers from 100 upwards are not doubled."}
+      ]
+    }
+  ]
+}

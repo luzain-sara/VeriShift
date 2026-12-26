@@ -3,6 +3,7 @@
     python evaluation/v2/run_evaluation.py                    # real run: Docker required
     python evaluation/v2/run_evaluation.py --suite daily_accrual=export.json --model <gemini model>
     python evaluation/v2/run_evaluation.py --consistency      # host Python only; NOT an evaluation
+    python evaluation/v2/run_evaluation.py --dataset DIR      # someone else's dataset: EXTERNAL_DATASETS.md
 
 In a real run the original COBOL executed in the sandbox is the oracle. COBOL and the defects run
 only there. Nothing is scored for a program whose reference or expected lines disagree with it.
@@ -21,12 +22,13 @@ import time
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path.insert(0, str(ROOT / "backend"))
+sys.path[:0] = [str(ROOT / "backend"), str(HERE)]
 from app.config import settings  # noqa: E402
 from app.executor import sandbox  # noqa: E402
 from app.pipeline.review import test_suite_sha256  # noqa: E402
 from app.projects.dependencies import resolve_module  # noqa: E402
 from app.schemas import Language, TestCase  # noqa: E402
+import external_dataset  # noqa: E402
 
 PROGRAMS = ("tiered_late_fee", "daily_accrual", "settlement")
 CASE_TIMEOUT, COMPILE_TIMEOUT = 10, 60
@@ -276,7 +278,15 @@ def main() -> int:
     parser.add_argument("--suite", action="append", default=[], metavar="PROGRAM=FILE")
     parser.add_argument("--model", help="Gemini model the backend used for the submitted runs; runs do not record it")
     parser.add_argument("--output", type=Path, default=HERE / "results")
+    parser.add_argument("--dataset", type=Path, help="evaluate an external dataset folder instead of the frozen set")
+    parser.add_argument("--validate", action="store_true", help="with --dataset: check its structure, run nothing")
     args = parser.parse_args()
+    if args.dataset:
+        if args.consistency:
+            raise SystemExit("--consistency runs programs on the host; it is not available for external datasets")
+        return external_dataset.main(args, submitted_suite=submitted_suite, git=_git, image_id=image_id)
+    if args.validate:
+        raise SystemExit("--validate needs --dataset")
     digest = check_manifest()
 
     if args.consistency:

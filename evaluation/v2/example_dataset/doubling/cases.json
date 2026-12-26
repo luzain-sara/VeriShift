@@ -1,0 +1,6 @@
+[
+  {"id": "small", "stdin": "1\n7\nEND\n", "expected_stdout": "RESULT|2\nRESULT|14\n",
+   "description": "Two ordinary numbers."},
+  {"id": "hundred", "stdin": "100\nEND\n", "expected_stdout": "RESULT|200\n",
+   "description": "The number where the seeded defect starts."}
+]

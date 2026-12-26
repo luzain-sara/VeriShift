@@ -7,6 +7,9 @@ counts. There are none yet.
 Write them **without reading** `../programs/*/heldout_suite.json`, `expected.json`, `defects/` or
 `defects.json`. Work from `program.cbl`, its copybooks and `reference.py`.
 
+This folder adds defects to the frozen programs. For your own programs and cases, use a separate dataset
+folder: [../EXTERNAL_DATASETS.md](../EXTERNAL_DATASETS.md).
+
 For a program, for example `settlement`:
 
 ```
