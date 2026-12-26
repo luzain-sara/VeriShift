@@ -4,7 +4,9 @@ import { errorMessage } from './api/request';
 import { registerConnection, tokenKey } from './commands/connection';
 import { CommandContext } from './commands/context';
 import { registerModernize } from './commands/modernize';
+import { registerProjects } from './commands/projects';
 import { registerReview } from './commands/review';
+import { ProjectsProvider } from './views/ProjectsProvider';
 import { RunPage } from './views/runDetails';
 import { RunSourceProvider } from './views/RunSourceProvider';
 import { VerificationRunsProvider } from './views/VerificationRunsProvider';
@@ -16,6 +18,8 @@ export function activate(context: vscode.ExtensionContext): void {
     const documents = new RunSourceProvider(apiClient);
     const commands = new CommandContext(
         apiClient, runsProvider, documents, context.globalState);
+
+    const projects = new ProjectsProvider(apiClient.projects);
 
     const helloCommand = vscode.commands.registerCommand(
         'verishift.helloWorld',
@@ -87,6 +91,9 @@ export function activate(context: vscode.ExtensionContext): void {
         openPickedRun('verishift.compare', 'compare'),
         openPickedRun('verishift.viewEvidence', 'evidence'),
         registerModernize(commands),
+        ...registerProjects(commands, projects),
+        vscode.window.createTreeView(
+            'verishift.projects', { treeDataProvider: projects }),
         ...registerReview(commands),
         ...registerConnection(commands, context.secrets),
         vscode.workspace.registerTextDocumentContentProvider(

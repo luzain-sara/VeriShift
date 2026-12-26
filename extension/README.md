@@ -34,7 +34,9 @@ in VS Code's secret storage, not in settings.
 
 ## Limits
 
-- One file per run: project import, copybooks and Zowe are not supported yet.
+- One file per run. Projects (v2 backend) can store folders and check
+  dependencies, but starting a run from a project is not supported yet.
+- Mainframe datasets are not supported yet.
 - Matching outputs do not prove that two programs are equivalent.
 
 ## Development

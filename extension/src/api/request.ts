@@ -176,7 +176,18 @@ function errorDetail(text: string): string {
             .join('; ');
     }
 
-    const message = (detail as { message?: unknown } | null | undefined)
-        ?.message;
-    return typeof message === 'string' ? message : '';
+    const { message, issues } =
+        (detail ?? {}) as { message?: unknown; issues?: unknown };
+    if (typeof message !== 'string') {
+        return '';
+    }
+    // A rejected import lists which file is wrong, and why.
+    const reasons = (Array.isArray(issues) ? issues : [])
+        .slice(0, 5)
+        .map((issue: { path?: unknown; reason?: unknown; message?: unknown }) =>
+            [issue?.path, issue?.reason ?? issue?.message]
+                .filter((part) => typeof part === 'string')
+                .join(': '))
+        .filter(Boolean);
+    return reasons.length ? `${message} (${reasons.join('; ')})` : message;
 }

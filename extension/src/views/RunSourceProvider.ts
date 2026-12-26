@@ -16,6 +16,12 @@ export class RunSourceProvider implements vscode.TextDocumentContentProvider {
     constructor(private readonly apiClient: VeriShiftApiClient) {}
 
     async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
+        const file = /^\/project\/(\d+)\/(\d+)\/(.+)$/.exec(uri.path);
+        if (file) {
+            return this.apiClient.projects.file(
+                Number(file[1]), Number(file[2]), file[3]);
+        }
+
         const match = /^\/run-(\d+)(\.cbl|\.py|-evidence\.md)$/.exec(uri.path);
         if (!match) {
             throw new Error(`Unknown VeriShift document: ${uri.path}`);
@@ -64,6 +70,15 @@ export class RunSourceProvider implements vscode.TextDocumentContentProvider {
             await vscode.window.showTextDocument(
                 await this.load(page === 'cobol' ? cobol : python));
         }
+    }
+
+    async openProjectFile(
+        projectId: number,
+        snapshotId: number,
+        path: string
+    ): Promise<void> {
+        await vscode.window.showTextDocument(await this.load(
+            this.uri(`project/${projectId}/${snapshotId}/${path}`)));
     }
 
     /** Reloads the documents that are open, after something changed. */

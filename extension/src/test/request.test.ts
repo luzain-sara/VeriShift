@@ -123,3 +123,15 @@ test('401 tells the user how to set a token', async () => {
     await assert.rejects(requestJson(url, '/x', 1000),
         failsWith('http', /Set Access Token/, 401));
 });
+
+test('a rejected import says which file is wrong', async () => {
+    const url = await serve((_req, res) => {
+        res.statusCode = 422;
+        res.end(JSON.stringify({ detail: {
+            message: 'rejected',
+            issues: [{ path: 'a.cbl', reason: 'empty file' }]
+        } }));
+    });
+    await assert.rejects(requestJson(url, '/x', 1000),
+        failsWith('http', /rejected \(a\.cbl: empty file\)$/, 422));
+});

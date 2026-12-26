@@ -7,6 +7,7 @@ import {
     TestCase,
     VerificationRun
 } from '../models/run';
+import { ProjectsApi } from './projects';
 import { ApiError, requestJson } from './request';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -26,6 +27,9 @@ export class VeriShiftApiClient {
             baseUrl: string
         ) => PromiseLike<string | undefined> = async () => undefined
     ) {}
+
+    readonly projects = new ProjectsApi(
+        (path, body) => this.request(path, body));
 
     get baseUrl(): string {
         const config = vscode.workspace.getConfiguration('verishift');

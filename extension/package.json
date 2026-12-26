@@ -12,7 +12,8 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onView:verishift.runs"
+    "onView:verishift.runs",
+    "onView:verishift.projects"
   ],
   "scripts": {
     "compile": "tsc -p ./",
@@ -104,6 +105,30 @@
         "command": "verishift.setToken",
         "title": "Set Access Token",
         "category": "VeriShift"
+      },
+      {
+        "command": "verishift.newProject",
+        "title": "New Project",
+        "category": "VeriShift",
+        "icon": "$(add)"
+      },
+      {
+        "command": "verishift.refreshProjects",
+        "title": "Refresh Projects",
+        "category": "VeriShift",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "verishift.uploadFolder",
+        "title": "Upload COBOL Folder...",
+        "category": "VeriShift",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "verishift.checkDependencies",
+        "title": "Check Dependencies",
+        "category": "VeriShift",
+        "icon": "$(references)"
       }
     ],
     "menus": {
@@ -112,6 +137,16 @@
           "command": "verishift.refreshRuns",
           "when": "view == verishift.runs",
           "group": "navigation"
+        },
+        {
+          "command": "verishift.newProject",
+          "when": "view == verishift.projects",
+          "group": "navigation@1"
+        },
+        {
+          "command": "verishift.refreshProjects",
+          "when": "view == verishift.projects",
+          "group": "navigation@2"
         }
       ],
       "explorer/context": [
@@ -170,6 +205,36 @@
           "command": "verishift.reject",
           "when": "view == verishift.runs && viewItem == verishift.run",
           "group": "2_review@3"
+        },
+        {
+          "command": "verishift.uploadFolder",
+          "when": "view == verishift.projects && viewItem == verishift.project",
+          "group": "inline"
+        },
+        {
+          "command": "verishift.uploadFolder",
+          "when": "view == verishift.projects && viewItem == verishift.project",
+          "group": "1_project@1"
+        },
+        {
+          "command": "verishift.checkDependencies",
+          "when": "view == verishift.projects && viewItem == verishift.program",
+          "group": "inline"
+        },
+        {
+          "command": "verishift.checkDependencies",
+          "when": "view == verishift.projects && viewItem == verishift.program",
+          "group": "1_program@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "verishift.uploadFolder",
+          "when": "false"
+        },
+        {
+          "command": "verishift.checkDependencies",
+          "when": "false"
         }
       ]
     },
@@ -187,6 +252,10 @@
         {
           "id": "verishift.runs",
           "name": "Verification Runs"
+        },
+        {
+          "id": "verishift.projects",
+          "name": "Projects"
         }
       ]
     }

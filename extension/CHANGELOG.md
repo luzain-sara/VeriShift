@@ -6,4 +6,5 @@
 - Modernize a COBOL file, with progress while the backend works.
 - Side-by-side COBOL and Python comparison, and an evidence page.
 - Accept, edit and reject, using the backend's review rules.
+- Projects (v2 backend): upload a COBOL folder and check dependencies.
 - Open a run in Studio; optional access token.
