@@ -144,6 +144,9 @@ class _Line:
         self.program = program
         self.top: list[Statement] = program.paragraphs[0][1]
         self.every = list(_nested(self.top))
+        if any(t.kind == "word" and t.upper in ("ADVANCING", "UPON")
+               for s, _ in self.every if s.verb == "DISPLAY" for t in s.operands):
+            raise _Unsupported("DISPLAY with ADVANCING or UPON changes what reaches each output line")
         other = sorted({s.verb for s, _ in self.every if s.verb not in _VERBS})
         if other:
             raise _Unsupported("unsupported statements: " + ", ".join(other))
@@ -278,6 +281,8 @@ class _Line:
     def decisions(self, outer: Statement, index: int):
         """Literal lines displayed under conditions: (line, contract) pairs."""
         then, other = outer.then, outer.otherwise
+        if any(s.verb == "DISPLAY" and s.operands[:1] and s.operands[0].kind != "lit" for s, _ in self.every):
+            raise _Unsupported("a displayed variable could print the same line as a branch")
         if outer.verb == "IF" and len(then) == 1 and len(other) == 1 and then[0].verb == other[0].verb == "DISPLAY":
             used: dict = {}
             condition = self.condition([outer.condition], index, used)
@@ -344,7 +349,8 @@ class _Line:
                 raise _Unsupported(f"{source} is not set by MOVE or arithmetic")
             if write[3] and _names(node) & (changed_here - {source}):
                 raise _Unsupported(f"{source} depends on a value changed inside the same statement")
-            return self.expression(node, write[0], used)
+            value = self.expression(node, write[0], used)
+            return value | {"store": self.storage(source, write[1])}  # MOVE truncates, ROUNDED rounds
 
         def text(write):
             node = write[2] or {}

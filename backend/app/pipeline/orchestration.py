@@ -12,7 +12,7 @@ from .gaps import strengthen
 from .line_gaps import strengthen_lines
 from .intelligence import IntelligenceError, modernize
 from .mutation import mutate, retest_mutations
-from .verification import verify
+from .verification import BatchExecutor, verify
 from .review import NOTHING_EXECUTED, SUITE_BINDING, observed_execution, test_suite_sha256
 from .semantics import refine_mappings
 
@@ -132,11 +132,15 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
             if requested and requested(run_id):
                 raise RunCancelled('cancelled')
 
-        real_execute = execute
+        def guarded(delegate):
+            def call(*args, **kwargs):
+                check_cancelled()  # no new execution starts after a cancellation request
+                return delegate(*args, **kwargs)
+            return call
 
-        def checked_execute(*args, **kwargs):
-            check_cancelled()  # no new execution starts after a cancellation request
-            return real_execute(*args, **kwargs)
+        # A batch backend keeps its wrapper, or COBOL would compile once per case again.
+        checked_execute = (BatchExecutor(guarded(execute.execute)) if isinstance(execute, BatchExecutor)
+                           else guarded(execute))
 
         def write(**fields):
             nonlocal expected_candidate, expected_suite

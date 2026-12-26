@@ -525,7 +525,11 @@ def _derive_lines(program: Program, rules: list[dict], by_statement: dict) -> li
         rule = min(covering, key=lambda r: len(r["lines"]), default=by_statement.get(id(statement)))
         if rule is None:
             continue
-        value = CONTRACT.validate_python(contract, strict=False).model_dump(mode="json")
+        try:
+            value = CONTRACT.validate_python(contract, strict=False).model_dump(mode="json")
+        except ValueError:  # one field beyond the contract limits must not discard every rule
+            notes.append(f"No contract derived at line {line}: a field or expression exceeds the contract limits.")
+            continue
         rule["contracts"].append({"contract": value, "provenance": "derived_from_source", "basis": basis})
     return notes
 

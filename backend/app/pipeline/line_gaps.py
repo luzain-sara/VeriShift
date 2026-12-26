@@ -25,8 +25,11 @@ _FLIP = {"<": ">", ">": "<", "<=": ">=", ">=": "<=", "=": "=", "<>": "<>"}
 def model(cobol_source: str) -> tuple[list[InputSpec], list[tuple[int, Decimal, int]]]:
     """(one spec per ACCEPT in order, [(input line, threshold, COBOL line)]).
     Raises ValueError, with the reason, when the inputs are not understood."""
-    program = parse(cobol_source)
-    found, count = input_model(program)
+    try:
+        program = parse(cobol_source)
+        found, count = input_model(program)
+    except (RecursionError, KeyError, IndexError, StopIteration, AttributeError, TypeError) as error:
+        raise ValueError(f"the source could not be analyzed ({type(error).__name__})") from None
     specs = {s["line"]: InputSpec(**s) for _, s in found.values()}
     if len(specs) != count:
         raise ValueError("some ACCEPT values are not converted with NUMVAL, so their form is unknown")

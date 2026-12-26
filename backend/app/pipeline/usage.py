@@ -25,7 +25,7 @@ def _count(metadata, name) -> int | None:
     return value if type(value) is int and value >= 0 else None
 
 
-def _cost(input_tokens, output_tokens) -> float | None:
+def _cost(input_tokens, output_tokens, thought_tokens) -> float | None:
     """Only from prices the operator configured, and only when both counts were reported."""
     try:
         prices = [float(os.environ[f"VERISHIFT_GEMINI_{side}_USD_PER_MTOK"]) for side in ("INPUT", "OUTPUT")]
@@ -33,7 +33,8 @@ def _cost(input_tokens, output_tokens) -> float | None:
         return None
     if input_tokens is None or output_tokens is None or not all(0 <= p < 1e6 for p in prices):
         return None
-    return round((input_tokens * prices[0] + output_tokens * prices[1]) / 1_000_000, 8)
+    billed = output_tokens + (thought_tokens or 0)  # thinking tokens are billed as output
+    return round((input_tokens * prices[0] + billed * prices[1]) / 1_000_000, 8)
 
 
 def record(schema_name: str, model: str, *, duration_ms: int, retries: int, outcome: str, response=None) -> None:
@@ -47,4 +48,5 @@ def record(schema_name: str, model: str, *, duration_ms: int, retries: int, outc
                   "model": served if isinstance(served, str) else None, "duration_ms": duration_ms,
                   "input_tokens": input_tokens, "output_tokens": output_tokens,
                   "total_tokens": _count(metadata, "total_token_count"), "retries": retries, "outcome": outcome,
-                  "estimated_cost_usd": _cost(input_tokens, output_tokens)})
+                  "estimated_cost_usd": _cost(input_tokens, output_tokens,
+                                              _count(metadata, "thoughts_token_count"))})

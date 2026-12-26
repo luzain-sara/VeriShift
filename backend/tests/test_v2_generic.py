@@ -251,3 +251,32 @@ def test_surviving_mutant_of_a_generic_program_gets_a_boundary_test():
     proposals = propose_lines(TIERS, [c.model_dump() for c in cases], {}, [])
     assert proposals["proposals"] and all(p["expected"] is None for p in proposals["proposals"])
     assert propose_lines(program('DISPLAY "X".').replace("NUMVAL", "TRIM"), [], {}, [])["unsupported"]
+
+
+def test_lines_that_could_come_from_elsewhere_are_not_claimed():
+    for body in ('MOVE "A" TO BAND.\nIF N > 1\n    DISPLAY "A"\nEND-IF.\nDISPLAY BAND.',
+                 'DISPLAY "x" WITH NO ADVANCING.\nIF N > 1\n    DISPLAY "A"\nEND-IF.'):
+        report, found = contracts(program(body))
+        assert found == [] and report["limitations"]
+
+
+def test_a_moved_constant_is_truncated_not_rounded():
+    [contract] = holds_everywhere("""
+IF N > 10
+    COMPUTE T ROUNDED = N / 3
+ELSE
+    MOVE 1.005 TO T
+END-IF.
+DISPLAY "T=" T.
+""", [("5\n", "T=1.00\n"), ("11\n", "T=3.67\n")])
+    assert evaluate(contract, [observe("5\n", "T=1.01\n")])["violating_cases"] == ["case"]
+
+
+def test_unusual_pictures_keep_the_other_rules():
+    source = program('COMPUTE R = N / 100.\nDISPLAY "R=" R.').replace(
+        "01 BAND PIC X(4).", "01 BAND PIC X(4).\n       01 R PIC SV999.")
+    report, found = contracts(source)
+    assert report["rules"] and found
+    report, found = contracts(program('IF N > 1\n    DISPLAY "A"\nEND-IF.').replace("X(10)", "X(500)"))
+    assert report["rules"] and found == [] and "limits" in report["limitations"][0]
+

@@ -290,7 +290,8 @@ final `STOP RUN`/`GOBACK`, with each numeric input converted once by `FUNCTION N
 
 An edited display field is accepted only if it can hold every digit and sign of its source. Loops, files,
 `SIZE ERROR`, `REMAINDER`, division by a variable, conditions mixing AND and OR more deeply than a list of
-OR-groups, and anything else get no contract.
+OR-groups, `DISPLAY` with `ADVANCING` or `UPON` (and, for displayed-literal decisions, any `DISPLAY` that starts with
+a variable), and anything else get no contract.
 
 Range checks performed in another paragraph, `EVALUATE` tier tables and other arithmetic are listed as rules
 without contracts. Extraction does not read outside one program and does not follow `CALL`.
@@ -353,7 +354,7 @@ Only repair generation can be cancelled; runs cannot.
   `surviving_mutants` and `remaining_gaps`. Older proposals have `null`.
 - `GET /api/runs/{id}/ai-usage` (also `ai_usage` in the export): operation, requested and reported model,
   duration, token counts, retries, outcome, estimated cost. Anything the provider did not report is `null`.
-  Cost needs `VERISHIFT_GEMINI_INPUT_USD_PER_MTOK` and `..._OUTPUT_USD_PER_MTOK`. Cached answers add no row.
+  Cost needs `VERISHIFT_GEMINI_INPUT_USD_PER_MTOK` and `..._OUTPUT_USD_PER_MTOK`; reported thinking tokens are priced as output. Cached answers add no row.
 - `POST /api/runs/{id}/cancel` `{"editor"}`: `cancelled` for a queued run, `cancel_requested` for a running
   one (`409 not_cancellable` otherwise). The run ends `failed` and cannot be approved. A sandbox execution or
   Gemini request already in flight is not terminated, and a run that is publishing may still complete: poll.

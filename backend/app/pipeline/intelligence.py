@@ -110,7 +110,11 @@ class GoogleGeminiGateway:
                             "max_output_tokens": output_allowance,
                             "http_options": {"timeout": timeout_ms, "retry_options": {"attempts": 1}}},
                 )
-                budget.remaining_seconds()
+                try:
+                    budget.remaining_seconds()
+                except BudgetExceeded:
+                    used(attempt, "budget_exceeded", response)  # the request was made and may be billed
+                    raise
             except BudgetExceeded:
                 raise
             except Exception as error:

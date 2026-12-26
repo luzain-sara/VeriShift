@@ -20,7 +20,7 @@ _OPERATORS = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": opera
 class InputSpec(Contract):
     """A numeric value read from one input line, with the limits of its receiving fields."""
     line: int = Field(ge=1, le=50)
-    integer_digits: int = Field(ge=1, le=18)
+    integer_digits: int = Field(ge=0, le=18)
     decimal_digits: int = Field(default=0, ge=0, le=6)
     width: Optional[int] = Field(default=None, ge=1, le=200)
 
@@ -33,7 +33,7 @@ class LineCondition(Contract):
 
 class Storage(Contract):
     """The receiving field of an intermediate result: truncation or rounding happens there."""
-    integer_digits: int = Field(ge=1, le=18)
+    integer_digits: int = Field(ge=0, le=18)
     scale: int = Field(ge=0, le=6)
     signed: bool = True
     rounding: Literal["ROUND_HALF_UP", "ROUND_DOWN"] = "ROUND_DOWN"
@@ -123,7 +123,7 @@ class LineValue(_LineContract):
     label: str = Field(min_length=1, max_length=80)
     then: Expression
     otherwise: Optional[Expression] = None
-    integer_digits: int = Field(ge=1, le=18)
+    integer_digits: int = Field(ge=0, le=18)
     scale: int = Field(ge=0, le=4)
     signed: bool = True
     rounding: Literal["ROUND_HALF_UP", "ROUND_DOWN"] = "ROUND_DOWN"

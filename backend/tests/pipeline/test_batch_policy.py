@@ -100,3 +100,22 @@ def test_batch_cannot_bypass_wall_budget():
     with pytest.raises(BudgetExceeded):
         verify('COBOL','Python',cases(),execute=BatchExecutor(delayed),policy=ComparisonPolicy(),budget=budget)
     assert len(runtime.calls) == 1 and budget.used['executions'] == 2
+
+
+def test_pipeline_keeps_batch_execution_behind_the_cancellation_guard():
+    from app.pipeline.orchestration import run_pipeline
+    from tests.pipeline.test_orchestration import setup_run
+    from tests.pipeline.test_orchestration import SyntheticLoanRuntime
+    store, gemini = setup_run()
+    runtime = SyntheticLoanRuntime(30)
+    seen = []
+
+    def recording(request, *, budget):
+        seen.append((request.language, request.mode, len(request.test_cases)))
+        return runtime(request, budget=budget)
+
+    try:
+        run_pipeline(1, store=store, gemini=gemini, execute=BatchExecutor(recording), budget=Budget())
+    except Exception:  # the double does not return batch compile metadata; the request is what matters
+        pass
+    assert ('cobol', 'batch', 2) in seen

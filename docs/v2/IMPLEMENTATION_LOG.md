@@ -186,3 +186,8 @@ No executor, sandbox, frontend or frozen dataset changes.
 **Test results:** 1193 passed, 16 skipped, 0 failed, with test doubles for Gemini and execution. Not run:
 Docker, GnuCOBOL, live Gemini, a real mainframe.
 
+**QA pass (2026-12-26):** fixed two false contract violations (`DISPLAY` to a shared line; a `MOVE` constant
+rounded instead of truncated), extraction losing every rule on some pictures, thinking tokens missing from cost,
+an unrecorded request on budget expiry, and the cancellation guard hiding `BatchExecutor`. 1197 passed,
+16 skipped, 0 failed (test doubles).
+
