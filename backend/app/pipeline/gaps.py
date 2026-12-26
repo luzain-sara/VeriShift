@@ -10,6 +10,7 @@ import re
 from app.reports import ComparisonPolicy, GeneratedTest
 from app.schemas import ExecuteRequest, ExecResult, TestCase
 from .adapters import LoanRecord, parse_record, parse_transcript, serialize_records
+from .turns import take_turns
 from .contracts import (Budget, BudgetExceeded, Executor, GapResult, GeminiGateway,
                         MutationArtifacts, ProtocolSpec, RuleContract, TestWitness)
 from .intelligence import IntelligenceError, propose_tests
@@ -184,17 +185,14 @@ def strengthen(cobol_source: str, candidate: str, mutations: MutationArtifacts,
     generated, witnesses = {}, {}
     attempted = set()
     remaining = list(mutations.unresolved)
-    stopped = False
-    for mutant in mutations.report.mutants:
-        if mutant.status != 'survived':
-            continue
+    def work(mutant):
         if any(identifier in rule_map and not mapping_usable(rule_map[identifier]) for identifier in mutant.rule_ids):
             remaining.append(f'{mutant.id}: source-linked rule mapping is explicitly unverified; no guessed generation context')
-            continue
+            return
         associated = [rule_map[identifier] for identifier in mutant.rule_ids if identifier in rule_map]
         if not associated or len(associated) != len(mutant.rule_ids):
             remaining.append(f'{mutant.id}: missing source-linked rule context; no guessed test')
-            continue
+            return
         try:
             budget.remaining_seconds()
             boundary = _boundary(candidate, mutations.sources[mutant.id], mutant.line, associated)
@@ -205,7 +203,7 @@ def strengthen(cobol_source: str, candidate: str, mutations: MutationArtifacts,
             else:
                 if budget.used.get('api_calls', 0) >= budget.max_api_calls:
                     remaining.append(f'{mutant.id}: boundary is unsupported or ambiguous; no API allowance')
-                    continue
+                    return
                 suggestions = propose_tests({'mutant': mutant.model_dump(mode='json'),
                                              'candidate': candidate, 'mutant_source': mutations.sources[mutant.id],
                                              'existing_inputs': [case.stdin for case in cases]},
@@ -213,11 +211,10 @@ def strengthen(cobol_source: str, candidate: str, mutations: MutationArtifacts,
                 proposals = iter(suggestions.records)
         except BudgetExceeded:
             remaining.append(f'{mutant.id}: generation budget exhausted')
-            stopped = True
-            break
+            return
         except (ValueError, IntelligenceError) as error:
             remaining.append(f'{mutant.id}: contextual proposal failed ({type(error).__name__})')
-            continue
+            return
         distinguished = False
         for raw in proposals:
             try:
@@ -279,17 +276,17 @@ def strengthen(cobol_source: str, candidate: str, mutations: MutationArtifacts,
                 generated[identifier] = GeneratedTest(id=identifier, target_mutant_ids=[mutant.id], rule_ids=mutant.rule_ids,
                                                case=case, cobol_status=reference.status, kills_target=kills,
                                                accepted=accepted, reason=reason)
-            except BudgetExceeded:
-                remaining.append(f'{mutant.id}: proposal/execution/time budget exhausted; analysis incomplete')
-                stopped = True
-                break
             except ValueError as error:
                 remaining.append(f'{mutant.id}: rejected unsupported proposal or invalid evidence ({error})')
-                continue
+            yield distinguished
         if not distinguished:
             remaining.append(f'{mutant.id}: no execution-validated distinguishing test accepted')
-        if stopped:
-            break
+
+
+    unfinished = take_turns(mutations.report.mutants, work)
+    for name in unfinished:
+        remaining.append(f'{name}: proposal/execution/time budget exhausted; analysis incomplete')
+        remaining.append(f'{name}: no execution-validated distinguishing test accepted')
     try:
         checked = verify(cobol_source, candidate, strengthened, execute=execute, policy=policy, budget=budget)
         if checked.execution_mode != mutations.report.execution_mode:
@@ -300,7 +297,7 @@ def strengthen(cobol_source: str, candidate: str, mutations: MutationArtifacts,
             remaining.append(f'Strengthened-suite reverification has {checked.errored} execution error(s)')
     except (BudgetExceeded, ValueError) as error:
         remaining.append(f'Strengthened-suite reverification incomplete ({type(error).__name__})')
-    if stopped:
+    if unfinished:
         remaining.append('Budget stopped analysis; later surviving mutations may remain unexamined')
     return GapResult(cases=tuple(strengthened), generated_tests=tuple(generated.values()),
                      witnesses=tuple(witnesses.values()), remaining_gaps=tuple(dict.fromkeys(remaining)))

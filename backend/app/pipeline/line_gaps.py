@@ -16,6 +16,7 @@ from .extraction import _sites, _walk
 from .intelligence import IntelligenceError, TestProposals, _prompt
 from .line_contracts import InputSpec, read_inputs
 from .line_derivation import input_model
+from .turns import take_turns
 from .verification import compare, execute_checked, verify
 
 MAX_INPUTS = 60
@@ -107,11 +108,11 @@ def strengthen_lines(cobol_source: str, candidate: str, mutations: MutationArtif
             raise ValueError("execution provenance differs from mutation analysis")
         return result
 
-    def attempt(mutant, stdin, why) -> bool:
-        budget.reserve(proposals=1)
+    def attempt(mutant, stdin, why) -> bool | None:
         identifier = "G-" + hashlib.sha256(stdin.encode("utf-8")).hexdigest()[:16]
         if any(c.id == identifier for c in strengthened):
-            return False  # already in the suite, so it did not distinguish this mutant
+            return None  # already in the suite: not tried, and costs no proposal
+        budget.reserve(proposals=1)
         case = TestCase(id=identifier, stdin=stdin, origin="generated", rule_ids=mutant.rule_ids,
                         description=f"Target {mutant.id}: {why}"[:200])
         if identifier not in runs:
@@ -159,22 +160,25 @@ def strengthen_lines(cobol_source: str, candidate: str, mutations: MutationArtif
         return [(text if text.endswith("\n") else text + "\n", "Gemini-suggested input") for text in answer.records
                 if read_inputs(specs, text) is not None and text.count("\n") <= len(specs)]
 
-    for mutant in mutations.report.mutants:
-        if mutant.status != "survived":
-            continue
+    def work(mutant):
         try:
-            found = any(attempt(mutant, stdin, why) for stdin, why in proposals)
-            if not found:
-                found = any(attempt(mutant, stdin, why) for stdin, why in suggestions(mutant))
-        except BudgetExceeded:
-            remaining.append(f"{mutant.id}: proposal/execution/time budget exhausted; analysis incomplete")
-            remaining.append("Budget stopped analysis; later surviving mutations may remain unexamined")
-            break
+            for source in (lambda: proposals, lambda: suggestions(mutant)):
+                for stdin, why in source():
+                    accepted = attempt(mutant, stdin, why)
+                    if accepted:
+                        return
+                    if accepted is not None:
+                        yield False
         except (ValueError, IntelligenceError) as error:
             remaining.append(f"{mutant.id}: proposal failed ({type(error).__name__})")
-            continue
-        if not found:
-            remaining.append(f"{mutant.id}: no execution-validated distinguishing test accepted")
+            return
+        remaining.append(f"{mutant.id}: no execution-validated distinguishing test accepted")
+
+    unfinished = take_turns(mutations.report.mutants, work)
+    if unfinished:
+        remaining.extend(f"{name}: proposal/execution/time budget exhausted; analysis incomplete"
+                         for name in unfinished)
+        remaining.append("Budget stopped analysis; surviving mutations named above were not fully examined")
     try:
         checked = verify(cobol_source, candidate, strengthened, execute=execute, policy=policy, budget=budget)
         if checked.mismatched:
