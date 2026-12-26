@@ -1,11 +1,16 @@
 """Usage records, cancellation, checkpoint suite restore, rate limiting and run paging.
 Gemini and execution are test doubles."""
+import sqlite3
+import threading
 from types import SimpleNamespace
+
+import pytest
 
 from app import cancellation, db, usage_store
 from app.pipeline import usage
 from app.pipeline.contracts import Budget
 from app.pipeline.intelligence import GoogleGeminiGateway, TestProposals
+from app.pipeline_runtime.store import SqliteRunStore
 from app.projects.dependencies import explain
 from tests.test_pipeline_runtime import api, create, gemini, wait  # noqa: F401  (fixtures)
 from tests.test_v2_governance import Repairer, mismatched, propose  # noqa: F401  (fixtures)
@@ -44,6 +49,42 @@ def test_usage_is_stored_listed_and_exported(api):
     assert "translation" in {r["operation"] for r in rows}  # recorded by the pipeline itself
     assert rows[-1]["total_tokens"] == 3 and len(rows[-1]["candidate_sha256"]) == 64
     assert api.get(f"/api/runs/{rid}/export").json()["ai_usage"] == rows
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_usage_is_committed_with_the_finishing_write(api, monkeypatch, broken):
+    """Reads the table on the worker thread the moment the terminal state is committed."""
+    seen, settled = [], threading.Event()
+    update, settle = SqliteRunStore.update, SqliteRunStore.settle
+
+    def observe(self, run_id, body):
+        run = update(self, run_id, body)
+        if body.status in ("completed", "failed"):
+            with db.connect() as c:
+                seen.append((run.status.value, [r["operation"] for r in usage_store.listing(c, run_id)]))
+        return run
+
+    def settling(self, run_id, reason):
+        again = settle(self, run_id, reason)
+        settled.set()
+        return again
+
+    insert = getattr(usage_store, "insert", None)
+
+    def refuse_once(*args):
+        monkeypatch.setattr(usage_store, "insert", insert)
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(SqliteRunStore, "update", observe)
+    monkeypatch.setattr(SqliteRunStore, "settle", settling)
+    if broken:
+        monkeypatch.setattr(usage_store, "insert", refuse_once)
+    rid = create(api)["id"]
+    assert wait(api, rid)["status"] == "completed"
+    assert settled.wait(20)
+    assert seen == [("completed", [] if broken else ["translation"])]
+    rows = api.get(f"/api/runs/{rid}/ai-usage").json()["calls"]
+    assert [r["operation"] for r in rows] == ["translation"]  # stored exactly once, retried if refused
 
 
 def set_state(rid, status, stage):

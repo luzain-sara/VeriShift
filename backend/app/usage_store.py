@@ -12,10 +12,15 @@ def save(run_id: int, candidate: str | None, calls: list[dict]) -> None:
     with db.connect() as c:
         if c.execute("SELECT 1 FROM runs WHERE id = ?", (run_id,)).fetchone() is None:
             return
-        c.executemany(
-            f"INSERT INTO ai_usage (run_id, candidate_sha256, created_at, {', '.join(COLUMNS)}) "
-            f"VALUES ({', '.join('?' * (len(COLUMNS) + 3))})",  # column names are constants
-            [(run_id, governance.sha(candidate), db.now(), *(call[k] for k in COLUMNS)) for call in calls])
+        insert(c, run_id, candidate, calls)
+
+
+def insert(conn, run_id: int, candidate: str | None, calls: list[dict]) -> None:
+    """Within the caller's transaction; the run must exist."""
+    conn.executemany(
+        f"INSERT INTO ai_usage (run_id, candidate_sha256, created_at, {', '.join(COLUMNS)}) "
+        f"VALUES ({', '.join('?' * (len(COLUMNS) + 3))})",  # column names are constants
+        [(run_id, governance.sha(candidate), db.now(), *(call[k] for k in COLUMNS)) for call in calls])
 
 
 def listing(conn, run_id: int) -> list[dict]:

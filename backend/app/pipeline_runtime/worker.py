@@ -3,7 +3,7 @@ import logging
 import threading
 from collections import OrderedDict
 
-from .. import cancellation, usage_store
+from .. import cancellation
 from ..pipeline import usage
 from ..pipeline.integration import PipelineService
 from ..schemas import RunStatus
@@ -68,10 +68,11 @@ class PipelineWorker:
             job = self._service.on_initial_run if run.python_source is None else self._service.on_candidate_edit
             try:
                 with usage.collect() as calls:
+                    self._store.track_usage(calls)
                     try:
                         job(run_id)
                     finally:
-                        usage_store.save(run_id, self._store.get(run_id).python_source, calls)
+                        self._store.flush_usage(run_id)
             except Exception as e:  # noqa: BLE001 - type only: messages can contain source or secrets
                 reason = type(e).__name__
                 log.warning("pipeline job for run %s stopped (%s)", run_id, reason)
