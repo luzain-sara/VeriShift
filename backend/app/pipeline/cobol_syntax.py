@@ -81,7 +81,16 @@ def _picture(text: str) -> tuple[str, bool, int, int]:
         return "numeric", expanded.startswith("S"), len(whole), len(fraction)
     if set(expanded) <= {"X", "A"}:
         return "alphanumeric", False, len(expanded), 0
-    if set(expanded) <= set("Z9.,+-$*B0/CRD") and ("Z" in expanded or "." in expanded):
+    if expanded.count("+") > 1 or expanded.count("-") > 1:
+        # Floating sign: the first symbol holds the sign, each further one a digit. Floating past the
+        # decimal point, or mixed with other editing, is not modelled.
+        floating = re.fullmatch(r"(([+-])(?:\2|,)*\2(?:\2|,)*)(9*)(\.9*)?", expanded)
+        if not floating:
+            return "other", False, 0, 0
+        run, sign, nines, fraction = floating.groups()
+        return "edited", True, run.count(sign) - 1 + len(nines), len((fraction or "")[1:])
+    # An inserted 0 reads as a digit of the value, so such a picture is not treated as showing a number.
+    if set(expanded) <= set("Z9.,+-$*B/CRD") and ("Z" in expanded or "." in expanded):
         whole, _, fraction = expanded.partition(".")
         return ("edited", any(c in expanded for c in "+-") or "CR" in expanded or "DB" in expanded,
                 sum(c in "Z9*" for c in whole), sum(c in "Z9*" for c in fraction))
