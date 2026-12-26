@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer, RequestListener, Server } from 'node:http';
 import { AddressInfo } from 'node:net';
 import { afterEach, test } from 'node:test';
-import { ApiError, ApiErrorKind, getJson } from '../api/request';
+import { ApiError, ApiErrorKind, requestJson } from '../api/request';
 
 let server: Server | undefined;
 
@@ -33,7 +33,7 @@ test('returns the parsed JSON from the requested path', async () => {
     const url = await serve((req, res) =>
         res.end(JSON.stringify({ path: req.url })));
 
-    assert.deepEqual(await getJson(url, '/api/runs', 1000),
+    assert.deepEqual(await requestJson(url, '/api/runs', 1000),
         { path: '/api/runs' });
 });
 
@@ -41,21 +41,21 @@ test('a stopped backend is reported as offline, with the reason', async () => {
     const url = await serve(() => undefined);
     await new Promise((done) => server?.close(done));
 
-    await assert.rejects(getJson(url, '/api/runs', 5000),
+    await assert.rejects(requestJson(url, '/api/runs', 5000),
         failsWith('offline', /ECONNREFUSED.*Is it running/));
 });
 
 test('a backend that never answers times out', async () => {
     const url = await serve(() => undefined);
 
-    await assert.rejects(getJson(url, '/api/runs', 100),
+    await assert.rejects(requestJson(url, '/api/runs', 100),
         failsWith('timeout', /within 0\.1 seconds/));
 });
 
 test('a backend that stalls in the middle of the body times out', async () => {
     const url = await serve((_req, res) => { res.write('['); });
 
-    await assert.rejects(getJson(url, '/api/runs', 300),
+    await assert.rejects(requestJson(url, '/api/runs', 300),
         failsWith('timeout', /within 0\.3 seconds/));
 });
 
@@ -75,7 +75,7 @@ for (const [name, body, expected] of errorBodies) {
             res.end(body);
         });
 
-        await assert.rejects(getJson(url, '/api/runs/9', 1000),
+        await assert.rejects(requestJson(url, '/api/runs/9', 1000),
             failsWith('http', expected, 404));
     });
 }
@@ -83,13 +83,43 @@ for (const [name, body, expected] of errorBodies) {
 test('a page that is not JSON is an invalid response', async () => {
     const url = await serve((_req, res) => res.end('<html></html>'));
 
-    await assert.rejects(getJson(url, '/api/runs', 1000),
+    await assert.rejects(requestJson(url, '/api/runs', 1000),
         failsWith('invalid-response', /did not return JSON/));
 });
 
 for (const bad of ['', 'localhost:8000', 'not a url']) {
     test(`"${bad}" is rejected as an address`, async () => {
-        await assert.rejects(getJson(bad, '/api/runs', 1000),
+        await assert.rejects(requestJson(bad, '/api/runs', 1000),
             failsWith('invalid-url', /verishift\.apiBaseUrl/));
     });
 }
+
+test('a body is posted as JSON, with the token', async () => {
+    const url = await serve((req, res) => {
+        let text = '';
+        req.on('data', (chunk) => { text += chunk; });
+        req.on('end', () => res.end(JSON.stringify([
+            req.method, req.headers['content-type'],
+            req.headers.authorization, JSON.parse(text)
+        ])));
+    });
+
+    assert.deepEqual(
+        await requestJson(url, '/x', 1000, { body: { a: 1 }, token: 't' }),
+        ['POST', 'application/json', 'Bearer t', { a: 1 }]);
+});
+
+test('a POST that times out warns that it may have been processed', async () => {
+    const url = await serve(() => undefined);
+    await assert.rejects(requestJson(url, '/x', 100, { body: {} }),
+        failsWith('timeout', /may still have been processed/));
+});
+
+test('401 tells the user how to set a token', async () => {
+    const url = await serve((_req, res) => {
+        res.statusCode = 401;
+        res.end('{}');
+    });
+    await assert.rejects(requestJson(url, '/x', 1000),
+        failsWith('http', /Set Access Token/, 401));
+});

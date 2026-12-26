@@ -30,17 +30,27 @@ export function errorTitle(error: unknown): string {
             case 'invalid-url': return 'Invalid backend address';
             case 'offline': return 'Backend not reachable';
             case 'timeout': return 'Backend not responding';
-            case 'http': return `Backend error ${error.status}`;
+            case 'http': return error.status === 401
+                ? 'Access token needed'
+                : `Backend error ${error.status}`;
             case 'invalid-response': return 'Unexpected backend response';
         }
     }
     return 'Unable to load';
 }
 
-export async function getJson(
+export interface RequestOptions {
+    /** When given, the request is a POST with this JSON body. */
+    body?: unknown;
+    /** Sent as a bearer token. */
+    token?: string;
+}
+
+export async function requestJson(
     baseUrl: string,
     path: string,
-    timeoutMs: number
+    timeoutMs: number,
+    options: RequestOptions = {}
 ): Promise<unknown> {
     if (!isHttpUrl(baseUrl)) {
         throw new ApiError(
@@ -50,23 +60,42 @@ export async function getJson(
         );
     }
 
+    const headers: Record<string, string> = {};
+    if (options.token) {
+        headers.authorization = `Bearer ${options.token}`;
+    }
+    const init: RequestInit = { headers };
+    if (options.body !== undefined) {
+        headers['content-type'] = 'application/json';
+        init.method = 'POST';
+        init.body = JSON.stringify(options.body);
+    }
+
     // The signal covers the whole exchange, including reading the body.
     const signal = AbortSignal.timeout(timeoutMs);
 
     let response: Response;
     try {
-        response = await fetch(`${baseUrl}${path}`, { signal });
+        response = await fetch(`${baseUrl}${path}`, { ...init, signal });
     } catch (error) {
-        throw connectionError(error, signal, baseUrl, timeoutMs);
+        throw connectionError(error, signal, baseUrl, timeoutMs, init.method);
     }
 
     let text: string;
     try {
         text = await response.text();
     } catch (error) {
-        throw connectionError(error, signal, baseUrl, timeoutMs);
+        throw connectionError(error, signal, baseUrl, timeoutMs, init.method);
     }
 
+    if (response.status === 401) {
+        throw new ApiError(
+            'http',
+            'The backend needs a valid access token. ' +
+            'Run "VeriShift: Set Access Token" from the Command Palette.',
+            401
+        );
+    }
     if (!response.ok) {
         const detail = errorDetail(text) || response.statusText;
         throw new ApiError(
@@ -99,12 +128,18 @@ function connectionError(
     error: unknown,
     signal: AbortSignal,
     baseUrl: string,
-    timeoutMs: number
+    timeoutMs: number,
+    method: string | undefined
 ): ApiError {
     if (signal.aborted) {
         return new ApiError(
             'timeout',
-            `No answer from ${baseUrl} within ${timeoutMs / 1000} seconds.`
+            `No answer from ${baseUrl} within ${timeoutMs / 1000} seconds.` +
+            // Sending again could do the same thing twice.
+            (method === 'POST'
+                ? ' The request may still have been processed: ' +
+                  'refresh the runs before you try again.'
+                : '')
         );
     }
 

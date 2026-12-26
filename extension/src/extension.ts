@@ -1,31 +1,21 @@
-﻿import * as vscode from 'vscode';
-import { VerificationRunsProvider } from './views/VerificationRunsProvider';
+import * as vscode from 'vscode';
 import { VeriShiftApiClient } from './api/client';
 import { errorMessage } from './api/request';
+import { registerConnection, tokenKey } from './commands/connection';
+import { CommandContext } from './commands/context';
+import { registerModernize } from './commands/modernize';
+import { registerReview } from './commands/review';
+import { RunPage } from './views/runDetails';
 import { RunSourceProvider } from './views/RunSourceProvider';
-import { SourceKind } from './views/runDetails';
+import { VerificationRunsProvider } from './views/VerificationRunsProvider';
+
 export function activate(context: vscode.ExtensionContext): void {
-    const apiClient = new VeriShiftApiClient();
-
-const checkBackendCommand = vscode.commands.registerCommand(
-    'verishift.checkBackend',
-    async () => {
-        try {
-            const health = await apiClient.getHealth();
-
-            vscode.window.showInformationMessage(
-                `VeriShift backend is connected! ${JSON.stringify(health)}`
-            );
-        } catch (error) {
-            vscode.window.showErrorMessage(
-                `VeriShift: ${errorMessage(error)}`
-            );
-        }
-    }
-);
-
-
-    console.log('VeriShift Connect extension is now active.');
+    const apiClient = new VeriShiftApiClient(
+        (baseUrl) => context.secrets.get(tokenKey(baseUrl)));
+    const runsProvider = new VerificationRunsProvider(apiClient);
+    const documents = new RunSourceProvider(apiClient);
+    const commands = new CommandContext(
+        apiClient, runsProvider, documents, context.globalState);
 
     const helloCommand = vscode.commands.registerCommand(
         'verishift.helloWorld',
@@ -36,28 +26,18 @@ const checkBackendCommand = vscode.commands.registerCommand(
         }
     );
 
-    const runsProvider = new VerificationRunsProvider(apiClient);
-
-    const runsView = vscode.window.createTreeView(
-        'verishift.runs',
-        {
-            treeDataProvider: runsProvider
-        }
-    );
-    const sourceProvider = new RunSourceProvider(apiClient);
-    const sourceRegistration =
-        vscode.workspace.registerTextDocumentContentProvider(
-            RunSourceProvider.scheme,
-            sourceProvider
-        );
-
-    // Used by the rows under a run. It needs arguments, so it is not listed
-    // in package.json and does not appear in the Command Palette.
-    const openSourceCommand = vscode.commands.registerCommand(
-        'verishift.openRunSource',
-        async (runId: number, kind: SourceKind) => {
+    const checkBackendCommand = vscode.commands.registerCommand(
+        'verishift.checkBackend',
+        async () => {
             try {
-                await sourceProvider.open(runId, kind);
+                const health = await apiClient.getHealth() as
+                    { docker?: { available?: boolean } } | null;
+                vscode.window.showInformationMessage(
+                    `VeriShift backend is connected (${apiClient.baseUrl}). ` +
+                    (health?.docker?.available
+                        ? 'Docker is available.'
+                        : 'Docker is not available, so it cannot run programs.')
+                );
             } catch (error) {
                 vscode.window.showErrorMessage(
                     `VeriShift: ${errorMessage(error)}`
@@ -67,34 +47,53 @@ const checkBackendCommand = vscode.commands.registerCommand(
     );
 
     const refreshRunsCommand = vscode.commands.registerCommand(
-    'verishift.refreshRuns',
-    async () => {
-        const result = await runsProvider.refresh();
-        if (result.ok) {
-            sourceProvider.refreshOpenDocuments();
-        }
+        'verishift.refreshRuns',
+        async () => {
+            const result = await runsProvider.refresh();
 
-        if (result.ok) {
-            vscode.window.showInformationMessage(
-                'Verification runs refreshed.'
-            );
-        } else {
-            vscode.window.showErrorMessage(
-                `VeriShift: ${result.message}`
-            );
+            if (result.ok) {
+                documents.refreshOpenDocuments();
+                vscode.window.showInformationMessage(
+                    'Verification runs refreshed.'
+                );
+            } else {
+                vscode.window.showErrorMessage(
+                    `VeriShift: ${result.message}`
+                );
+            }
         }
-    }
-);
+    );
+
+    // Used by the rows under a run. It needs arguments, so it is not listed
+    // in package.json and does not appear in the Command Palette.
+    const openPageCommand = commands.register(
+        'verishift.openRunPage',
+        (runId: number, page: RunPage) => documents.open(runId, page)
+    );
+
+    const openPickedRun = (name: string, page: RunPage) =>
+        commands.register(name, async (item) => {
+            const id = await commands.pickRunId(item);
+            if (id !== undefined) {
+                await documents.open(id, page);
+            }
+        });
+
     context.subscriptions.push(
-    helloCommand,
-    checkBackendCommand,
-    refreshRunsCommand,
-    openSourceCommand,
-    sourceRegistration,
-    runsView
-);
+        helloCommand,
+        checkBackendCommand,
+        refreshRunsCommand,
+        openPageCommand,
+        openPickedRun('verishift.compare', 'compare'),
+        openPickedRun('verishift.viewEvidence', 'evidence'),
+        registerModernize(commands),
+        ...registerReview(commands),
+        ...registerConnection(commands, context.secrets),
+        vscode.workspace.registerTextDocumentContentProvider(
+            RunSourceProvider.scheme, documents),
+        vscode.window.createTreeView(
+            'verishift.runs', { treeDataProvider: runsProvider })
+    );
 }
 
-export function deactivate(): void {
-    console.log('VeriShift Connect extension deactivated.');
-}
+export function deactivate(): void {}

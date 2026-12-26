@@ -12,7 +12,6 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onCommand:verishift.helloWorld",
     "onView:verishift.runs"
   ],
   "scripts": {
@@ -20,47 +19,157 @@
     "watch": "tsc -watch -p ./",
     "check-types": "tsc --noEmit -p ./",
     "test": "npm run compile && node --test \"dist/test/**/*.test.js\"",
-    "package": "vsce package"
+    "package": "npm run compile && vsce package --skip-license"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
-    "@types/vscode": "^1.150.0",
+    "@types/vscode": "~1.85.0",
     "@vscode/vsce": "^3.6.0",
     "esbuild": "^0.28.2",
     "typescript": "^5.9.0"
   },
   "contributes": {
     "configuration": {
-  "title": "VeriShift Connect",
-  "properties": {
-    "verishift.apiBaseUrl": {
-      "type": "string",
-      "default": "http://localhost:8000",
-      "description": "Base URL of the VeriShift backend API."
-    }
-  }
-},
+      "title": "VeriShift Connect",
+      "properties": {
+        "verishift.apiBaseUrl": {
+          "type": "string",
+          "default": "http://localhost:8000",
+          "description": "Base URL of the VeriShift backend API."
+        },
+        "verishift.studioUrl": {
+          "type": "string",
+          "default": "http://localhost:5173",
+          "description": "Address of the VeriShift Studio web application."
+        }
+      }
+    },
     "commands": [
-  {
-    "command": "verishift.helloWorld",
-    "title": "VeriShift: Show Welcome Message"
-  },
-  {
-    "command": "verishift.checkBackend",
-    "title": "VeriShift: Check Backend Connection"
-  },
-  {
-    "command": "verishift.refreshRuns",
-    "title": "VeriShift: Refresh Verification Runs",
-    "icon": "$(refresh)"
-  }
-],
+      {
+        "command": "verishift.helloWorld",
+        "title": "VeriShift: Show Welcome Message"
+      },
+      {
+        "command": "verishift.checkBackend",
+        "title": "VeriShift: Check Backend Connection"
+      },
+      {
+        "command": "verishift.refreshRuns",
+        "title": "VeriShift: Refresh Verification Runs",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "verishift.modernize",
+        "title": "Modernize with VeriShift",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.compare",
+        "title": "Compare COBOL and Python",
+        "category": "VeriShift",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "verishift.viewEvidence",
+        "title": "View Evidence",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.accept",
+        "title": "Accept Python...",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.editPython",
+        "title": "Edit Python",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.submitPython",
+        "title": "Submit Edited Python",
+        "category": "VeriShift",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "verishift.reject",
+        "title": "Reject Python...",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.openInStudio",
+        "title": "Open in Studio",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.setToken",
+        "title": "Set Access Token",
+        "category": "VeriShift"
+      }
+    ],
     "menus": {
       "view/title": [
         {
           "command": "verishift.refreshRuns",
           "when": "view == verishift.runs",
           "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "verishift.modernize",
+          "when": "resourceExtname =~ /^\\.(cbl|cob|cobol)$/i && resourceScheme != verishift",
+          "group": "verishift"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "verishift.modernize",
+          "when": "resourceExtname =~ /^\\.(cbl|cob|cobol)$/i && resourceScheme != verishift",
+          "group": "verishift"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "verishift.submitPython",
+          "when": "resource in verishift.editedDocuments",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "verishift.compare",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "inline"
+        },
+        {
+          "command": "verishift.compare",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "1_view@1"
+        },
+        {
+          "command": "verishift.viewEvidence",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "1_view@2"
+        },
+        {
+          "command": "verishift.openInStudio",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "1_view@3"
+        },
+        {
+          "command": "verishift.accept",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "2_review@1"
+        },
+        {
+          "command": "verishift.editPython",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "2_review@2"
+        },
+        {
+          "command": "verishift.reject",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "2_review@3"
         }
       ]
     },
@@ -84,5 +193,20 @@
   },
   "allowScripts": {
     "esbuild@0.28.2": true
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Backend addresses set by an untrusted workspace are ignored.",
+      "restrictedConfigurations": [
+        "verishift.apiBaseUrl",
+        "verishift.studioUrl"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/luzain-sara/VeriShift.git",
+    "directory": "extension"
   }
 }

@@ -10,7 +10,7 @@ export type RunsResult =
     | { ok: false; title: string; message: string };
 
 /** A run in the list. Expanding it shows its details. */
-class RunItem extends vscode.TreeItem {
+export class RunItem extends vscode.TreeItem {
     constructor(readonly run: VerificationRun) {
         super(
             run.name || `Run ${run.id}`,
@@ -18,6 +18,8 @@ class RunItem extends vscode.TreeItem {
         );
         // A stable id keeps the run expanded when the list is refreshed.
         this.id = `run-${run.id}`;
+        // Lets package.json attach menu entries to runs only.
+        this.contextValue = 'verishift.run';
     }
 }
 
@@ -100,11 +102,11 @@ export class VerificationRunsProvider
                 item.description = row.description;
                 item.tooltip = row.tooltip;
                 item.iconPath = new vscode.ThemeIcon(row.icon);
-                if (row.opens) {
+                if (row.shows) {
                     item.command = {
-                        command: 'verishift.openRunSource',
-                        title: 'Open Source',
-                        arguments: [runId, row.opens]
+                        command: 'verishift.openRunPage',
+                        title: 'Open',
+                        arguments: [runId, row.shows]
                     };
                 }
                 return item;

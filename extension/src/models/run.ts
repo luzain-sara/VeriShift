@@ -1,5 +1,5 @@
-// Response shapes of the existing backend: backend/app/schemas.py and
-// backend/app/reports.py. Only the fields this extension reads are listed.
+// Request and response shapes of the existing backend: backend/app/schemas.py
+// and backend/app/reports.py. Only the fields this extension uses are listed.
 
 export type RunStatus = 'pending' | 'running' | 'completed' | 'failed';
 
@@ -10,19 +10,50 @@ export interface Progress {
     message?: string;
 }
 
-/** One entry of GET /api/runs, and the answer of GET /api/runs/{id}. */
-export interface VerificationRun {
-    id: number;
-    name: string;
+/** GET /api/runs/{id}/progress */
+export interface RunProgress {
     status: RunStatus;
-    created_at: string;
-    cobol_source: string;
-    python_source?: string | null;
-    test_cases?: { id: string }[] | null;
     progress?: Progress | null;
 }
 
+export interface TestCase {
+    id: string;
+    stdin?: string;
+    [field: string]: unknown;
+}
+
+export interface BusinessRule {
+    id?: string;
+    description?: string;
+    cobol_lines?: number[];
+}
+
+/** One entry of GET /api/runs, and the answer of GET /api/runs/{id}. */
+export interface VerificationRun extends RunProgress {
+    id: number;
+    name: string;
+    created_at: string;
+    cobol_source: string;
+    python_source?: string | null;
+    test_cases?: TestCase[] | null;
+    business_rules?: BusinessRule[] | null;
+}
+
 export type ExecutionMode = 'docker' | 'mock';
+
+export interface CaseComparison {
+    test_case_id: string;
+    origin: string;
+    verdict: string;
+    diffs: {
+        channel: string;
+        line?: number | null;
+        expected: string;
+        actual: string;
+    }[];
+    cobol: { stderr: string };
+    python: { stderr: string };
+}
 
 export interface VerificationReport {
     schema_version: '1';
@@ -31,7 +62,7 @@ export interface VerificationReport {
     matched: number;
     mismatched: number;
     errored: number;
-    cases: { test_case_id: string }[];
+    cases: CaseComparison[];
 }
 
 export interface MutationReport {
@@ -43,6 +74,31 @@ export interface MutationReport {
     timeout: number;
     invalid: number;
     suspected_equivalent: number;
+    mutants: {
+        id: string;
+        line: number;
+        description: string;
+        status: string;
+        rule_ids: string[];
+    }[];
+}
+
+export interface EvidenceReport {
+    schema_version: '1';
+    verification?: VerificationReport | null;
+    mutation?: MutationReport | null;
+    generated_tests: {
+        id: string;
+        accepted: boolean;
+        kills_target: boolean;
+        reason: string;
+    }[];
+    unsupported_constructs: {
+        construct: string;
+        line?: number | null;
+        note: string;
+    }[];
+    limitations: string[];
 }
 
 /**
@@ -55,4 +111,14 @@ export interface EvidenceView {
     mutation: unknown;
     stale: boolean;
     stale_reasons: string[];
+}
+
+export type ReviewDecision = 'approve' | 'reject' | 'needs_changes';
+
+export interface Review {
+    reviewer: string;
+    decision: ReviewDecision;
+    comment: string;
+    target?: string | null;
+    created_at: string;
 }

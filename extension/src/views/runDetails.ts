@@ -8,15 +8,15 @@ import {
     VerificationRun
 } from '../models/run';
 
-export type SourceKind = 'cobol' | 'python';
+/** What clicking a row opens. */
+export type RunPage = 'cobol' | 'python' | 'compare' | 'evidence';
 
 export interface DetailRow {
     label: string;
     description?: string;
     tooltip?: string;
     icon: string;
-    /** Set when clicking the row opens this source. */
-    opens?: SourceKind;
+    shows?: RunPage;
 }
 
 export function describeRun(
@@ -29,22 +29,30 @@ export function describeRun(
             label: 'COBOL source',
             tooltip: 'Open the original COBOL (read-only)',
             icon: 'file-code',
-            opens: 'cobol'
+            shows: 'cobol'
         },
         run.python_source
             ? {
                 label: 'Generated Python',
                 tooltip: 'Open the current Python candidate (read-only)',
                 icon: 'file-code',
-                opens: 'python'
+                shows: 'python'
             }
             : {
                 label: 'Generated Python',
                 description: 'not available yet',
                 icon: 'circle-slash'
             },
-        verificationRow(run, view),
-        mutationRow(run, view)
+        ...(run.python_source
+            ? [{
+                label: 'Compare COBOL and Python',
+                tooltip: 'Open both side by side',
+                icon: 'diff',
+                shows: 'compare' as const
+            }]
+            : []),
+        { ...verificationRow(run, view), shows: 'evidence' },
+        { ...mutationRow(run, view), shows: 'evidence' }
     ];
 }
 
@@ -169,7 +177,7 @@ function noResult(
 }
 
 /** The evidence report holds the final results; the others are a fallback. */
-function currentReport<T>(
+export function currentReport<T>(
     view: EvidenceView,
     kind: 'verification' | 'mutation'
 ): T | undefined {
@@ -179,7 +187,7 @@ function currentReport<T>(
     return (nested ?? view[kind] ?? undefined) as T | undefined;
 }
 
-function isV1(report: unknown): boolean {
+export function isV1(report: unknown): boolean {
     return (report as { schema_version?: unknown } | null | undefined)
         ?.schema_version === '1';
 }

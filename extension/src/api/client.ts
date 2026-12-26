@@ -1,14 +1,33 @@
-
 import * as vscode from 'vscode';
-import { EvidenceView, VerificationRun } from '../models/run';
-import { ApiError, getJson } from './request';
+import {
+    EvidenceView,
+    Review,
+    ReviewDecision,
+    RunProgress,
+    TestCase,
+    VerificationRun
+} from '../models/run';
+import { ApiError, requestJson } from './request';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 // The health route asks Docker for its status, which can be slow.
 const HEALTH_TIMEOUT_MS = 30_000;
 
+export interface NewRun {
+    name: string;
+    cobol_source: string;
+    test_cases?: TestCase[];
+}
+
 export class VeriShiftApiClient {
-    private get baseUrl(): string {
+    /** getToken returns the access token stored for a backend address. */
+    constructor(
+        private readonly getToken: (
+            baseUrl: string
+        ) => PromiseLike<string | undefined> = async () => undefined
+    ) {}
+
+    get baseUrl(): string {
         const config = vscode.workspace.getConfiguration('verishift');
         return config.get<string>(
             'apiBaseUrl',
@@ -17,15 +36,11 @@ export class VeriShiftApiClient {
     }
 
     async getHealth(): Promise<unknown> {
-        return getJson(this.baseUrl, '/api/health', HEALTH_TIMEOUT_MS);
+        return this.request('/api/health', undefined, HEALTH_TIMEOUT_MS);
     }
 
     async getRuns(): Promise<VerificationRun[]> {
-        const runs = await getJson(
-            this.baseUrl,
-            '/api/runs',
-            DEFAULT_TIMEOUT_MS
-        );
+        const runs = await this.request('/api/runs');
 
         if (!Array.isArray(runs)) {
             throw new ApiError(
@@ -39,18 +54,51 @@ export class VeriShiftApiClient {
     }
 
     async getRun(id: number): Promise<VerificationRun> {
-        return getJson(
-            this.baseUrl,
-            `/api/runs/${id}`,
-            DEFAULT_TIMEOUT_MS
-        ) as Promise<VerificationRun>;
+        return await this.request(`/api/runs/${id}`) as VerificationRun;
+    }
+
+    async getProgress(id: number): Promise<RunProgress> {
+        return await this.request(`/api/runs/${id}/progress`) as RunProgress;
     }
 
     async getEvidence(id: number): Promise<EvidenceView> {
-        return getJson(
-            this.baseUrl,
-            `/api/runs/${id}/evidence`,
-            DEFAULT_TIMEOUT_MS
-        ) as Promise<EvidenceView>;
+        return await this.request(`/api/runs/${id}/evidence`) as EvidenceView;
+    }
+
+    async getReviews(id: number): Promise<Review[]> {
+        return await this.request(`/api/runs/${id}/reviews`) as Review[];
+    }
+
+    async createRun(run: NewRun): Promise<VerificationRun> {
+        return await this.request('/api/runs', run) as VerificationRun;
+    }
+
+    /** Replaces the Python. The backend clears the evidence of the old one. */
+    async editCandidate(
+        id: number,
+        edit: { python_source: string; editor: string; comment: string }
+    ): Promise<{ run: VerificationRun; reverification: string }> {
+        return await this.request(`/api/runs/${id}/candidate`, edit) as
+            { run: VerificationRun; reverification: string };
+    }
+
+    async addReview(
+        id: number,
+        review: { reviewer: string; decision: ReviewDecision; comment: string }
+    ): Promise<Review> {
+        return await this.request(`/api/runs/${id}/reviews`, {
+            ...review,
+            target: 'candidate'
+        }) as Review;
+    }
+
+    private async request(
+        path: string,
+        body?: unknown,
+        timeoutMs = DEFAULT_TIMEOUT_MS
+    ): Promise<unknown> {
+        const baseUrl = this.baseUrl;
+        const token = await this.getToken(baseUrl);
+        return requestJson(baseUrl, path, timeoutMs, { body, token });
     }
 }

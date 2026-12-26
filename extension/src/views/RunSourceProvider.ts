@@ -1,12 +1,11 @@
 import * as vscode from 'vscode';
 import { VeriShiftApiClient } from '../api/client';
-import { SourceKind } from './runDetails';
-
-const EXTENSIONS: Record<SourceKind, string> = { cobol: 'cbl', python: 'py' };
+import { evidenceMarkdown } from './evidenceReport';
+import { RunPage } from './runDetails';
 
 /**
- * Serves a run's source as a read-only document. VS Code asks for the text
- * whenever a URI such as verishift:/run-7.py is opened.
+ * Serves a run's sources and evidence as read-only documents. VS Code asks for
+ * the text whenever a URI such as verishift:/run-7.py is opened.
  */
 export class RunSourceProvider implements vscode.TextDocumentContentProvider {
     static readonly scheme = 'verishift';
@@ -17,35 +16,75 @@ export class RunSourceProvider implements vscode.TextDocumentContentProvider {
     constructor(private readonly apiClient: VeriShiftApiClient) {}
 
     async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
-        const match = /^\/run-(\d+)\.(cbl|py)$/.exec(uri.path);
+        const match = /^\/run-(\d+)(\.cbl|\.py|-evidence\.md)$/.exec(uri.path);
         if (!match) {
             throw new Error(`Unknown VeriShift document: ${uri.path}`);
         }
+        const id = Number(match[1]);
 
-        const run = await this.apiClient.getRun(Number(match[1]));
+        if (match[2] === '-evidence.md') {
+            return evidenceMarkdown(...await Promise.all([
+                this.apiClient.getRun(id),
+                this.apiClient.getEvidence(id),
+                this.apiClient.getReviews(id)
+            ]));
+        }
+
+        const run = await this.apiClient.getRun(id);
         const source =
-            match[2] === 'cbl' ? run.cobol_source : run.python_source;
+            match[2] === '.cbl' ? run.cobol_source : run.python_source;
         if (!source) {
-            throw new Error(`Run ${run.id} has no Python candidate yet.`);
+            throw new Error(`Run ${id} has no Python candidate yet.`);
         }
         return source;
     }
 
-    async open(runId: number, kind: SourceKind): Promise<void> {
-        const uri = vscode.Uri.from({
-            scheme: RunSourceProvider.scheme,
-            path: `/run-${runId}.${EXTENSIONS[kind]}`
-        });
-        const document = await vscode.workspace.openTextDocument(uri);
-        await vscode.window.showTextDocument(document);
+    async open(runId: number, page: RunPage): Promise<void> {
+        const cobol = this.uri(`run-${runId}.cbl`);
+        const python = this.uri(`run-${runId}.py`);
+
+        if (page === 'compare') {
+            // Load first, so a problem is reported instead of an empty diff.
+            await this.load(cobol);
+            await this.load(python);
+            await vscode.commands.executeCommand(
+                'vscode.diff',
+                cobol,
+                python,
+                `Run ${runId}: COBOL ↔ Python`
+            );
+        } else if (page === 'evidence') {
+            const evidence = this.uri(`run-${runId}-evidence.md`);
+            await this.load(evidence);
+            await vscode.commands.executeCommand(
+                'markdown.showPreview',
+                evidence
+            );
+        } else {
+            await vscode.window.showTextDocument(
+                await this.load(page === 'cobol' ? cobol : python));
+        }
     }
 
-    /** Reloads the documents that are open, after the runs were refreshed. */
+    /** Reloads the documents that are open, after something changed. */
     refreshOpenDocuments(): void {
         for (const document of vscode.workspace.textDocuments) {
             if (document.uri.scheme === RunSourceProvider.scheme) {
                 this.changed.fire(document.uri);
             }
         }
+    }
+
+    private load(uri: vscode.Uri): Thenable<vscode.TextDocument> {
+        // Also updates a document that VS Code still holds from earlier.
+        this.changed.fire(uri);
+        return vscode.workspace.openTextDocument(uri);
+    }
+
+    private uri(name: string): vscode.Uri {
+        return vscode.Uri.from({
+            scheme: RunSourceProvider.scheme,
+            path: `/${name}`
+        });
     }
 }
