@@ -45,7 +45,7 @@ def strengthen_lines(cobol_source: str, candidate: str, mutations: MutationArtif
         deterministic = candidate_inputs(cobol_source, [c.stdin for c in strengthened])
     except ValueError as error:
         remaining.append(f"No automated test inputs: {error}.")
-        return GapResult(cases=tuple(strengthened), remaining_gaps=tuple(dict.fromkeys(remaining)))
+        return GapResult(cases=tuple(strengthened), generated_tests=(), remaining_gaps=tuple(dict.fromkeys(remaining)))
 
     def execute_one(language, source, case):
         result = execute_checked(ExecuteRequest(language=language, source=source, test_cases=[case]),

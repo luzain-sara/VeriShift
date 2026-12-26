@@ -280,3 +280,29 @@ def test_unusual_pictures_keep_the_other_rules():
     report, found = contracts(program('IF N > 1\n    DISPLAY "A"\nEND-IF.').replace("X(10)", "X(500)"))
     assert report["rules"] and found == [] and "limits" in report["limitations"][0]
 
+
+
+UNSUPPORTED_INPUT = TIERS.replace("PIC S9(5)V99.", "PIC 9(3)V99.").replace(
+    "ACCEPT RAW.", "ACCEPT N.").replace("           COMPUTE N = FUNCTION NUMVAL(RAW).\n", "")
+
+
+@pytest.mark.parametrize("source", [UNSUPPORTED_INPUT, TIERS.replace("NUMVAL", "TRIM")])
+def test_unavailable_test_inputs_are_reported_instead_of_crashing(source):
+    cases = [TestCase(id="I1", stdin="60\n", origin="initial")]
+    policy, budget = ComparisonPolicy(), Budget()
+    baseline = verify(TIERS, REFERENCE, cases, execute=fake_execute, policy=policy, budget=budget)
+    rule = [RuleContract(id="R", description="d", cobol_lines=(1,), python_lines=(2,), condition="c",
+                         expected_behavior="b")]
+    mutations = mutate(REFERENCE, rule, cases, baseline=baseline, execute=fake_execute, policy=policy,
+                       budget=budget)
+
+    def never(*_args, **_kwargs):
+        raise AssertionError("no proposal or execution is possible without inputs")
+
+    spent = Budget()
+    gap = strengthen_lines(source, REFERENCE, mutations, cases, rule, gemini=SimpleNamespace(generate=never),
+                           execute=never, policy=policy, budget=spent)
+    assert list(gap.cases) == cases and gap.generated_tests == () and gap.witnesses == ()
+    assert any(g.startswith("No automated test inputs: ") for g in gap.remaining_gaps)
+    assert set(mutations.unresolved) <= set(gap.remaining_gaps)
+    assert not spent.used.get("proposals")
