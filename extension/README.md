@@ -34,8 +34,8 @@ in VS Code's secret storage, not in settings.
 
 ## Limits
 
-- One file per run. Projects (v2 backend) can store folders and check
-  dependencies, but starting a run from a project is not supported yet.
+- Projects (v2 backend) can store folders and check
+  dependencies, and start a run for one program with its copybooks.
 - Mainframe datasets are not supported yet.
 - Matching outputs do not prove that two programs are equivalent.
 

@@ -3,7 +3,10 @@ import { VeriShiftApiClient } from './api/client';
 import { errorMessage } from './api/request';
 import { registerConnection, tokenKey } from './commands/connection';
 import { CommandContext } from './commands/context';
-import { registerModernize } from './commands/modernize';
+import {
+    registerModernize,
+    registerModernizeModule
+} from './commands/modernize';
 import { registerProjects } from './commands/projects';
 import { registerReview } from './commands/review';
 import { ProjectsProvider } from './views/ProjectsProvider';
@@ -91,6 +94,7 @@ export function activate(context: vscode.ExtensionContext): void {
         openPickedRun('verishift.compare', 'compare'),
         openPickedRun('verishift.viewEvidence', 'evidence'),
         registerModernize(commands),
+        registerModernizeModule(commands),
         ...registerProjects(commands, projects),
         vscode.window.createTreeView(
             'verishift.projects', { treeDataProvider: projects }),

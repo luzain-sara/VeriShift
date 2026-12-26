@@ -14,11 +14,15 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 // The health route asks Docker for its status, which can be slow.
 const HEALTH_TIMEOUT_MS = 30_000;
 
-export interface NewRun {
+/** Pasted COBOL, or (v2 backend) a program in a project snapshot. */
+export type RunSource =
+    | { cobol_source: string }
+    | { project_id: number; snapshot_id: number; module_path: string };
+
+export type NewRun = RunSource & {
     name: string;
-    cobol_source: string;
     test_cases?: TestCase[];
-}
+};
 
 export class VeriShiftApiClient {
     /** getToken returns the access token stored for a backend address. */

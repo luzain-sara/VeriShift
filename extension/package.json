@@ -129,6 +129,12 @@
         "title": "Check Dependencies",
         "category": "VeriShift",
         "icon": "$(references)"
+      },
+      {
+        "command": "verishift.modernizeModule",
+        "title": "Modernize with VeriShift",
+        "category": "VeriShift",
+        "icon": "$(play)"
       }
     ],
     "menus": {
@@ -225,6 +231,16 @@
           "command": "verishift.checkDependencies",
           "when": "view == verishift.projects && viewItem == verishift.program",
           "group": "1_program@1"
+        },
+        {
+          "command": "verishift.modernizeModule",
+          "when": "view == verishift.projects && viewItem == verishift.program",
+          "group": "inline"
+        },
+        {
+          "command": "verishift.modernizeModule",
+          "when": "view == verishift.projects && viewItem == verishift.program",
+          "group": "1_program@0"
         }
       ],
       "commandPalette": [
@@ -234,6 +250,10 @@
         },
         {
           "command": "verishift.checkDependencies",
+          "when": "false"
+        },
+        {
+          "command": "verishift.modernizeModule",
           "when": "false"
         }
       ]
