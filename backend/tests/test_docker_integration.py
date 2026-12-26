@@ -171,3 +171,42 @@ def test_required_output_file(cobol, python, verdict, unwritten_by):
     assert compared.verdict == verdict, compared.diffs
     expected = [("OUT.DAT", unwritten_by)] if unwritten_by else []
     assert missing_outputs(case.output_files, original, modern) == expected
+
+
+# ---- output that is not text, compared by its bytes ----
+
+_BYTE_COBOL = _FILE_COBOL.replace("LINE SEQUENTIAL", "SEQUENTIAL").replace("PIC X(5)", "PIC X(1)").format(
+    body=_OPEN_CLOSE.format("           MOVE X\"FF\" TO OUT-REC.\n           WRITE OUT-REC.\n")
+    + "           DISPLAY OUT-REC WITH NO ADVANCING.\n"
+      "           DISPLAY OUT-REC UPON SYSERR WITH NO ADVANCING.\n")
+
+
+def _byte_python(out=b"\xff", err=b"\xff", file=b"\xff"):
+    return (f"import sys\nopen('OUT.DAT','wb').write({file!r})\n"
+            f"sys.stdout.buffer.write({out!r})\nsys.stderr.buffer.write({err!r})\n")
+
+
+@pytest.mark.parametrize("batch", [False, True], ids=["isolated", "batch"])
+@pytest.mark.parametrize("python, differing", [
+    (_byte_python(), []),
+    (_byte_python(out=b"\xfe"), ["stdout"]),
+    (_byte_python(err=b"\xfe"), ["stderr"]),
+    (_byte_python(file=b"\xfe"), ["file:OUT.DAT"]),
+    (_byte_python(out="\ufffd".encode()), ["stdout"]),
+], ids=["identical", "stdout", "stderr", "file", "replacement-character"])
+def test_bytes_that_are_not_text(batch, python, differing):
+    case = TestCase(id="b", output_files=["OUT.DAT"])
+
+    def execute(language, source):
+        if batch:
+            return sandbox.run_batch(language, source, [case]).results[0]
+        return sandbox.run_case(language, source, case, timeout=60)
+
+    original, modern = execute(Language.cobol, _BYTE_COBOL), execute(Language.python, python)
+    assert original.status == ExecStatus.ok, original.stderr
+    assert modern.status == ExecStatus.ok, modern.stderr
+    assert sorted(original.undecoded_sha256) == ["file:OUT.DAT", "stderr", "stdout"]
+    compared = report_from_results("cobol", "python", [case], cobol_results=[original],
+                                   python_results=[modern], policy=ComparisonPolicy()).cases[0]
+    assert [d.channel for d in compared.diffs] == differing
+    assert compared.verdict == ("mismatch" if differing else "match")

@@ -54,6 +54,21 @@ def test_prepare_preserves_compatible_existing_authoritative_file(tmp_path, monk
         module.prepare(tmp_path)
 
 
+def test_only_the_reviewed_amendment_to_the_frozen_contract_is_accepted():
+    module = loader()
+    path = 'backend/app/schemas.py'
+    pinned = subprocess.run(['git', 'show', f'{module.BACKEND_COMMIT}:{path}'], cwd=ROOT, check=True,
+                            capture_output=True).stdout
+    amended = pinned
+    for anchor, replacement in module.AMENDMENTS[path]:
+        assert amended.count(anchor) == 1
+        amended = amended.replace(anchor, replacement)
+    current = (ROOT / path).read_bytes()
+    assert module.compatible_schema(current, amended) and not module.compatible_schema(current, pinned)
+    widened = current.replace(b'class ExecResult(BaseModel):', b'class ExecResult(BaseModel):\n    extra: int = 0', 1)
+    assert widened != current and not module.compatible_schema(widened, amended)
+
+
 @pytest.mark.parametrize('path, ignored', [
     ('backend/app/__init__.py', False), ('backend/app/schemas.py', False), ('backend/app/reports.py', False),
     ('.env', True), ('.env.local', True), ('.env.example', False),

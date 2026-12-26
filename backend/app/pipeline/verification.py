@@ -134,6 +134,19 @@ def missing_outputs(declared: list[str], cobol: ExecResult, python: ExecResult) 
     return found
 
 
+def _raw_diff(channel: str, cobol: ExecResult, python: ExecResult, shown: tuple[str, str]) -> list[OutputDiff] | None:
+    """None when both sides' text preserves their bytes. Otherwise the raw bytes decide, unnormalized:
+    equal text proves nothing when either side had to be decoded lossily."""
+    left, right = ((r.undecoded_sha256 or {}).get(channel) for r in (cobol, python))
+    if left is None and right is None:
+        return None
+    if left == right:
+        return []
+    expected, actual = (f"<not valid UTF-8; sha256 {digest}>" if digest else text
+                        for digest, text in zip((left, right), shown))
+    return [OutputDiff(channel=channel, expected=expected, actual=actual)]
+
+
 def compare(cobol: ExecResult, python: ExecResult, *, origin: TestOrigin,
             policy: ComparisonPolicy, required: list[str] = ()) -> CaseComparison:
     """Compare exact observable channels, preserving both original results."""
@@ -146,6 +159,10 @@ def compare(cobol: ExecResult, python: ExecResult, *, origin: TestOrigin,
     differences: list[OutputDiff] = []
     applied: set[str] = set()
     for channel in ("stdout", "stderr"):
+        raw = _raw_diff(channel, cobol, python, (getattr(cobol, channel), getattr(python, channel)))
+        if raw is not None:
+            differences.extend(raw)
+            continue
         expected, first = _normalize(getattr(cobol, channel), policy)
         actual, second = _normalize(getattr(python, channel), policy)
         applied.update(first + second)
@@ -157,6 +174,10 @@ def compare(cobol: ExecResult, python: ExecResult, *, origin: TestOrigin,
         if name not in cobol.output_files or name not in python.output_files:
             differences.append(OutputDiff(channel=f"file:{name}",
                 expected=cobol.output_files.get(name, "<missing>"), actual=python.output_files.get(name, "<missing>")))
+            continue
+        raw = _raw_diff(f"file:{name}", cobol, python, (cobol.output_files[name], python.output_files[name]))
+        if raw is not None:
+            differences.extend(raw)
             continue
         expected, first = _normalize(cobol.output_files[name], policy)
         actual, second = _normalize(python.output_files[name], policy)

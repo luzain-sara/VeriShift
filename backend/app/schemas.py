@@ -55,6 +55,11 @@ class ExecResult(BaseModel):
     # v1 additive fields
     truncated: bool = False  # True if any captured output hit max_output_bytes
     execution_mode: Literal["docker", "mock"] = "docker"  # stamped by the executor
+    undecoded_sha256: Optional[dict[str, str]] = Field(
+        default=None,
+        description='SHA-256 of the raw captured bytes of every output that is not valid UTF-8, keyed '
+                    '"stdout", "stderr" or "file:<name>". The text fields only approximate those outputs. '
+                    '{} means all captured output is valid UTF-8; null means it was not recorded.')
 
 
 class CompileResult(BaseModel):

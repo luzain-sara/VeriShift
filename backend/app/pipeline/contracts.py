@@ -192,7 +192,8 @@ class GapResult(Contract):
                 if any(r.truncated or r.status in {"timeout", "infra_error", "compile_error"} for r in checked):
                     raise ValueError("incomplete distinguishing evidence")
                 def observable(result):
-                    return (result.status, result.exit_code, result.stdout, result.stderr, result.output_files)
+                    return (result.status, result.exit_code, result.stdout, result.stderr, result.output_files,
+                            result.undecoded_sha256 or {})
                 if not any(observable(witness.candidate) != observable(witness.mutants[t]) for t in targets):
                     raise ValueError("claimed distinguishing test has identical target outputs")
                 if not generated.kills_target:

@@ -112,3 +112,31 @@ def test_seed_variation_stops_after_witness_so_budget_reaches_next_target():
     assert {parse_record(g.case.stdin.splitlines()[0]).days for g in accepted} == {30, 31}
     assert {target for g in accepted for target in g.target_mutant_ids} == {'M-inclusive', 'M-shift'}
     assert budget.used['proposals'] <= 6 and budget.used['api_calls'] == 0
+
+
+def test_generated_case_may_be_distinguished_by_raw_bytes_alone():
+    candidate = source('arbitrary_age', 30)
+    mutant = candidate.replace(' > ', ' >= ')
+    line = next(n for n, text in enumerate(candidate.splitlines(), 1) if 'fee =' in text)
+    metadata = Mutant(id='M', operator='comparison_boundary', rule_ids=['R'], line=line,
+                      description='synthetic comparison', source_sha256=source_sha256(mutant), status='survived')
+    artifacts = MutationArtifacts(report=MutationReport(execution_mode='mock', candidate_sha256=source_sha256(candidate),
+        total=1, killed=0, survived=1, timeout=0, invalid=0, score=0, mutants=[metadata]), sources={'M': mutant})
+    cases = [TestCase(id='T', stdin='L0|100.00|5.00|10\nEND\n', origin='initial')]
+    rules = [RuleContract(id='R', description='synthetic overdue fee', cobol_lines=(1,), python_lines=(line,),
+                          condition='overdue days exceed threshold', expected_behavior='fee')]
+    runtime = Runtime(30)
+
+    def execute(request, *, budget):
+        """The mutant prints the candidate's text exactly; only the recorded bytes differ."""
+        altered = request.source == mutant
+        response = runtime(request.model_copy(update={'source': candidate}) if altered else request, budget=budget)
+        response = response.model_copy(deep=True)
+        for result in response.results:
+            result.undecoded_sha256 = {'stdout': '0' * 64} if altered else {}
+        return response
+
+    result = strengthen('synthetic COBOL\n', candidate, artifacts, cases, rules, ProtocolSpec(),
+                        gemini=ScriptedGemini([]), execute=execute, policy=ComparisonPolicy(),
+                        budget=Budget(max_api_calls=0, max_proposals=1, max_executions=100))
+    assert [g.accepted for g in result.generated_tests] == [True]

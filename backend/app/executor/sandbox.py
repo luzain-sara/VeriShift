@@ -8,6 +8,8 @@ No environment variables from the host are passed in (so no API keys).
 """
 from __future__ import annotations
 
+import codecs
+import hashlib
 import logging
 import os
 import re
@@ -299,9 +301,20 @@ def _trunc(b: bytes) -> str:
     return b[: settings.max_output_bytes].decode("utf-8", errors="replace")
 
 
-def _cap(b: bytes) -> tuple[str, bool]:
+def _note_undecoded(data: bytes, truncated: bool, channel: str, undecoded: dict[str, str]) -> None:
+    """Decoding for display replaces invalid bytes, so different output can look identical. Record the
+    identity of the raw bytes whenever the text does not preserve it."""
+    try:  # a character split by the size limit is not invalid output
+        codecs.getincrementaldecoder("utf-8")().decode(data, final=not truncated)
+    except UnicodeDecodeError:
+        undecoded[channel] = hashlib.sha256(data).hexdigest()
+
+
+def _cap(b: bytes, channel: str, undecoded: dict[str, str]) -> tuple[str, bool]:
     """Decode up to max_output_bytes; report whether anything was cut off."""
-    return _trunc(b), len(b) > settings.max_output_bytes
+    truncated = len(b) > settings.max_output_bytes
+    _note_undecoded(b[: settings.max_output_bytes], truncated, channel, undecoded)
+    return _trunc(b), truncated
 
 
 def _is_plain_file(st: os.stat_result) -> bool:
@@ -314,7 +327,8 @@ class OutputUnreadable(Exception):
     """A declared output file exists but was not read. Reported, never treated as unwritten."""
 
 
-def _read_output(directory: Path, name: str, limit: int) -> tuple[str, bool] | None:
+def _read_output(directory: Path, name: str, limit: int,
+                 undecoded: dict[str, str] | None = None) -> tuple[str, bool] | None:
     """Read at most `limit` bytes of directory/name; report truncation. Returns None when
     the file does not exist, and raises OutputUnreadable when it exists but is unsafe or
     unreadable. `directory` was writable by untrusted code, so links are never followed
@@ -340,10 +354,14 @@ def _read_output(directory: Path, name: str, limit: int) -> tuple[str, bool] | N
         raise OutputUnreadable(f"{e.strerror or e}") from None
     except RuntimeError as e:  # e.g. a symlink loop while resolving
         raise OutputUnreadable(str(e)) from None
-    return data[:limit].decode("utf-8", errors="replace"), len(data) > limit
+    truncated = len(data) > limit
+    if undecoded is not None:
+        _note_undecoded(data[:limit], truncated, f"file:{name}", undecoded)
+    return data[:limit].decode("utf-8", errors="replace"), truncated
 
 
-def _collect_outputs(directory: Path, outs: list[str]) -> tuple[dict[str, str], bool, list[str]]:
+def _collect_outputs(directory: Path, outs: list[str],
+                     undecoded: dict[str, str] | None = None) -> tuple[dict[str, str], bool, list[str]]:
     """Read declared output files with a per-file AND an aggregate byte limit. Also returns
     a message for each declared file that exists but could not be read."""
     budget = settings.max_output_files_total_bytes
@@ -351,7 +369,7 @@ def _collect_outputs(directory: Path, outs: list[str]) -> tuple[dict[str, str], 
     for o in outs:
         limit = min(settings.max_output_bytes, budget)
         try:
-            read = _read_output(directory, o, limit)
+            read = _read_output(directory, o, limit, undecoded)
         except OutputUnreadable as e:
             log.warning("output file %r not read: %s", o, e)
             problems.append(f"declared output file {o!r} exists but could not be read: {e}")
@@ -551,6 +569,7 @@ def run_case(language: Language, source: str, case: TestCase,
         cmd = _with_ro_mount(build_docker_cmd(language, work, name), src, "/src")
         cmd[-1] = _guard_script(cmd[-1], name, timeout)
         start = time.monotonic()
+        undecoded: dict[str, str] = {}
         try:
             proc = _run_container(runner, cmd, name, case.stdin.encode("utf-8"), timeout)
         except SandboxBusy as e:
@@ -558,20 +577,21 @@ def run_case(language: Language, source: str, case: TestCase,
                               stderr=str(e), execution_mode=mode)
         except subprocess.TimeoutExpired as e:
             launched, reason, body = _overrun(e.stderr or b"", name, timeout)
-            out, t1 = _cap(e.stdout or b"")
-            err, t2 = _cap(body)
+            out, t1 = _cap(e.stdout or b"", "stdout", undecoded)
+            err, t2 = _cap(body, "stderr", undecoded)
             return ExecResult(test_case_id=case.id,
                               status=ExecStatus.timeout if launched else ExecStatus.infra_error,
                               stdout=out, stderr=err if launched else _why(reason, err), truncated=t1 or t2,
-                              execution_mode=mode, duration_ms=int((time.monotonic() - start) * 1000))
+                              execution_mode=mode, duration_ms=int((time.monotonic() - start) * 1000),
+                              undecoded_sha256=undecoded)
         except FileNotFoundError as e:
             return ExecResult(test_case_id=case.id, status=ExecStatus.infra_error,
                               stderr=f"docker not available: {e}", execution_mode=mode)
         dur = int((time.monotonic() - start) * 1000)
         docker_failed, err_bytes = _read_outcome(runner, proc, name)
         launched, err_bytes = _split_program(err_bytes, name)
-        stderr, t_err = _cap(err_bytes)
-        stdout, t_out = _cap(proc.stdout)
+        stderr, t_err = _cap(err_bytes, "stderr", undecoded)
+        stdout, t_out = _cap(proc.stdout, "stdout", undecoded)
         truncated = t_err or t_out
         rc = proc.returncode
         if docker_failed:
@@ -585,12 +605,13 @@ def run_case(language: Language, source: str, case: TestCase,
             status = ExecStatus.ok
         else:
             status = ExecStatus.runtime_error
-        out_files, t_files, problems = _collect_outputs(work, outs)
+        out_files, t_files, problems = _collect_outputs(work, outs, undecoded)
         truncated = truncated or t_files
         status, stderr = _with_problems(status, stderr, problems)
         return ExecResult(test_case_id=case.id, status=status, exit_code=rc,
                           stdout=stdout, stderr=stderr, output_files=out_files,
-                          duration_ms=dur, truncated=truncated, execution_mode=mode)
+                          duration_ms=dur, truncated=truncated, execution_mode=mode,
+                          undecoded_sha256=undecoded)
 
 
 def run_cases(language: Language, source: str, cases: list[TestCase],
@@ -711,13 +732,15 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
                     launched, reason, err = _overrun(err, name, case_timeout)
                 else:
                     launched, err = _split_program(err, name)
-                stdout, t1 = _cap(out)
-                stderr, t2 = _cap(err)
+                undecoded: dict[str, str] = {}
+                stdout, t1 = _cap(out, "stdout", undecoded)
+                stderr, t2 = _cap(err, "stderr", undecoded)
                 if proc is None:
                     results.append(ExecResult(
                         test_case_id=c.id, status=ExecStatus.timeout if launched else ExecStatus.infra_error,
                         stdout=stdout, stderr=stderr if launched else _why(reason, stderr),
-                        duration_ms=dur, truncated=t1 or t2, execution_mode=mode))
+                        duration_ms=dur, truncated=t1 or t2, execution_mode=mode,
+                        undecoded_sha256=undecoded))
                     if not launched and not docker_available(runner)[0]:
                         # Docker is not answering: keep what is recorded, do not wait on every case.
                         results += [ExecResult(test_case_id=r.id, status=ExecStatus.infra_error,
@@ -732,7 +755,7 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
                     results += [ExecResult(test_case_id=r.id, status=ExecStatus.infra_error,
                                            stderr=stderr, execution_mode=mode) for r in cases[i:]]
                     break
-                out_files, t3, problems = _collect_outputs(work, outs)
+                out_files, t3, problems = _collect_outputs(work, outs, undecoded)
                 status = ExecStatus.ok if proc.returncode == 0 else ExecStatus.runtime_error
                 if not launched:
                     status = ExecStatus.infra_error
@@ -742,7 +765,8 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
                 results.append(ExecResult(
                     test_case_id=c.id, status=status,
                     exit_code=proc.returncode, stdout=stdout, stderr=stderr, output_files=out_files,
-                    duration_ms=dur, truncated=t1 or t2 or t3, execution_mode=mode))
+                    duration_ms=dur, truncated=t1 or t2 or t3, execution_mode=mode,
+                    undecoded_sha256=undecoded))
     except (SandboxBusy, SandboxSetupError) as e:
         return fail("infra_error", str(e))
     except FileNotFoundError as e:

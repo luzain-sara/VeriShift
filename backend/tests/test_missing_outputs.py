@@ -4,10 +4,12 @@ import pytest
 
 from app.executor import sandbox
 from app.pipeline import orchestration, verification
+from app.pipeline.contracts import source_sha256
 from app.pipeline.verification import missing_outputs, report_from_results
 from app.reports import ComparisonPolicy
 from app.schemas import ExecResult, TestCase
 from tests.fakedocker import mounts, volume
+from tests.test_v2_governance import Repairer
 from tests.test_pipeline_runtime import (CASES, api, create, fake_docker, gemini, wait,  # noqa: F401
                                          candidate_source)
 
@@ -161,3 +163,15 @@ def test_mutant_whose_output_cannot_be_read_is_not_counted_as_killed(api, monkey
 def test_mutant_that_does_not_write_the_required_file_is_killed(api, monkeypatch):
     mutation = mutant_run(api, monkeypatch, lambda path: None)
     assert mutation["killed"] == mutation["total"] > 0
+
+
+def test_blocked_approval_does_not_hide_the_failure_evidence(api, monkeypatch):
+    run = verified(api, monkeypatch, {"OUT.DAT": "x\n"}, {})
+    Repairer(monkeypatch, candidate_source(31))  # a change, so it is not refused as a no-op
+    execution = api.get(f"/api/runs/{run['id']}/evidence").json()["execution"]
+    assert execution["status"] != "not_run" and execution["cases_executed"] == len(CASES)
+    assert [c["verdict"] for c in execution["failing_cases"]] == ["mismatch"] * len(CASES)
+    repair = api.post(f"/api/runs/{run['id']}/repair-proposals",
+                      json={"expected_candidate_sha256": source_sha256(run["python_source"])})
+    assert repair.status_code == 201, repair.json()
+    assert api.post(f"/api/runs/{run['id']}/reviews", json=APPROVE).status_code == 409

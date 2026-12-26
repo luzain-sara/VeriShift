@@ -40,7 +40,15 @@ def test_suite_sha256(cases) -> str:
                                      ensure_ascii=False).encode('utf-8')).hexdigest()
 
 
-def build_review_report(run: Run) -> dict:
+def _unrecorded_bytes(result) -> bool:
+    """A result from before byte identity was recorded whose text may have lost bytes."""
+    return result.undecoded_sha256 is None and any(
+        '\ufffd' in text for text in (result.stdout, result.stderr, *result.output_files.values()))
+
+
+def build_review_report(run: Run, *, approval: bool = True) -> dict:
+    """approval=False lists only the reasons the evidence does not belong to this run. Evidence that is
+    merely unapprovable (a required file missing, unknown bytes) still has to be shown and repairable."""
     run = Run.model_validate(run.model_dump(mode='json'))
     if run.evidence is None:
         return {'run_id': run.id, 'status': run.status.value, 'ready_for_human_review': False,
@@ -75,9 +83,13 @@ def build_review_report(run: Run) -> dict:
     # A missing required output blocks approval whatever the verdict: a one-sided omission is a
     # mismatch in a completed run, which a reviewer could otherwise approve.
     declared = {case.id: case.output_files for case in run.test_cases or []}
-    for compared in verified.cases if verified else []:
+    for compared in verified.cases if verified and approval else []:
         for name, who in missing_outputs(declared.get(compared.test_case_id, []), compared.cobol, compared.python):
             issues.append(f'Test {compared.test_case_id}: required output file {name!r} was not written by {who}.')
+    if approval and any(map(_unrecorded_bytes, (r for c in (verified.cases if verified else [])
+                                                for r in (c.cobol, c.python)))):
+        issues.append('Output recorded without byte identity contains replacement characters; '
+                      'the original bytes are unknown. Verify again before approving.')
     verified_ids = {c.test_case_id for c in verified.cases} if verified else set()
     accepted = [g for g in evidence.generated_tests if g.accepted]
     if any(g.id not in verified_ids for g in accepted):

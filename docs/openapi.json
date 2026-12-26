@@ -4538,6 +4538,21 @@
             ],
             "title": "Execution Mode",
             "default": "docker"
+          },
+          "undecoded_sha256": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undecoded Sha256",
+            "description": "SHA-256 of the raw captured bytes of every output that is not valid UTF-8, keyed \"stdout\", \"stderr\" or \"file:<name>\". The text fields only approximate those outputs. {} means all captured output is valid UTF-8; null means it was not recorded."
           }
         },
         "type": "object",

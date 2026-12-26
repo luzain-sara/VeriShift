@@ -17,7 +17,7 @@ def current_evidence(run: dict) -> Optional[EvidenceReport]:
     if run.get("evidence") is None or run["status"] == "running":
         return None
     try:
-        if build_review_report(Run.model_validate(run))["issues"]:
+        if build_review_report(Run.model_validate(run), approval=False)["issues"]:
             return None
         evidence = EvidenceReport.model_validate(run["evidence"])
     except ValueError:
