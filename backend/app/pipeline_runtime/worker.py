@@ -3,6 +3,8 @@ import logging
 import threading
 from collections import OrderedDict
 
+from .. import cancellation, usage_store
+from ..pipeline import usage
 from ..pipeline.integration import PipelineService
 from ..schemas import RunStatus
 from .store import SqliteRunStore
@@ -52,6 +54,7 @@ class PipelineWorker:
                 log.error("pipeline job for run %s could not be recorded (%s)", run_id, type(e).__name__)
 
     def _run(self, run_id: int) -> None:
+        cancellation.clear(run_id)  # a request for an earlier job does not apply to this one
         run = self._store.begin(run_id)
         if run.status != RunStatus.pending:
             log.info("run %s skipped: it is %s, not waiting", run_id, run.status.value)
@@ -64,10 +67,15 @@ class PipelineWorker:
         else:
             job = self._service.on_initial_run if run.python_source is None else self._service.on_candidate_edit
             try:
-                job(run_id)
+                with usage.collect() as calls:
+                    try:
+                        job(run_id)
+                    finally:
+                        usage_store.save(run_id, self._store.get(run_id).python_source, calls)
             except Exception as e:  # noqa: BLE001 - type only: messages can contain source or secrets
                 reason = type(e).__name__
                 log.warning("pipeline job for run %s stopped (%s)", run_id, reason)
+        cancellation.clear(run_id)
         if self._store.settle(run_id, reason):
             self.submit(run_id)
 

@@ -118,6 +118,8 @@ def test_every_route_matches_its_published_contract(api, gemini, github, server,
     call("get", R + "/evidence", run_id=rid)
     call("get", R + "/versions", run_id=rid)
     call("get", R + "/versions", run_id=999, expect=404)
+    call("get", R + "/ai-usage", run_id=rid)
+    call("post", R + "/cancel", {"editor": "e"}, run_id=rid, expect=409)
     call("get", R + "/rules", run_id=rid)
     call("get", R + "/extracted-rules", run_id=rid)
     call("post", R + "/rules/{rule_id}/contract", {"reviewer": "r", "contract": {"type": "no"}},
@@ -179,7 +181,7 @@ def test_every_route_matches_its_published_contract(api, gemini, github, server,
     wait(api, rid)
 
     every = {(m, p) for p, ops in SPEC["paths"].items() for m in ops}
-    assert every - call.succeeded == {("post", R + "/contract-proposals")}  # covered below
+    assert every - call.succeeded == {("post", R + "/contract-proposals"), ("post", R + "/cancel")}  # covered elsewhere
 
 
 def test_contract_proposals_shape(api, monkeypatch):

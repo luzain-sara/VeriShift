@@ -229,7 +229,10 @@ unsupported.
  "integer_digits": 7, "scale": 2, "signed": true, "rounding": "ROUND_HALF_UP"}
 ```
 
-`operation` is `value`, `sum`, `difference` or `product`. `line_value` also takes `when`, `match` and `otherwise`.
+`operation` is `value`, `sum`, `difference` or `product`. An operand is `input`, `constant` or a nested
+`expression`, whose optional `store` (`integer_digits`, `scale`, `signed`, `rounding`) truncates or rounds an
+intermediate result as COBOL's receiving field would. `line_value` also takes `when`, `match` and `otherwise`;
+both types take `also`, further OR-groups of comparisons that must each hold.
 Lines are compared ignoring trailing spaces. A match shows consistency on the tested inputs, not equivalence.
 
 `POST /api/runs/{id}/contract-proposals` asks Gemini for suggestions. They are returned with `"trusted": false`,
@@ -278,12 +281,16 @@ says what failed:
   constant, an `IF`/`ELSE` pair of constants, a product of inputs divided by a power of ten, or a sum.
 
 For other programs, `line_decision` and `line_value` are derived only for a single-paragraph, one-record program
-using `ACCEPT`, `COMPUTE`, `MOVE`, `IF`, `DISPLAY` and a final `STOP RUN`/`GOBACK`: each numeric input converted
-once by `FUNCTION NUMVAL` into a signed variable; decisions comparing inputs with constants that display a
-unique literal; and `DISPLAY "label" variable` where the variable is set once, or by `IF`/`ELSE` (or an initial
-constant and one `IF`), from a literal or a single sum, difference or product. An edited display field is accepted
-only if it can hold every digit and sign of its source. Loops, files, `EVALUATE`, mixed arithmetic and anything
-else get no contract.
+using `ACCEPT`, `COMPUTE`, `MOVE`, `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE`, `IF`, `EVALUATE`, `DISPLAY` and a
+final `STOP RUN`/`GOBACK`, with each numeric input converted once by `FUNCTION NUMVAL` into a signed variable:
+
+- a unique literal displayed under nested `IF`/`EVALUATE` conditions that compare inputs with constants;
+- `DISPLAY "label" variable` where the variable is built by unconditional arithmetic (division only by a
+  constant), or set once per exclusive branch of one `IF`/`EVALUATE`.
+
+An edited display field is accepted only if it can hold every digit and sign of its source. Loops, files,
+`SIZE ERROR`, `REMAINDER`, division by a variable, conditions mixing AND and OR more deeply than a list of
+OR-groups, and anything else get no contract.
 
 Range checks performed in another paragraph, `EVALUATE` tier tables and other arithmetic are listed as rules
 without contracts. Extraction does not read outside one program and does not follow `CALL`.
@@ -335,3 +342,30 @@ verification. `verification_after.status` is `pending`, `executed`, `incomplete`
 | 503 | `gemini_unavailable` |
 
 Only repair generation can be cancelled; runs cannot.
+
+## Gap tests, usage, cancellation, limits
+
+- **Gap tests** now also run for `stdin-stdout-v1` programs: inputs come from the thresholds the COBOL compares
+  inputs with, and are accepted only when COBOL and candidate agree and the mutant differs. Every `ACCEPT`
+  value must go through `NUMVAL`; otherwise a limitation says why. `GET .../test-proposals` answers these
+  programs too, with an `unsupported` list.
+- **Repair proposals** have a `context` object: `failing_case_ids`, `contract_violations` (with COBOL lines),
+  `surviving_mutants` and `remaining_gaps`. Older proposals have `null`.
+- `GET /api/runs/{id}/ai-usage` (also `ai_usage` in the export): operation, requested and reported model,
+  duration, token counts, retries, outcome, estimated cost. Anything the provider did not report is `null`.
+  Cost needs `VERISHIFT_GEMINI_INPUT_USD_PER_MTOK` and `..._OUTPUT_USD_PER_MTOK`. Cached answers add no row.
+- `POST /api/runs/{id}/cancel` `{"editor"}`: `cancelled` for a queued run, `cancel_requested` for a running
+  one (`409 not_cancellable` otherwise). The run ends `failed` and cannot be approved. A sandbox execution or
+  Gemini request already in flight is not terminated, and a run that is publishing may still complete: poll.
+- **Checkpoint restore** takes `restore_test_suites` (default false); give `expected_candidate_sha256s` for
+  those runs too. Responses add `suites_restored` and `suites_unavailable`; entries add `suite_restorable`
+  (false for checkpoints made before this change). Database checkpoints are not Git commits.
+- `GET /api/runs` takes optional `limit` (1-200) and `offset`; `X-Total-Count` gives the total.
+- **Rate limit:** off by default. `VERISHIFT_RATE_LIMIT_PER_MINUTE=N` limits run creation, execution, repair,
+  contract proposals and imports per client address (`429 rate_limited`, `Retry-After`). It is per process,
+  resets on restart, and behind a proxy all clients share one address.
+- Dependency `module` results add a one-sentence `explanation`.
+
+**Mainframe:** the connector stays direct z/OSMF REST. No Zowe adapter: the CLI would need a subprocess outside
+the sandbox, which the backend's security rule forbids, and the SDK is not installed or testable here.
+

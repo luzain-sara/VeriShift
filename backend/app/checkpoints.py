@@ -57,6 +57,7 @@ def create(project_id: int, name: str, created_by: str) -> dict:
                             "snapshot_id": run["snapshot_id"], "candidate_version": run["candidate_version"],
                             "candidate_sha256": governance.sha(run["python_source"]),
                             "suite_sha256": governance.suite_sha(run["test_cases"]),
+                            "test_cases": run["test_cases"],
                             "status": run["status"],
                             "execution_mode": observed_mode(evidence),
                             "decision": governance.current_decision(reviews, run)})
@@ -81,6 +82,7 @@ def _view(conn, project_id: int, checkpoint_id: int) -> dict:
     checkpoint = _load(conn, project_id, checkpoint_id)
     current = {r["id"]: r for r in _project_runs(conn, project_id)}
     for entry in checkpoint["entries"]:
+        entry["suite_restorable"] = entry.pop("test_cases", None) is not None  # absent in older checkpoints
         run = current.pop(entry["run_id"])
         entry["current_candidate_sha256"] = governance.sha(run["python_source"])
         entry["differs"] = entry["current_candidate_sha256"] != entry["candidate_sha256"]
@@ -102,24 +104,51 @@ def list_all(project_id: int) -> list[dict]:
             "ORDER BY id", (project_id,))]
 
 
-def restore(project_id: int, checkpoint_id: int, editor: str, expected: dict[int, str]) -> dict:
-    """All runs that differ are restored, or none. Test suites are not changed."""
-    restored, unchanged, skipped = [], [], []
+def restore(project_id: int, checkpoint_id: int, editor: str, expected: dict[int, str],
+            restore_test_suites: bool = False) -> dict:
+    """All runs that differ are restored, or none. Test suites change only when asked for."""
+    restored, unchanged, skipped, suites, unavailable = [], [], [], [], []
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")  # any refusal below leaves the whole project as it was
         checkpoint = _view(c, project_id, checkpoint_id)
+        saved = {e["run_id"]: e.get("test_cases") for e in _load(c, project_id, checkpoint_id)["entries"]}
+        reason = f"Restored checkpoint {checkpoint_id}: {checkpoint['name']}"[:2000]
         for entry in checkpoint["entries"]:
             run_id = entry["run_id"]
-            if not entry["differs"]:
-                unchanged.append(run_id)
-            elif entry["candidate_sha256"] is None:
+            suite = saved[run_id] if restore_test_suites and entry["suite_changed"] else None
+            if restore_test_suites and entry["suite_changed"] and suite is None:
+                unavailable.append(run_id)
+            if entry["differs"] and entry["candidate_sha256"] is None:
                 skipped.append({"run_id": run_id, "reason": "it had no candidate at the checkpoint"})
-            else:
+                continue
+            if entry["differs"]:
                 version = c.execute("SELECT max(version) FROM target_versions WHERE run_id = ? "
                                     "AND candidate_sha256 = ?", (run_id, entry["candidate_sha256"])).fetchone()[0]
-                restore_in(c, run_id, version, editor, expected.get(run_id),
-                           f"Restored checkpoint {checkpoint_id}: {checkpoint['name']}"[:2000])
+                restore_in(c, run_id, version, editor, expected.get(run_id), reason)
                 restored.append(run_id)
+            elif suite is None:
+                unchanged.append(run_id)
+            if suite is not None:
+                # A candidate restored just above has already been checked against the caller's SHA.
+                _restore_suite(c, run_id, suite, editor,
+                               entry["candidate_sha256"] if entry["differs"] else expected.get(run_id), reason)
+                suites.append(run_id)
     return {"checkpoint_id": checkpoint_id, "restored": restored, "unchanged": unchanged, "skipped": skipped,
+            "suites_restored": suites, "suites_unavailable": unavailable,
             "suite_changed": [e["run_id"] for e in checkpoint["entries"] if e["suite_changed"]],
             "runs_created_since": checkpoint["runs_created_since"]}
+
+
+def _restore_suite(conn, run_id: int, suite: list, editor: str, expected_sha: str | None, comment: str) -> None:
+    """The caller holds BEGIN IMMEDIATE. Evidence and approvals for the old suite stop applying."""
+    run = runs.get_run_v2(conn, run_id)
+    if run["status"] == "running":
+        raise api_error(409, "run_not_ready", "cannot change the test cases while the run is running",
+                        run_id=run_id)
+    if governance.sha(run["python_source"]) != expected_sha:
+        raise api_error(409, "stale_candidate", "the candidate changed since it was read; reload the run",
+                        run_id=run_id)
+    runs._set(conn, run_id, {"test_cases": suite}, origin="restore")
+    runs._invalidate(conn, run_id, f"Test suite restored by {editor}; reverification required")
+    governance.add_review(conn, run_id, editor, "needs_changes", comment, "candidate")
+    conn.execute("UPDATE repair_proposals SET status = 'stale' WHERE run_id = ? AND status = 'proposed'", (run_id,))

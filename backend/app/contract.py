@@ -5,11 +5,14 @@ a route can never change what it returns. tests/test_v2_contract.py calls every 
 a response has a field these models do not name, or a code the tables below do not list."""
 from typing import Any, Literal, Optional, Union
 
+import re
+
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 from pydantic import BaseModel, Field
 from pydantic.json_schema import models_json_schema
 
+from .security import _EXPENSIVE
 from .routers.projects import FileInfo, Snapshot
 from .schemas import Progress, RunStatus
 from .schemas_v2 import Review, Run
@@ -143,6 +146,7 @@ class ModuleSupport(BaseModel):
     issues: list[Issue]
     used_files: list[str]
     source_map: Optional[list[SourceSegment]]
+    explanation: str
 
 
 class Dependencies(BaseModel):
@@ -394,6 +398,7 @@ class RepairProposal(BaseModel):
     reason: str
     uncertainties: list[str]
     mismatched_before: int
+    context: Optional[dict]
     execution_mode_before: Optional[str]
     error_code: Optional[str]
     model: Optional[str]
@@ -491,6 +496,7 @@ class Export(BaseModel):
     reviews: list[Review]
     latest_human_decision: Optional[str]
     provenance: Provenance
+    ai_usage: list[dict]
 
 
 # ---------- checkpoints ----------
@@ -516,6 +522,7 @@ class CheckpointEntry(BaseModel):
     current_candidate_sha256: Optional[str]
     differs: bool
     suite_changed: bool
+    suite_restorable: bool
 
 
 class Checkpoint(CheckpointInfo):
@@ -533,9 +540,40 @@ class CheckpointRestored(BaseModel):
     restored: list[int]
     unchanged: list[int]
     skipped: list[SkippedRun]
+    suites_restored: list[int]
+    suites_unavailable: list[int]
     suite_changed: list[int]
     runs_created_since: list[int]
     reverification: dict[str, str]
+
+
+# ---------- usage and cancellation ----------
+
+class AiCall(BaseModel):
+    id: int
+    run_id: int
+    candidate_sha256: Optional[str]
+    operation: str
+    requested_model: str
+    model: Optional[str]
+    duration_ms: int
+    input_tokens: Optional[int]
+    output_tokens: Optional[int]
+    total_tokens: Optional[int]
+    retries: int
+    outcome: str
+    estimated_cost_usd: Optional[float]
+    created_at: str
+
+
+class AiUsage(BaseModel):
+    run_id: int
+    calls: list[AiCall]
+
+
+class RunCancel(BaseModel):
+    run_id: int
+    state: Literal["cancelled", "cancel_requested"]
 
 
 # ---------- mainframe ----------
@@ -575,6 +613,8 @@ RESPONSES: dict[tuple[str, str], Any] = {
     ("get", "/api/runs/{run_id}/export"): Export,
     ("post", "/api/runs/{run_id}/candidate"): CandidateResponse,
     ("get", "/api/runs/{run_id}/versions"): VersionList,
+    ("get", "/api/runs/{run_id}/ai-usage"): AiUsage,
+    ("post", "/api/runs/{run_id}/cancel"): RunCancel,
     ("post", "/api/runs/{run_id}/versions/{version}/restore"): VersionRestored,
     ("get", "/api/runs/{run_id}/rules"): RunRules,
     ("get", "/api/runs/{run_id}/extracted-rules"): RunExtraction,
@@ -650,6 +690,8 @@ CODES: dict[tuple[str, str], dict[int, list[str]]] = {
         404: [*_PROJECT, "checkpoint_not_found", "version_not_found"], 409: ["run_not_ready", "stale_candidate",
                                                                              "already_current"]},
     ("get", "/api/runs/{run_id}/versions"): {404: _RUN},
+    ("get", "/api/runs/{run_id}/ai-usage"): {404: _RUN},
+    ("post", "/api/runs/{run_id}/cancel"): {404: _RUN, 409: ["not_cancellable"]},
     ("post", "/api/runs/{run_id}/versions/{version}/restore"): {
         404: [*_RUN, "version_not_found"], 409: ["run_not_ready", "stale_candidate", "already_current"]},
     ("get", "/api/runs/{run_id}/rules"): {404: _RUN},
@@ -690,6 +732,8 @@ def error_codes(method: str, path: str) -> dict[int, list[str]]:
     if method in ("post", "patch"):
         add(413, "request_too_large")
         add(422, "invalid_body")
+    if method == "post" and _EXPENSIVE.fullmatch(re.sub(r"\{[a-z_]+\}", "1", path)):
+        add(429, "rate_limited")
     return codes
 
 

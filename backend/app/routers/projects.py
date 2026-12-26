@@ -9,7 +9,7 @@ from .. import checkpoints, db, pipeline_hooks
 from ..errors import api_error
 from ..pipeline.extraction import extract
 from ..projects import git_source, store
-from ..projects.dependencies import MAX_EDGES, cap_issues, inventory, resolve_module, source_refs
+from ..projects.dependencies import explain, MAX_EDGES, cap_issues, inventory, resolve_module, source_refs
 from ..projects.graph import build_graph
 from ..projects.ingest import ImportRejected, printable, validate_files
 
@@ -166,6 +166,7 @@ class CheckpointRestore(BaseModel):
     editor: str = Field(..., min_length=1, max_length=100)
     expected_candidate_sha256s: dict[int, str] = Field(
         default_factory=dict, description="current sha per run that differs, as GET returned it")
+    restore_test_suites: bool = Field(False, description="also restore test cases; give the sha of those runs too")
 
 
 @router.post("/{project_id}/checkpoints", status_code=201)
@@ -188,9 +189,10 @@ def get_checkpoint(project_id: ProjectId, checkpoint_id: CheckpointId):
 def restore_checkpoint(project_id: ProjectId, checkpoint_id: CheckpointId, body: CheckpointRestore,
                        background: BackgroundTasks):
     """Restore every run that differs, or none. Restored candidates need verification and approval again."""
-    result = checkpoints.restore(project_id, checkpoint_id, body.editor, body.expected_candidate_sha256s)
+    result = checkpoints.restore(project_id, checkpoint_id, body.editor, body.expected_candidate_sha256s,
+                                 body.restore_test_suites)
     result["reverification"] = {run_id: pipeline_hooks.request_reverify(run_id, background)
-                                for run_id in result["restored"]}
+                                for run_id in dict.fromkeys([*result["restored"], *result["suites_restored"]])}
     return result
 
 
@@ -301,5 +303,6 @@ def get_dependencies(project_id: ProjectId, snapshot_id: SnapshotQuery = None,
             raise api_error(404, "file_not_found", "no such file in this snapshot", path=printable(module_path))
         resolved = resolve_module(contents, module_path)
         result["module"] = {"path": module_path, "supported": resolved["supported"], "issues": resolved["issues"],
-                            "used_files": resolved["used_files"], "source_map": resolved["source_map"]}
+                            "used_files": resolved["used_files"], "source_map": resolved["source_map"],
+                            "explanation": explain(resolved["supported"], resolved["issues"])}
     return result

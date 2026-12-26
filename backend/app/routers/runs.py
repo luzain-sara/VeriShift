@@ -2,11 +2,11 @@ import json
 from datetime import datetime, timezone
 from typing import Annotated, Callable, Optional
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Path
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Path, Query, Response
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
-from .. import db, governance, pipeline_hooks
+from .. import cancellation, usage_store, db, governance, pipeline_hooks
 from ..encodable import has_unencodable
 from ..errors import api_error
 from ..governance import SYSTEM_TARGET
@@ -216,10 +216,21 @@ def _module_source(conn, project_id: int, snapshot_id: int, module_path: str) ->
     return resolved["source"], resolved["source_map"]
 
 
-@router.get("", response_model=list[Run])
-def list_runs():
+def list_runs() -> list[dict]:
     with db.connect() as c:
         return [db.row_to_dict(r) for r in c.execute("SELECT * FROM runs ORDER BY id DESC")]
+
+
+@router.get("", response_model=list[Run], name="list_runs", operation_id="list_runs_api_runs_get")
+def list_runs_page(response: Response,
+                   limit: Annotated[Optional[int], Query(ge=1, le=200)] = None,
+                   offset: Annotated[int, Query(ge=0, le=2**31)] = 0):
+    """Newest first. Without `limit`, every run (as before). X-Total-Count is the number of runs."""
+    with db.connect() as c:
+        response.headers["X-Total-Count"] = str(c.execute("SELECT count(*) FROM runs").fetchone()[0])
+        rows = c.execute("SELECT * FROM runs ORDER BY id DESC LIMIT ? OFFSET ?",
+                         (-1 if limit is None else limit, offset))
+        return [db.row_to_dict(r) for r in rows]
 
 
 @router.get("/{run_id}", response_model=Run)
@@ -305,6 +316,28 @@ def edit_candidate(run_id: RunId, body: CandidateEdit, background: BackgroundTas
     return {"run": Run.model_validate(run).model_dump(mode="json"), "reverification": status}
 
 
+class CancelRequest(BaseModel):
+    editor: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/{run_id}/cancel")
+def cancel_run(run_id: RunId, body: CancelRequest):
+    """Stop a queued or running modernization. A queued run stops at once. A running one stops
+    before its next stage or execution; work already in flight finishes first, so poll the run."""
+    with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        run = _get(c, run_id)
+        queued = run["status"] == RunStatus.pending.value and (run["progress"] or {}).get("stage") == "queued"
+        if not queued and run["status"] != RunStatus.running.value:
+            raise api_error(409, "not_cancellable", "only a queued or running run can be cancelled")
+        cancellation.request(run_id)
+        if queued:
+            _set(c, run_id, {"status": RunStatus.failed.value, "progress": {
+                "stage": "cancelled", "message": f"Cancelled by {body.editor} before it started.",
+                "updated_at": db.now()}})
+    return {"run_id": run_id, "state": "cancelled" if queued else "cancel_requested"}
+
+
 @router.get("/{run_id}/progress")
 def get_progress(run_id: RunId):
     with db.connect() as c:
@@ -354,6 +387,7 @@ def export_run(run_id: RunId):
         reviews = [dict(x) for x in c.execute(
             "SELECT * FROM reviews WHERE run_id = ? ORDER BY id", (run_id,))]
         provenance = build_provenance(c, r)
+        ai_usage = usage_store.listing(c, run_id)
     view = _evidence_view(r)
     doc = {
         "export_schema_version": "1",
@@ -365,6 +399,7 @@ def export_run(run_id: RunId):
         # Only decisions made since the inputs last changed are current.
         "latest_human_decision": governance.current_decision(reviews, r),
         "provenance": provenance,
+        "ai_usage": ai_usage,
     }
     return JSONResponse(doc, headers={
         "Content-Disposition": f'attachment; filename="verishift-run-{run_id}.json"'})

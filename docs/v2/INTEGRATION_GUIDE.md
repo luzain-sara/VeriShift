@@ -94,6 +94,8 @@ The OpenAPI entry of each route lists the codes it can answer.
 | `POST /api/runs/{run_id}/repair-proposals/{proposal_id}/reject` | refuse it |
 | `POST /api/runs/{run_id}/repair-proposals/{proposal_id}/cancel` | stop waiting for one |
 | `GET /api/runs/{run_id}/versions` | every candidate text |
+| `GET /api/runs/{run_id}/ai-usage` | what each Gemini request used |
+| `POST /api/runs/{run_id}/cancel` | stop a queued or running modernization |
 | `POST /api/runs/{run_id}/versions/{version}/restore` | make an earlier one current |
 | `POST /api/projects/{project_id}/checkpoints` | record each run's candidate |
 | `GET /api/projects/{project_id}/checkpoints` | list checkpoints |

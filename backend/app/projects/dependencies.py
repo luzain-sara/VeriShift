@@ -160,6 +160,16 @@ def _named(found: list[str]) -> str:
     return ", ".join(found[:MAX_CANDIDATES]) + (f" and {more} more" if more > 0 else "")
 
 
+def explain(supported: bool, issues: list[dict]) -> str:
+    """One sentence on whether a module can be modernized, naming the first reasons."""
+    shown = [i for i in issues if i["blocking"] != supported]
+    reasons = "; ".join(f"{i['path']}:{i['line']} {i['message']}" for i in shown[:3])
+    more = f" (and {len(shown) - 3} more)" if len(shown) > 3 else ""
+    if supported:
+        return "Can be modernized." if not shown else f"Can be modernized, with limits: {reasons}{more}."
+    return f"Cannot be modernized: {reasons}{more}."
+
+
 def cap_issues(issues: list[dict]) -> list[dict]:
     """At most MAX_ISSUES entries, blocking ones first, plus one that says how many are left out."""
     if len(issues) <= MAX_ISSUES:

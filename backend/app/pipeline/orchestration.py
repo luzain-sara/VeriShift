@@ -35,6 +35,10 @@ _INTELLIGENCE_CODES = frozenset({
     'invalid_response', 'candidate_syntax', 'candidate_protocol', 'candidate_dependency', 'source_mapping'})
 
 
+class RunCancelled(RuntimeError):
+    """A person asked for the run to stop."""
+
+
 def _failure_label(error: Exception) -> str:
     """Class name for the persisted message; an IntelligenceError also keeps its allowlisted code."""
     name = type(error).__name__
@@ -123,6 +127,17 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
         expected_candidate = candidate
         expected_suite = test_suite_sha256(original.test_cases or [])
 
+        def check_cancelled():
+            requested = getattr(store, 'cancel_requested', None)
+            if requested and requested(run_id):
+                raise RunCancelled('cancelled')
+
+        real_execute = execute
+
+        def checked_execute(*args, **kwargs):
+            check_cancelled()  # no new execution starts after a cancellation request
+            return real_execute(*args, **kwargs)
+
         def write(**fields):
             nonlocal expected_candidate, expected_suite
             current = store.get(run_id)
@@ -139,12 +154,15 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
         def progress(name):
             nonlocal stage
             stage = name
+            check_cancelled()
             budget.remaining_seconds()
             write(progress={'stage': name})
 
         def publish(status, report_cases):
             if baseline is None:
                 raise RuntimeError('no execution evidence available')
+            if status == 'completed':
+                check_cancelled()
             evidence = EvidenceReport(run_id=run_id, execution_mode=baseline.execution_mode,
                 candidate_sha256=source_sha256(candidate), verification=baseline,
                 mutation=mutations.report if mutations else None,
@@ -195,7 +213,7 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
         limitations.extend(note for rule in rules for note in rule.uncertainties)
         limitations.extend(protocol.uncertainties)
         progress('comparing')
-        baseline = verify(cobol, candidate, cases, execute=execute, policy=policy, budget=budget)
+        baseline = verify(cobol, candidate, cases, execute=checked_execute, policy=policy, budget=budget)
         if baseline.execution_mode == 'mock':
             limitations.append('MOCK execution evidence; no real COBOL or Python sandbox execution is established.')
         if baseline.errored:
@@ -208,7 +226,7 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
             return publish('completed', cases)
         progress('mutation_testing')
         extended = extended_mutations_enabled()
-        mutations = mutate(candidate, rules, cases, baseline=baseline, execute=execute, policy=policy, budget=budget,
+        mutations = mutate(candidate, rules, cases, baseline=baseline, execute=checked_execute, policy=policy, budget=budget,
                            extended=extended)
         limitations.extend(mutations.unresolved)
         if extended:
@@ -219,14 +237,14 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
             progress('generating_tests')
             if loan:
                 gap = strengthen(cobol, candidate, mutations, cases, rules, protocol,
-                                 gemini=gemini, execute=execute, policy=policy, budget=budget)
+                                 gemini=gemini, execute=checked_execute, policy=policy, budget=budget)
             else:
                 gap = strengthen_lines(cobol, candidate, mutations, cases, rules,
-                                       gemini=gemini, execute=execute, policy=policy, budget=budget)
+                                       gemini=gemini, execute=checked_execute, policy=policy, budget=budget)
             limitations.extend(gap.remaining_gaps)
             if list(gap.cases) != cases:
                 progress('reverifying')
-                checked = verify(cobol, candidate, list(gap.cases), execute=execute, policy=policy, budget=budget)
+                checked = verify(cobol, candidate, list(gap.cases), execute=checked_execute, policy=policy, budget=budget)
                 if checked.execution_mode != baseline.execution_mode:
                     raise ValueError('final verification provenance differs')
                 baseline = checked
@@ -235,7 +253,7 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
                     previous_mutations, mutations = mutations, None
                     progress('rescoring_mutations')
                     mutations = retest_mutations(candidate, previous_mutations, cases, baseline=baseline,
-                                                  execute=execute, policy=policy, budget=budget)
+                                                  execute=checked_execute, policy=policy, budget=budget)
                     limitations.extend(mutations.unresolved)
                 else:
                     mutations = None

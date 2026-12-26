@@ -32,6 +32,7 @@
     "decided_by": null,
     "decided_at": null,
     "diff": "--- current\n+++ proposed\n@@ -1,7 +1,7 @@\n from decimal import Decimal, ROUND_HALF_UP\n import sys\n def penalty(days):\n-    return 500 if days > 90 else 0\n+    return 500 if days > 30 else 0\n count = 0\n while True:\n     print(\"ENTER RECORD: ID|BALANCE|RATE|DAYS\")\n",
-    "verification_after": null
+    "verification_after": null,
+    "context": null
   }
 }

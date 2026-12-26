@@ -2367,6 +2367,7 @@
         "token_usage": null,
         "note": "Provider token usage and cost are not recorded."
       }
-    }
+    },
+    "ai_usage": []
   }
 }

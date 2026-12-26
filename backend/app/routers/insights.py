@@ -10,6 +10,8 @@ from ..errors import api_error
 from ..pipeline.contracts import Budget, BudgetExceeded
 from ..pipeline.extraction import extract
 from ..pipeline.intelligence import IntelligenceError
+from .. import usage_store
+from ..pipeline import usage
 from ..pipeline.contracts import is_loan_program
 from ..pipeline.proposals import propose, propose_lines
 from ..pipeline.rule_contracts import CONTRACT, suggest_contracts
@@ -70,6 +72,14 @@ def restore_version(run_id: RunId, version: ProposalId, body: RestoreRequest, ba
             "candidate_sha256": governance.sha(run["python_source"]), "reverification": status}
 
 
+@router.get("/{run_id}/ai-usage")
+def ai_usage(run_id: RunId):
+    """What each Gemini request for this run used. Values the provider did not report are null."""
+    with db.connect() as c:
+        runs.get_run_v2(c, run_id)
+        return {"run_id": run_id, "calls": usage_store.listing(c, run_id)}
+
+
 @router.get("/{run_id}/rules")
 def list_rules(run_id: RunId):
     with db.connect() as c:
@@ -117,8 +127,12 @@ def propose_contracts(run_id: RunId):
         raise api_error(409, "no_rules", "the run has no business rules yet")
     gateway = repair.open_gateway()
     try:
-        valid, rejected = suggest_contracts(run["cobol_source"], run["business_rules"], gemini=gateway,
-                                            budget=Budget(**budget_settings()))
+        with usage.collect() as calls:
+            try:
+                valid, rejected = suggest_contracts(run["cobol_source"], run["business_rules"], gemini=gateway,
+                                                    budget=Budget(**budget_settings()))
+            finally:
+                usage_store.save(run_id, run["python_source"], calls)
     except BudgetExceeded:
         raise api_error(422, "budget_exceeded", "the request budget is exhausted")
     except IntelligenceError as e:

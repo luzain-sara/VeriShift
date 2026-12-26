@@ -28,7 +28,8 @@
         "decision": null,
         "current_candidate_sha256": null,
         "differs": false,
-        "suite_changed": false
+        "suite_changed": false,
+        "suite_restorable": true
       },
       {
         "run_id": 2,
@@ -42,7 +43,8 @@
         "decision": "needs_changes",
         "current_candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
         "differs": false,
-        "suite_changed": false
+        "suite_changed": false,
+        "suite_restorable": true
       }
     ],
     "created_at": "2026-01-01T00:00:00Z",

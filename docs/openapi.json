@@ -103,54 +103,21 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "code: rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/runs": {
-      "get": {
-        "tags": [
-          "runs"
-        ],
-        "summary": "List Runs",
-        "operationId": "list_runs_api_runs_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/Run"
-                  },
-                  "type": "array",
-                  "title": "Response List Runs Api Runs Get"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "code: unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "code: forbidden_client, forbidden_host",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      },
       "post": {
         "tags": [
           "runs"
@@ -158,14 +125,14 @@
         "summary": "Create Run",
         "operationId": "create_run_api_runs_post",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/NewRun"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -227,6 +194,102 @@
           },
           "413": {
             "description": "code: request_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "code: rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "List Runs",
+        "description": "Newest first. Without `limit`, every run (as before). X-Total-Count is the number of runs.",
+        "operationId": "list_runs_api_runs_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 200,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483648,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Run"
+                  },
+                  "title": "Response List Runs Api Runs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: forbidden_client, forbidden_host",
             "content": {
               "application/json": {
                 "schema": {
@@ -513,6 +576,118 @@
           },
           "409": {
             "description": "string detail: the run is running, or 'stale: ...' candidate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "code: request_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/cancel": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Cancel Run",
+        "description": "Stop a queued or running modernization. A queued run stops at once. A running one stops\nbefore its next stage or execution; work already in flight finishes first, so poll the run.",
+        "operationId": "cancel_run_api_runs__run_id__cancel_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunCancel"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: invalid_body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: forbidden_client, forbidden_host, forbidden_origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: run_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code: not_cancellable",
             "content": {
               "application/json": {
                 "schema": {
@@ -1248,6 +1423,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "code: rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -1757,7 +1942,7 @@
             }
           },
           "429": {
-            "description": "code: import_busy",
+            "description": "code: import_busy, rate_limited",
             "content": {
               "application/json": {
                 "schema": {
@@ -2494,6 +2679,81 @@
         }
       }
     },
+    "/api/runs/{run_id}/ai-usage": {
+      "get": {
+        "tags": [
+          "run-insights"
+        ],
+        "summary": "Ai Usage",
+        "description": "What each Gemini request for this run used. Values the provider did not report are null.",
+        "operationId": "ai_usage_api_runs__run_id__ai_usage_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiUsage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: forbidden_client, forbidden_host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: run_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/runs/{run_id}/rules": {
       "get": {
         "tags": [
@@ -2860,6 +3120,16 @@
               }
             }
           },
+          "429": {
+            "description": "code: rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "502": {
             "description": "code: gemini_failed",
             "content": {
@@ -3143,6 +3413,16 @@
           },
           "413": {
             "description": "code: request_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "code: rate_limited",
             "content": {
               "application/json": {
                 "schema": {
@@ -3964,6 +4244,16 @@
               }
             }
           },
+          "429": {
+            "description": "code: rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "502": {
             "description": "code: mainframe_auth_failed, mainframe_tls_failed, mainframe_unreachable, mainframe_error, mainframe_response_too_large",
             "content": {
@@ -4000,6 +4290,21 @@
   },
   "components": {
     "schemas": {
+      "CancelRequest": {
+        "properties": {
+          "editor": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Editor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "editor"
+        ],
+        "title": "CancelRequest"
+      },
       "CandidateEdit": {
         "properties": {
           "python_source": {
@@ -4074,6 +4379,12 @@
             "type": "object",
             "title": "Expected Candidate Sha256S",
             "description": "current sha per run that differs, as GET returned it"
+          },
+          "restore_test_suites": {
+            "type": "boolean",
+            "title": "Restore Test Suites",
+            "description": "also restore test cases; give the sha of those runs too",
+            "default": false
           }
         },
         "type": "object",
@@ -5642,6 +5953,147 @@
         ],
         "title": "ValidationError"
       },
+      "AiCall": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "candidate_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Sha256"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          },
+          "requested_model": {
+            "title": "Requested Model",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "total_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Tokens"
+          },
+          "retries": {
+            "title": "Retries",
+            "type": "integer"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "estimated_cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Cost Usd"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "run_id",
+          "candidate_sha256",
+          "operation",
+          "requested_model",
+          "model",
+          "duration_ms",
+          "input_tokens",
+          "output_tokens",
+          "total_tokens",
+          "retries",
+          "outcome",
+          "estimated_cost_usd",
+          "created_at"
+        ],
+        "title": "AiCall",
+        "type": "object"
+      },
+      "AiUsage": {
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "calls": {
+            "items": {
+              "$ref": "#/components/schemas/AiCall"
+            },
+            "title": "Calls",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_id",
+          "calls"
+        ],
+        "title": "AiUsage",
+        "type": "object"
+      },
       "ApiError": {
         "properties": {
           "detail": {
@@ -5829,6 +6281,10 @@
           "suite_changed": {
             "title": "Suite Changed",
             "type": "boolean"
+          },
+          "suite_restorable": {
+            "title": "Suite Restorable",
+            "type": "boolean"
           }
         },
         "required": [
@@ -5843,7 +6299,8 @@
           "decision",
           "current_candidate_sha256",
           "differs",
-          "suite_changed"
+          "suite_changed",
+          "suite_restorable"
         ],
         "title": "CheckpointEntry",
         "type": "object"
@@ -5908,6 +6365,20 @@
             "title": "Skipped",
             "type": "array"
           },
+          "suites_restored": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Suites Restored",
+            "type": "array"
+          },
+          "suites_unavailable": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Suites Unavailable",
+            "type": "array"
+          },
           "suite_changed": {
             "items": {
               "type": "integer"
@@ -5935,6 +6406,8 @@
           "restored",
           "unchanged",
           "skipped",
+          "suites_restored",
+          "suites_unavailable",
           "suite_changed",
           "runs_created_since",
           "reverification"
@@ -6581,6 +7054,14 @@
           },
           "provenance": {
             "$ref": "#/components/schemas/Provenance"
+          },
+          "ai_usage": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Ai Usage",
+            "type": "array"
           }
         },
         "required": [
@@ -6591,7 +7072,8 @@
           "evidence_view",
           "reviews",
           "latest_human_decision",
-          "provenance"
+          "provenance",
+          "ai_usage"
         ],
         "title": "Export",
         "type": "object"
@@ -7249,6 +7731,10 @@
               }
             ],
             "title": "Source Map"
+          },
+          "explanation": {
+            "title": "Explanation",
+            "type": "string"
           }
         },
         "required": [
@@ -7256,7 +7742,8 @@
           "supported",
           "issues",
           "used_files",
-          "source_map"
+          "source_map",
+          "explanation"
         ],
         "title": "ModuleSupport",
         "type": "object"
@@ -7730,6 +8217,18 @@
             "title": "Mismatched Before",
             "type": "integer"
           },
+          "context": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context"
+          },
           "execution_mode_before": {
             "anyOf": [
               {
@@ -7825,6 +8324,7 @@
           "reason",
           "uncertainties",
           "mismatched_before",
+          "context",
           "execution_mode_before",
           "error_code",
           "model",
@@ -7975,6 +8475,28 @@
           "created_at"
         ],
         "title": "ReviewedContract",
+        "type": "object"
+      },
+      "RunCancel": {
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "cancelled",
+              "cancel_requested"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "state"
+        ],
+        "title": "RunCancel",
         "type": "object"
       },
       "RunExtraction": {

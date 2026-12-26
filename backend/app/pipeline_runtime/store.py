@@ -1,7 +1,7 @@
 """The pipeline's RunStore (app/pipeline/contracts.py), on the API's own run handlers."""
 import logging
 
-from .. import db
+from .. import cancellation, db
 from ..pipeline.orchestration import PipelineConflict
 from ..routers import runs
 from ..schemas import Run, RunResultsUpdate, RunStatus
@@ -47,6 +47,9 @@ class SqliteRunStore:
         row = runs.get_run(run_id)
         self._job, self._source, self._suite, self._claimed = run_id, row["python_source"], row["test_cases"], False
         return Run.model_validate(row)
+
+    def cancel_requested(self, run_id: int) -> bool:
+        return cancellation.requested(run_id)
 
     def settle(self, run_id: int, reason: str) -> bool:
         """After a job: make sure the run is not left pending or running. Returns True when the

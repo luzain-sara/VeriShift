@@ -38,7 +38,8 @@
         "matched": 2,
         "mismatched": 0,
         "errored": 0
-      }
+      },
+      "context": null
     }
   ]
 }

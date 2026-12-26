@@ -6,15 +6,16 @@ from typing import Optional
 
 from fastapi import HTTPException
 
-from . import db, governance
+from . import usage_store, db, governance
 from .encodable import has_unencodable
 from .errors import api_error
+from .pipeline import usage
 from .pipeline.review import observed_execution
 from .pipeline.contracts import Budget, BudgetExceeded, protocol_for
 from .pipeline.intelligence import GoogleGeminiGateway, IntelligenceError, suggest_repair
 from .pipeline.orchestration import _rules
 from .pipeline_runtime.limits import budget_settings, gateway_settings
-from .provenance import current_evidence, observed_mode
+from .provenance import extracted_view, rules_view, current_evidence, observed_mode
 from .routers import runs
 
 MAX_EVIDENCE_CASES = 10
@@ -54,6 +55,7 @@ def _too_broad(old: str, new: str) -> bool:
 def view(conn, row: dict, run: dict) -> dict:
     result = dict(row)
     result["uncertainties"] = json.loads(row["uncertainties"]) if row["uncertainties"] else []
+    result["context"] = json.loads(row["context"]) if row.get("context") else None
     result["diff"] = None
     base = conn.execute("SELECT python_source FROM target_versions WHERE run_id = ? AND candidate_sha256 = ? "
                         "ORDER BY version DESC LIMIT 1", (run["id"], row["base_sha256"])).fetchone()
@@ -156,6 +158,29 @@ def create(run_id: int, expected_sha: str, background=None) -> dict:
         return view(c, _proposal(c, run_id, proposal_id), runs.get_run_v2(c, run_id))
 
 
+def _context(run: dict, failing: list) -> dict:
+    """What a repair is based on, linked to source lines. Recorded so a reviewer can see it."""
+    with db.connect() as c:
+        extracted = extracted_view(c, run)["rules"]
+        reviewed = rules_view(c, run)
+    violations = [{"rule_id": rule["id"], "cobol_lines": rule["lines"], "provenance": contract["provenance"],
+                   "contract": contract["contract"],
+                   "cases": contract["evaluation"]["candidate"]["violating_cases"][:10]}
+                  for rule in extracted for contract in rule["contracts"]
+                  if contract["verification_status"] == "candidate_violates_contract"]
+    violations += [{"rule_id": v["rule_id"], "cobol_lines": v["cobol_lines"], "provenance": "human_reviewed",
+                    "contract": v["contract"]["contract"],
+                    "cases": v["evaluation"]["candidate"]["violating_cases"][:10]}
+                   for v in reviewed if v["verification_status"] == "candidate_violates_contract"]
+    evidence = current_evidence(run)
+    mutants = [] if evidence is None or evidence.mutation is None else [
+        {"id": m.id, "line": m.line, "description": m.description, "rule_ids": list(m.rule_ids)}
+        for m in evidence.mutation.mutants if m.status == "survived"]
+    return {"failing_case_ids": [f.test_case_id for f in failing[:MAX_EVIDENCE_CASES]],
+            "contract_violations": violations[:10], "surviving_mutants": mutants[:10],
+            "remaining_gaps": [] if evidence is None else list(evidence.limitations)[:10]}
+
+
 def _generate_quietly(*work) -> None:
     try:
         _generate(*work)
@@ -172,11 +197,20 @@ def _generate(run_id, expected_sha, gateway, budget, run, failing, proposal_id) 
             {"test_case_id": f.test_case_id, "stdin": _clip(stdin.get(f.test_case_id, "")),
              "cobol_stdout": _clip(f.cobol.stdout), "python_stdout": _clip(f.python.stdout),
              "python_stderr": _clip(f.python.stderr)} for f in failing[:MAX_EVIDENCE_CASES]]}
+        context = _context(run, failing)
+        evidence |= {k: context[k] for k in ("contract_violations", "surviving_mutants", "remaining_gaps")}
+        with db.connect() as c:
+            c.execute("UPDATE repair_proposals SET context = ? WHERE id = ?", (json.dumps(context), proposal_id))
         try:
             candidate = run["python_source"]
-            suggestion = suggest_repair(run["cobol_source"], candidate, evidence, protocol_for(run["cobol_source"]),
-                                        _rules(run["business_rules"], run["cobol_source"], candidate),
-                                        gemini=gateway, budget=budget)
+            with usage.collect() as calls:
+                try:
+                    suggestion = suggest_repair(run["cobol_source"], candidate, evidence,
+                                                protocol_for(run["cobol_source"]),
+                                                _rules(run["business_rules"], run["cobol_source"], candidate),
+                                                gemini=gateway, budget=budget)
+                finally:
+                    usage_store.save(run_id, candidate, calls)
         except BudgetExceeded:
             _fail(proposal_id, "budget_exhausted")
             raise api_error(422, "budget_exceeded", "the repair budget is exhausted", proposal_id=proposal_id)

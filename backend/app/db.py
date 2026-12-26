@@ -101,6 +101,22 @@ CREATE TABLE IF NOT EXISTS rule_contracts (
   contract TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ai_usage (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  candidate_sha256 TEXT,
+  operation TEXT NOT NULL,
+  requested_model TEXT NOT NULL,
+  model TEXT,
+  duration_ms INTEGER NOT NULL,
+  input_tokens INTEGER,
+  output_tokens INTEGER,
+  total_tokens INTEGER,
+  retries INTEGER NOT NULL,
+  outcome TEXT NOT NULL,
+  estimated_cost_usd REAL,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS repair_proposals (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
@@ -136,6 +152,7 @@ V1_COLUMNS = {
 
 
 V2_COLUMNS = {
+    "repair_proposals": {"context": "TEXT"},
     "runs": {"project_id": "INTEGER", "snapshot_id": "INTEGER", "module_path": "TEXT",
              "source_map": "TEXT", "candidate_version": "INTEGER"},
     "reviews": {"candidate_sha256": "TEXT", "suite_sha256": "TEXT", "candidate_version": "INTEGER",

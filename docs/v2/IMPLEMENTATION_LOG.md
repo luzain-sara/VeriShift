@@ -175,3 +175,14 @@ frontend or frozen dataset changes.
 
 **Test results:** 1180 passed, 16 skipped, 0 failed, with test doubles for Gemini and execution. Not run: Docker,
 GnuCOBOL, live Gemini.
+
+## Final Member 2 sprint (2026-12-26)
+
+Line contracts for `EVALUATE`, nested `IF`, arithmetic verbs and nested expressions; gap tests and test
+proposals for `ACCEPT`/`DISPLAY` programs; repair context; Gemini usage records; run cancellation; checkpoint
+suite restore; dependency explanations; opt-in rate limit; run-list paging. No Zowe adapter (see API_V2.md).
+No executor, sandbox, frontend or frozen dataset changes.
+
+**Test results:** 1193 passed, 16 skipped, 0 failed, with test doubles for Gemini and execution. Not run:
+Docker, GnuCOBOL, live Gemini, a real mainframe.
+

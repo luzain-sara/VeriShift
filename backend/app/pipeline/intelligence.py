@@ -13,6 +13,7 @@ from typing import Any, Callable
 
 from pydantic import Field
 
+from . import usage
 from .contracts import (Budget, BudgetExceeded, Contract, GeminiGateway, Modernization,
                         GenericProtocol, ProtocolSpec, ResponseT, RuleContract)
 
@@ -92,6 +93,12 @@ class GoogleGeminiGateway:
         output_allowance = max_tokens - input_allowance
         if output_allowance < 1:
             raise IntelligenceError("input_budget", "Prompt and schema exceed the combined token allowance; increase it or reduce context.")
+        started = time.monotonic()
+
+        def used(attempt, outcome, response=None):
+            usage.record(schema.__name__, self.model, duration_ms=int((time.monotonic() - started) * 1000),
+                         retries=attempt, outcome=outcome, response=response)
+
         for attempt in range(self.attempts):
             budget.reserve(api_calls=1, tokens=max_tokens)
             timeout_ms = max(1, int(min(self.request_seconds, budget.remaining_seconds()) * 1000))
@@ -115,11 +122,13 @@ class GoogleGeminiGateway:
                     budget.remaining_seconds()
                     continue
                 label = "quota" if code == 429 else "transient" if transient else "api_failure"
+                used(attempt, label)
                 raise IntelligenceError(label, "Gemini request failed; check model access, quota and backend connectivity.") from None
-            usage = getattr(getattr(response, "usage_metadata", None), "total_token_count", None)
-            if isinstance(usage, int) and usage > max_tokens:
+            reported = getattr(getattr(response, "usage_metadata", None), "total_token_count", None)
+            if isinstance(reported, int) and reported > max_tokens:
+                used(attempt, "token_overrun", response)
                 # Charge unexpected provider usage too; never hide an overrun as success.
-                budget.reserve(tokens=usage - max_tokens)
+                budget.reserve(tokens=reported - max_tokens)
                 raise IntelligenceError("token_overrun", "Gemini reported usage beyond the reserved request allowance.")
             try:
                 text = response.text
@@ -129,7 +138,9 @@ class GoogleGeminiGateway:
             except BudgetExceeded:
                 raise
             except Exception:
+                used(attempt, "invalid_response", response)
                 raise IntelligenceError("invalid_response", "Gemini returned empty or invalid structured JSON; inspect schema compatibility.") from None
+            used(attempt, "ok", response)
             if self.cache_size:
                 self._cache[key] = parsed.model_dump_json()
                 self._cache.move_to_end(key)

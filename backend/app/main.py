@@ -24,7 +24,8 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="VeriShift API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(RequestGuard)  # inside CORS, so its refusals carry CORS headers
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
-                   allow_methods=["*"], allow_headers=["*"])
+                   allow_methods=["*"], allow_headers=["*"],
+                   expose_headers=["X-Total-Count", "Retry-After"])
 app.include_router(health.router)
 app.include_router(execute.router)
 app.include_router(runs.router)
