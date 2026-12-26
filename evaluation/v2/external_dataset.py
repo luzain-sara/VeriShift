@@ -221,9 +221,11 @@ class _Executions:
         if any(r.execution_mode != "docker" for r in batch.results):
             raise RuntimeError("a result did not come from Docker; nothing may be reported")
         self.attempted += len(tests)
-        # A compile that failed or timed out stamps every case, although no program ran.
+        # A compile that failed or timed out stamps every case, although no program ran. Python is
+        # parsed only once launched: a file that does not parse ran none of its code.
         if batch.compile is None or batch.compile.status in ("ok", "not_applicable"):
-            self.ran += sum(r.status in RAN for r in batch.results)
+            self.ran += sum(r.status in RAN and (_failure(r) or {}).get("status") != "compile_error"
+                            for r in batch.results)
         return batch
 
     def summary(self) -> dict:

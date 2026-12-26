@@ -187,6 +187,9 @@ def test_each_kind_of_failure_is_recorded_separately(stand_in, dataset, monkeypa
         "wrong-expectation": "not_scored"}
     assert summary["compile_errors"] == ["doubling/syntax", "uncompilable"]
     assert summary["execution_errors"] == ["doubling/crash"]
+    # COBOL and four candidates ran both cases. The file that does not parse was launched and ran none of its code.
+    execution = programs["doubling"]["execution"]
+    assert (execution["case_executions_attempted"], execution["case_executions_ran"]) == (12, 10)
     assert "external-call" in summary["unsupported"] and "doubling/case reserved" in summary["unsupported"]
     assert summary["not_scored"] == ["wrong-expectation"]
     # nothing ran for a program that did not compile or cannot be resolved
