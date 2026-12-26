@@ -1,0 +1,77 @@
+{
+  "name": "verishift-connect",
+  "displayName": "VeriShift Connect",
+  "description": "VS Code extension for VeriShift code verification and review workflows.",
+  "version": "0.1.0",
+  "publisher": "team-nova",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onCommand:verishift.helloWorld",
+    "onView:verishift.runs"
+  ],
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "check-types": "tsc --noEmit -p ./",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "@types/vscode": "^1.150.0",
+    "@vscode/vsce": "^3.6.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.0"
+  },
+  "contributes": {
+    "configuration": {
+  "title": "VeriShift Connect",
+  "properties": {
+    "verishift.apiBaseUrl": {
+      "type": "string",
+      "default": "http://localhost:8000",
+      "description": "Base URL of the VeriShift backend API."
+    }
+  }
+},
+    "commands": [
+  {
+    "command": "verishift.helloWorld",
+    "title": "VeriShift: Show Welcome Message"
+  },
+  {
+    "command": "verishift.checkBackend",
+    "title": "VeriShift: Check Backend Connection"
+  },
+  {
+    "command": "verishift.refreshRuns",
+    "title": "VeriShift: Refresh Verification Runs"
+  }
+],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "verishift",
+          "title": "VeriShift",
+          "icon": "./resources/verishift-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "verishift": [
+        {
+          "id": "verishift.runs",
+          "name": "Verification Runs"
+        }
+      ]
+    }
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}
