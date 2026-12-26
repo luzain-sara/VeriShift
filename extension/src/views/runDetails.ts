@@ -1,0 +1,195 @@
+// Decides what the rows under a run say. No 'vscode' import: only plain data.
+// The wording rules follow Studio (frontend/src/lib/runState.ts), so both
+// clients describe the same run in the same way.
+import {
+    EvidenceView,
+    MutationReport,
+    VerificationReport,
+    VerificationRun
+} from '../models/run';
+
+export type SourceKind = 'cobol' | 'python';
+
+export interface DetailRow {
+    label: string;
+    description?: string;
+    tooltip?: string;
+    icon: string;
+    /** Set when clicking the row opens this source. */
+    opens?: SourceKind;
+}
+
+export function describeRun(
+    run: VerificationRun,
+    view: EvidenceView
+): DetailRow[] {
+    return [
+        progressRow(run),
+        {
+            label: 'COBOL source',
+            tooltip: 'Open the original COBOL (read-only)',
+            icon: 'file-code',
+            opens: 'cobol'
+        },
+        run.python_source
+            ? {
+                label: 'Generated Python',
+                tooltip: 'Open the current Python candidate (read-only)',
+                icon: 'file-code',
+                opens: 'python'
+            }
+            : {
+                label: 'Generated Python',
+                description: 'not available yet',
+                icon: 'circle-slash'
+            },
+        verificationRow(run, view),
+        mutationRow(run, view)
+    ];
+}
+
+function progressRow(run: VerificationRun): DetailRow {
+    const progress = run.progress;
+    if (!progress) {
+        return { label: 'Progress', description: run.status, icon: 'pulse' };
+    }
+
+    const words = progress.stage.replace(/_/g, ' ');
+    const counts = progress.total
+        ? ` (${progress.completed ?? 0}/${progress.total})`
+        : '';
+
+    return {
+        label: 'Progress',
+        description: words + counts,
+        tooltip: progress.message || undefined,
+        icon: 'pulse'
+    };
+}
+
+function verificationRow(run: VerificationRun, view: EvidenceView): DetailRow {
+    const label = 'Verification';
+    const report = currentReport<VerificationReport>(view, 'verification');
+
+    const unavailable = noResult(label, run, view, report);
+    if (unavailable) {
+        return unavailable;
+    }
+
+    const { total, matched, mismatched, errored, cases, execution_mode } =
+        report as VerificationReport;
+    if (total === 0) {
+        return { label, description: 'nothing compared', icon: 'warning' };
+    }
+
+    const verified = new Set(cases.map((item) => item.test_case_id));
+    const missing = (run.test_cases ?? [])
+        .map((item) => item.id)
+        .filter((id) => !verified.has(id));
+
+    const parts = [`${matched}/${total} matched`];
+    if (mismatched) { parts.push(`${mismatched} differ`); }
+    if (errored) { parts.push(`${errored} not compared`); }
+    if (missing.length) { parts.push(`${missing.length} not verified yet`); }
+
+    const failed = matched !== total;
+    const incomplete =
+        missing.length > 0 ||
+        run.status !== 'completed' ||
+        execution_mode === 'mock';
+
+    return withMockLabel(execution_mode, {
+        label,
+        description: parts.join(', '),
+        tooltip:
+            'Matching outputs do not prove that the programs are equivalent. ' +
+            'A person must review the result.',
+        icon: failed ? 'error' : incomplete ? 'warning' : 'pass'
+    });
+}
+
+function mutationRow(run: VerificationRun, view: EvidenceView): DetailRow {
+    const label = 'Mutation testing';
+    const report = currentReport<MutationReport>(view, 'mutation');
+
+    const unavailable = noResult(label, run, view, report);
+    if (unavailable) {
+        return unavailable;
+    }
+
+    const mutation = report as MutationReport;
+    // Invalid mutants do not count, as in the backend's score.
+    const valid = mutation.total - mutation.invalid;
+    if (valid === 0) {
+        return { label, description: 'no valid mutants', icon: 'warning' };
+    }
+
+    return withMockLabel(mutation.execution_mode, {
+        label,
+        description: `${mutation.killed}/${valid} killed`,
+        tooltip:
+            `Survived: ${mutation.survived}, timed out: ${mutation.timeout}, ` +
+            `suspected equivalent: ${mutation.suspected_equivalent}, ` +
+            `invalid (not counted): ${mutation.invalid}.\n` +
+            'A surviving mutant is a deliberate bug that the tests missed.',
+        icon: 'beaker'
+    });
+}
+
+/** The row to show when there is no usable, current result; else undefined. */
+function noResult(
+    label: string,
+    run: VerificationRun,
+    view: EvidenceView,
+    report: unknown
+): DetailRow | undefined {
+    if (run.status === 'running') {
+        return { label, description: 'in progress', icon: 'sync' };
+    }
+    if (!report) {
+        return { label, description: 'not run yet', icon: 'circle-outline' };
+    }
+    if (view.stale) {
+        return {
+            label,
+            description: 'out of date',
+            tooltip: view.stale_reasons.join('\n'),
+            icon: 'warning'
+        };
+    }
+    if (!isV1(report)) {
+        return {
+            label,
+            description: 'unknown report format',
+            tooltip: 'This run has an old report that cannot be summarised.',
+            icon: 'question'
+        };
+    }
+    return undefined;
+}
+
+/** The evidence report holds the final results; the others are a fallback. */
+function currentReport<T>(
+    view: EvidenceView,
+    kind: 'verification' | 'mutation'
+): T | undefined {
+    const nested = isV1(view.evidence)
+        ? (view.evidence as Record<string, unknown>)[kind]
+        : undefined;
+    return (nested ?? view[kind] ?? undefined) as T | undefined;
+}
+
+function isV1(report: unknown): boolean {
+    return (report as { schema_version?: unknown } | null | undefined)
+        ?.schema_version === '1';
+}
+
+function withMockLabel(mode: string, row: DetailRow): DetailRow {
+    return mode === 'mock'
+        ? {
+            ...row,
+            description: `MOCK: ${row.description}`,
+            tooltip: `Mock result: no real program was executed.\n${row.tooltip}`
+        }
+        : row;
+}

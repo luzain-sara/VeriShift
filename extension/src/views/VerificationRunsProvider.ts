@@ -1,14 +1,25 @@
 ﻿
 import * as vscode from 'vscode';
-import {
-    VeriShiftApiClient,
-    VerificationRun
-} from '../api/client';
+import { VeriShiftApiClient } from '../api/client';
 import { errorMessage, errorTitle } from '../api/request';
+import { VerificationRun } from '../models/run';
+import { describeRun } from './runDetails';
 
 export type RunsResult =
     | { ok: true; runs: VerificationRun[] }
     | { ok: false; title: string; message: string };
+
+/** A run in the list. Expanding it shows its details. */
+class RunItem extends vscode.TreeItem {
+    constructor(readonly run: VerificationRun) {
+        super(
+            run.name || `Run ${run.id}`,
+            vscode.TreeItemCollapsibleState.Collapsed
+        );
+        // A stable id keeps the run expanded when the list is refreshed.
+        this.id = `run-${run.id}`;
+    }
+}
 
 export class VerificationRunsProvider
     implements vscode.TreeDataProvider<vscode.TreeItem> {
@@ -29,7 +40,13 @@ export class VerificationRunsProvider
         return element;
     }
 
-    async getChildren(): Promise<vscode.TreeItem[]> {
+    async getChildren(element?: vscode.TreeItem): Promise<vscode.TreeItem[]> {
+        if (element) {
+            return element instanceof RunItem
+                ? this.getDetails(element.run.id)
+                : [];
+        }
+
         const result = await (this.latest ??= this.load());
 
         if (result.ok) {
@@ -48,10 +65,7 @@ export class VerificationRunsProvider
             }
 
             return runs.map((run: VerificationRun) => {
-                const item = new vscode.TreeItem(
-                    run.name || `Run ${run.id}`,
-                    vscode.TreeItemCollapsibleState.None
-                );
+                const item = new RunItem(run);
 
                 item.description = run.status;
                 item.tooltip = `Run ID: ${run.id}\nCreated: ${run.created_at}`;
@@ -67,15 +81,36 @@ export class VerificationRunsProvider
             });
 
         } else {
-            const errorItem = new vscode.TreeItem(
-                result.title,
-                vscode.TreeItemCollapsibleState.None
-            );
+            return [errorItem(result.title, result.message)];
+        }
+    }
 
-            errorItem.tooltip = result.message;
-            errorItem.iconPath = new vscode.ThemeIcon('warning');
+    private async getDetails(runId: number): Promise<vscode.TreeItem[]> {
+        try {
+            const [run, evidence] = await Promise.all([
+                this.apiClient.getRun(runId),
+                this.apiClient.getEvidence(runId)
+            ]);
 
-            return [errorItem];
+            return describeRun(run, evidence).map((row) => {
+                const item = new vscode.TreeItem(
+                    row.label,
+                    vscode.TreeItemCollapsibleState.None
+                );
+                item.description = row.description;
+                item.tooltip = row.tooltip;
+                item.iconPath = new vscode.ThemeIcon(row.icon);
+                if (row.opens) {
+                    item.command = {
+                        command: 'verishift.openRunSource',
+                        title: 'Open Source',
+                        arguments: [runId, row.opens]
+                    };
+                }
+                return item;
+            });
+        } catch (error) {
+            return [errorItem(errorTitle(error), errorMessage(error))];
         }
     }
 
@@ -99,4 +134,14 @@ export class VerificationRunsProvider
             };
         }
     }
+}
+
+function errorItem(title: string, message: string): vscode.TreeItem {
+    const item = new vscode.TreeItem(
+        title,
+        vscode.TreeItemCollapsibleState.None
+    );
+    item.tooltip = message;
+    item.iconPath = new vscode.ThemeIcon('warning');
+    return item;
 }

@@ -21,7 +21,7 @@ const fake = {
     ThemeIcon: class {
         constructor(readonly id: string) {}
     },
-    TreeItemCollapsibleState: { None: 0 },
+    TreeItemCollapsibleState: { None: 0, Collapsed: 1 },
     EventEmitter: class {
         private readonly listeners: (() => void)[] = [];
         event = (listener: () => void) => { this.listeners.push(listener); };

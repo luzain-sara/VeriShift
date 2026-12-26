@@ -1,17 +1,11 @@
 
 import * as vscode from 'vscode';
+import { EvidenceView, VerificationRun } from '../models/run';
 import { ApiError, getJson } from './request';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 // The health route asks Docker for its status, which can be slow.
 const HEALTH_TIMEOUT_MS = 30_000;
-
-export interface VerificationRun {
-    id: number;
-    name: string;
-    status: 'pending' | 'running' | 'completed' | 'failed';
-    created_at: string;
-}
 
 export class VeriShiftApiClient {
     private get baseUrl(): string {
@@ -42,5 +36,21 @@ export class VeriShiftApiClient {
         }
 
         return runs as VerificationRun[];
+    }
+
+    async getRun(id: number): Promise<VerificationRun> {
+        return getJson(
+            this.baseUrl,
+            `/api/runs/${id}`,
+            DEFAULT_TIMEOUT_MS
+        ) as Promise<VerificationRun>;
+    }
+
+    async getEvidence(id: number): Promise<EvidenceView> {
+        return getJson(
+            this.baseUrl,
+            `/api/runs/${id}/evidence`,
+            DEFAULT_TIMEOUT_MS
+        ) as Promise<EvidenceView>;
     }
 }

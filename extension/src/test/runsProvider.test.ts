@@ -3,22 +3,25 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { AddressInfo } from 'node:net';
 import { after, before, beforeEach, test } from 'node:test';
-import type { ThemeIcon } from 'vscode';
+import type { ThemeIcon, Uri } from 'vscode';
 import { VeriShiftApiClient } from '../api/client';
+import { RunSourceProvider } from '../views/RunSourceProvider';
 import { VerificationRunsProvider } from '../views/VerificationRunsProvider';
 
 // MOCK DATA: only the fields the view reads.
 const mockRun = {
-    id: 7, name: 'Loan', status: 'completed', created_at: '2026-01-01T00:00:00Z'
+    id: 7, name: 'Loan', status: 'completed', created_at: '2026-01-01T00:00:00Z',
+    cobol_source: 'STOP RUN.', python_source: null
 };
 
 let status = 200;
 let body: unknown = [];
 let requests = 0;
-const server = createServer((_req, res) => {
+let routes: Record<string, unknown> = {};
+const server = createServer((req, res) => {
     requests += 1;
     res.statusCode = status;
-    res.end(JSON.stringify(body));
+    res.end(JSON.stringify(routes[req.url ?? ''] ?? body));
 });
 
 before(async () => {
@@ -35,6 +38,7 @@ beforeEach(() => {
     status = 200;
     body = [];
     requests = 0;
+    routes = {};
 });
 
 const newProvider = () =>
@@ -85,4 +89,51 @@ test('refresh reports failure, then recovery, and redraws', async () => {
     assert.equal((await provider.getChildren())[0].label, 'Loan');
     assert.equal(redraws, 2);
     assert.equal(requests, 2, 'the view reuses the result of the refresh');
+});
+
+const noEvidence = {
+    evidence: null, verification: null, mutation: null,
+    stale: false, stale_reasons: []
+};
+
+test('expanding a run shows its details and links the source', async () => {
+    routes = {
+        '/api/runs': [mockRun],
+        '/api/runs/7': mockRun,
+        '/api/runs/7/evidence': noEvidence
+    };
+    const provider = newProvider();
+    const [run] = await provider.getChildren();
+    const details = await provider.getChildren(run);
+
+    assert.deepEqual(details.map((item) => item.label), [
+        'Progress', 'COBOL source', 'Generated Python',
+        'Verification', 'Mutation testing'
+    ]);
+    assert.deepEqual(details[1].command?.arguments, [7, 'cobol']);
+    assert.equal(details[2].command, undefined);
+    assert.deepEqual(await provider.getChildren(details[0]), []);
+});
+
+test('a run that cannot be loaded shows the reason under it', async () => {
+    body = [mockRun];
+    const provider = newProvider();
+    const [run] = await provider.getChildren();
+
+    status = 404;
+    body = { detail: 'run not found' };
+    const [item] = await provider.getChildren(run);
+    assert.equal(item.label, 'Backend error 404');
+    assert.match(String(item.tooltip), /run not found/);
+});
+
+test('source documents hold the text of the run', async () => {
+    routes = { '/api/runs/7': mockRun };
+    const provider = new RunSourceProvider(new VeriShiftApiClient());
+    const read = (path: string) =>
+        provider.provideTextDocumentContent({ path } as Uri);
+
+    assert.equal(await read('/run-7.cbl'), 'STOP RUN.');
+    await assert.rejects(read('/run-7.py'), /no Python candidate yet/);
+    await assert.rejects(read('/other.txt'), /Unknown VeriShift document/);
 });

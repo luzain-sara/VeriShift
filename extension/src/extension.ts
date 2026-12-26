@@ -2,6 +2,8 @@
 import { VerificationRunsProvider } from './views/VerificationRunsProvider';
 import { VeriShiftApiClient } from './api/client';
 import { errorMessage } from './api/request';
+import { RunSourceProvider } from './views/RunSourceProvider';
+import { SourceKind } from './views/runDetails';
 export function activate(context: vscode.ExtensionContext): void {
     const apiClient = new VeriShiftApiClient();
 
@@ -42,10 +44,35 @@ const checkBackendCommand = vscode.commands.registerCommand(
             treeDataProvider: runsProvider
         }
     );
+    const sourceProvider = new RunSourceProvider(apiClient);
+    const sourceRegistration =
+        vscode.workspace.registerTextDocumentContentProvider(
+            RunSourceProvider.scheme,
+            sourceProvider
+        );
+
+    // Used by the rows under a run. It needs arguments, so it is not listed
+    // in package.json and does not appear in the Command Palette.
+    const openSourceCommand = vscode.commands.registerCommand(
+        'verishift.openRunSource',
+        async (runId: number, kind: SourceKind) => {
+            try {
+                await sourceProvider.open(runId, kind);
+            } catch (error) {
+                vscode.window.showErrorMessage(
+                    `VeriShift: ${errorMessage(error)}`
+                );
+            }
+        }
+    );
+
     const refreshRunsCommand = vscode.commands.registerCommand(
     'verishift.refreshRuns',
     async () => {
         const result = await runsProvider.refresh();
+        if (result.ok) {
+            sourceProvider.refreshOpenDocuments();
+        }
 
         if (result.ok) {
             vscode.window.showInformationMessage(
@@ -62,6 +89,8 @@ const checkBackendCommand = vscode.commands.registerCommand(
     helloCommand,
     checkBackendCommand,
     refreshRunsCommand,
+    openSourceCommand,
+    sourceRegistration,
     runsView
 );
 }
