@@ -28,6 +28,20 @@ A host-side timeout is recorded as `timeout` without confirming that the program
 therefore counts as execution, and can enter mutation results. Reproduce: make `docker run` sleep past the case
 limit and call `sandbox.run_case`. The fix belongs in `backend/app/executor/sandbox.py`; it is not in this branch.
 
+## Member 1 (Luzain): summary
+
+- **Code:** `rach/m2-backend`, last code change `24a266c`. Setup is step 0 below.
+- **To validate:** real Docker on `24a266c` or later (CI ran `2a0776d`; only coverage counting and documents changed
+  since), Docker Desktop on Windows, and every live Gemini step (5 and 6). `sandbox-real-docker.yml` does not run on
+  pushes to this branch: run steps 2 and 3.
+- **Your defect:** the sandbox `timeout` issue above.
+- **Independent evaluation:** [EXTERNAL_DATASETS.md](../../evaluation/v2/EXTERNAL_DATASETS.md); the cases must come
+  from someone other than the backend author.
+- **Studio:** see "Studio" below (execution badge and candidate SHA).
+- **Limits:** subset COBOL parser; contracts and translation only for `loan-processing-v1`; a `CALL` to another file
+  is unsupported; public GitHub only; z/OSMF untested on a real system; one shared token, no user accounts or roles,
+  no rate limiting; one backend process.
+
 ## Member 1 (Luzain): runbook
 
 Commands are PowerShell from the repository root unless a step says otherwise. On Linux use `.venv/bin/python`,
@@ -249,10 +263,11 @@ candidate, review. Use `localhost`, not `127.0.0.1`, for port 5173: the dev serv
    [API_V2.md](API_V2.md) for what restoring does not bring back.
 3. **Git import over the network:** `POST /api/projects/{project_id}/import-git` with a public repository;
    `commit_sha` must match GitHub.
-4. **Pipeline files to review:** existing files changed are `pipeline/orchestration.py` (extended flag,
-   accounting note) and `pipeline/mutation.py` (extended operators). `cobol_syntax.py`, `extraction.py`,
-   `proposals.py` and `rule_contracts.py` in `pipeline/` are new. `pipeline_runtime/`, `executor/`, `sandbox/`
-   and `frontend/` were not edited.
+4. **Files to review:** existing backend files changed since `main` are `config.py`, `db.py`, `main.py`,
+   `routers/runs.py`, `pipeline/orchestration.py` (extended flag, accounting note), `pipeline/mutation.py`
+   (extended operators) and `pipeline/review.py` (coverage reports only what ran). `cobol_syntax.py`,
+   `extraction.py`, `proposals.py` and `rule_contracts.py` in `pipeline/` are new. `pipeline_runtime/`,
+   `executor/`, `sandbox/` and `frontend/` were not edited.
 
 ## Mainframe validation: pending
 
@@ -311,6 +326,19 @@ backend from the extension host; a webview would need a CORS entry.
   origins `restore` and `checkpoint`.
 - **Mainframe:** offer the import only when `GET /api/mainframe/status` says `configured`. Never ask the user
   for mainframe credentials; they are server configuration.
+
+**Endpoints:** `POST /api/projects`, `.../import`, `.../import-git`, `.../import-zosmf`, `GET .../dependencies`,
+`.../graph`, `.../rules`; `POST /api/runs`, `GET /api/runs/{id}/progress`, `/evidence`, `/rules`, `/test-proposals`,
+`/versions`; `.../repair-proposals` with `/apply`, `/reject`, `/cancel`.
+
+**Candidate SHA:** `candidate_sha256` from `.../evidence`; which calls require it is in INTEGRATION_GUIDE section 4.5.
+
+**Repair status:** `generating`, `proposed`, `applied`, `rejected`, `stale`, `failed`, `cancelled`. After applying,
+`verification_after.status` is `pending`, `executed`, `incomplete`, `not_executed` or `superseded`.
+
+**Authentication and errors:** without `VERISHIFT_API_TOKEN` only loopback requests are answered; with it send
+`Authorization: Bearer <token>`. v2 errors are `{"detail": {"code", "message"}}`; schema errors are a list; v1 run
+routes and stale reviews or edits use a string. Codes: "Errors on v2 routes" in [API_V2.md](API_V2.md).
 
 ## Studio
 
