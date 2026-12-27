@@ -73,7 +73,8 @@ export class VerificationRunsProvider
                 item.tooltip = `Run ID: ${run.id}\nCreated: ${run.created_at}`;
 
                 item.iconPath = new vscode.ThemeIcon(
-                    run.status === 'completed' ? 'check' :
+                    // Not a tick: a finished run may have failed verification.
+                    run.status === 'completed' ? 'circle-filled' :
                     run.status === 'failed' ? 'error' :
                     run.status === 'running' ? 'sync~spin' :
                     'circle-outline'

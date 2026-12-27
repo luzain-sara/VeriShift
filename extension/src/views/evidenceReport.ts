@@ -5,10 +5,11 @@ import {
     ExtractedRule,
     MutationReport,
     Review,
+    TestCase,
     VerificationReport,
     VerificationRun
 } from '../models/run';
-import { findings } from '../services/findings';
+import { caseProblems, findings } from '../services/findings';
 import { currentReport, describeRun, isV1 } from './runDetails';
 
 const MAX_DIFFS_PER_CASE = 20;
@@ -73,7 +74,8 @@ export function evidenceMarkdown(
                 escape(finding.problems.join(' '))));
     }
     if (isV1(verification)) {
-        lines.push(...verificationSection(verification as VerificationReport));
+        lines.push(...verificationSection(
+            verification as VerificationReport, run.test_cases));
     }
     if (isV1(mutation)) {
         lines.push(...mutationSection(mutation as MutationReport));
@@ -85,7 +87,7 @@ export function evidenceMarkdown(
     lines.push(...section('Business rules', run.business_rules, (rule) =>
         `**${escape(rule.id ?? '?')}** ${escape(rule.description ?? '')}` +
         (rule.cobol_lines?.length
-            ? ` (COBOL lines ${escape(rule.cobol_lines.join('-'))})`
+            ? ` (COBOL ${escape(lineRange(rule.cobol_lines))})`
             : '')));
     lines.push(...section(
         'Rules read from the COBOL (not reviewed)',
@@ -111,17 +113,27 @@ export function evidenceMarkdown(
     return lines.join('\n');
 }
 
+/** "line 4" or "lines 4\-9" (escaped by the caller). */
+function lineRange(numbers: number[]): string {
+    const first = numbers[0];
+    const last = numbers[numbers.length - 1];
+    return first === last ? `line ${first}` : `lines ${first}-${last}`;
+}
+
 function sourceReference(rule: ExtractedRule): string {
     const places = rule.source_refs?.length
         ? rule.source_refs.map((ref) =>
-            `${ref.path} lines ${ref.start_line}-${ref.end_line}`)
+            `${ref.path} ${lineRange([ref.start_line, ref.end_line])}`)
         : rule.lines?.length
-            ? [`lines ${rule.lines[0]}-${rule.lines[rule.lines.length - 1]}`]
+            ? [lineRange(rule.lines)]
             : [];
     return places.length ? ` (${escape(places.join(', '))})` : '';
 }
 
-function verificationSection(report: VerificationReport): string[] {
+function verificationSection(
+    report: VerificationReport,
+    testCases: TestCase[] | null | undefined
+): string[] {
     const lines = [
         '## Test cases',
         '',
@@ -137,7 +149,15 @@ function verificationSection(report: VerificationReport): string[] {
         if (item.verdict === 'match') {
             continue;
         }
-        lines.push(`### ${escape(item.test_case_id)}: ${escape(item.verdict)}`, '');
+        lines.push(
+            `### ${escape(item.test_case_id)}: ` +
+            escape(item.verdict.replace(/_/g, ' ')),
+            '');
+        // A crash or timeout has no differences to list, so say what happened.
+        if (item.diffs.length === 0) {
+            const testCase = testCases?.find((t) => t.id === item.test_case_id);
+            lines.push(escape(caseProblems(item, testCase).join(' ')), '');
+        }
         for (const diff of item.diffs.slice(0, MAX_DIFFS_PER_CASE)) {
             const where = diff.line ? `, line ${diff.line}` : '';
             lines.push(

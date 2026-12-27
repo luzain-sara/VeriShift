@@ -50,7 +50,7 @@ test('shows runs', async () => {
 
     assert.equal(item.label, 'Loan');
     assert.equal(item.description, 'completed');
-    assert.equal((item.iconPath as ThemeIcon).id, 'check');
+    assert.equal((item.iconPath as ThemeIcon).id, 'circle-filled');
 });
 
 test('shows the empty state', async () => {
