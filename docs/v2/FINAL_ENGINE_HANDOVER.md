@@ -9,13 +9,15 @@ For Luzain and Vaishnavi. Phase 8A and 8C are complete. This handover covers the
 | `feature/engine` at `81c7388` | Adds the read-only dataset member and USS file endpoints used by Connect. |
 | `integration-engine-plus-v2` at `50f2523` | Pushed. Includes staged modernization, re-verification, deployment, and the environment-gated Gemini job. [Commit](https://github.com/luzain-sara/VeriShift/commit/50f2523224509558e60f10d2d255f667927a77cb) |
 | `studio-final` at `422b1f8` | Studio approval display fix and browser workflow coverage. |
-| `studio-hardened-validation` | Integrates both commits. Studio's Docker browser check runs in the job that receives no Gemini key. |
+| `studio-hardened-validation` at `80c7d61` (validation commit) | Integrates both commits. Studio's real-browser Docker check passed in the job that receives no Gemini key. [Studio CI](https://github.com/luzain-sara/VeriShift/actions/runs/52156600112) |
 | `feature/connect-explorer` at `2001068` | Connect reads the newer approval contract and can request re-verification. |
 | `main` at `d863b4c` | Release baseline. |
 
-The hardened commit's `validate` and `gemini` jobs both reported success. The `validate` job runs backend tests, fixture compilation and the banking reference suite with real Docker. The Gemini job permits a successful exit when the key is absent. No Gemini benchmark artifact was visible when checked. [Hardened CI run](https://github.com/luzain-sara/VeriShift/actions/runs/52155028440)
+The hardened commit's `validate` and `gemini` jobs both reported success. The validation job reported 1,663 backend and evaluation test cases, with zero failures and three skips (two Windows-specific and one requiring a pre-existing development database). The Gemini job explicitly reported that translation did not run because the environment key was absent. [Hardened CI run](https://github.com/luzain-sara/VeriShift/actions/runs/52155028440)
 
-The earlier documented Docker results use hand-written candidates. ACCTPOST matched 18/18 cases, killed 15/15 mutants, and extracted 19 rules. INTPOST matched 12/12 cases, killed 7/10 mutants, and extracted 8 rules. Both seeded defects were detected and blocked from deployment. The mainframe deployment in that run used the stand-in. [Recorded validation](MAINFRAME_ROUNDTRIP.md#validation-status)
+The hardened run's Docker banking results use hand-written candidates. ACCTPOST matched 18/18 cases, killed 15/15 mutants, and extracted 19 rules. INTPOST matched 12/12 cases, killed 7/10 mutants, and extracted 8 rules. Both seeded defects each produced one mismatch and received HTTP 409 for approval and deployment. The mainframe deployment used the stand-in. [Banking CI job](https://github.com/luzain-sara/VeriShift/actions/runs/52155028440/job/161274612028)
+
+The integrated CI run passed. The browser reported 13 checks passed with zero console or request errors. Its UI verification matched 17/17 cases for ACCTPOST and 10/10 for INTPOST, and the seeded ACCTPOST defect produced one mismatch. The separate banking step reproduced the 18/18 and 12/12 results above. The Studio job skipped Gemini and confirmed the UI explains why conversion is unavailable without a key. [Studio CI job](https://github.com/luzain-sara/VeriShift/actions/runs/52156600112/job/161279605253) · [Evidence artifact](https://github.com/luzain-sara/VeriShift/actions/runs/52156600112/artifacts/17995705498)
 
 ## Studio and Connect contract
 
