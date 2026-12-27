@@ -221,15 +221,14 @@ They stay in the score.
 **Gemini translation of this repository: not run** (no API key was available). Nothing here shows that the
 Engine can convert it. To run it:
 
-1. Repository owner: GitHub → Settings → Secrets and variables → Actions → New repository secret
-   `GEMINI_API_KEY`. Optional variable `GEMINI_MODEL` (default `gemini-3.5-flash-lite`). Never put the key in
-   a file or a chat.
-2. Actions → "Engine validation (real Docker)" → Re-run all jobs.
-3. Read the `gemini` and `repaired` notices; the exact candidates are in the `engine-validation` artifact
-   under `banking-generated/`.
+1. Luzain verifies that GitHub's `gemini` environment can require reviewers and restrict deployments to
+   `integration-engine-plus-v2`. Use an environment-scoped `GEMINI_API_KEY` only after verifying both protections.
+   Set `GEMINI_MODEL` to the model validated in Phase 8A and 8C. If the protections are unavailable, use the local
+   Docker procedure below.
+2. Check the `gemini-validation` artifact for `banking-gemini-report.json` and `banking-generated/`.
+   A green job without these files does not establish Gemini execution.
 
-On a Docker host instead: set both variables in the shell, then
-`python tools/banking_validation.py --gemini --report banking-gemini-report.json`.
+On a trusted Docker host, follow [the final Engine handover](FINAL_ENGINE_HANDOVER.md#trusted-host-validation).
 
 ## Live z/OS check with Zowe CLI (not yet run anywhere)
 

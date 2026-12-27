@@ -189,6 +189,8 @@ export interface EvidenceView {
   stale: boolean;
   stale_reasons: string[];
   trust: EvidenceTrust;
+  /** True only for a current approve of verified, real-sandbox evidence. Absent on older backends. */
+  acceptance?: { verification_state: string; verified_acceptance: boolean } | null;
 }
 
 export interface Health { status: string; docker: { available: boolean; detail: string }; translation?: { available: boolean; model: string | null } }

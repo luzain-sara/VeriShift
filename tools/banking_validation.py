@@ -114,13 +114,24 @@ def main() -> int:
 
             def record(kind, stem, run, view):
                 """One generated (or repaired) candidate, saved byte for byte, with what was observed."""
+                exported = api.get(f"/api/runs/{run['id']}/export")
+                exported.raise_for_status()
+                document = exported.json()
+                if document["evidence_view"]["trust"] != view["trust"] or (
+                    document["evidence_view"]["candidate_sha256"] != view["candidate_sha256"]
+                ):
+                    raise RuntimeError(f"{stem}: candidate evidence changed during export")
+                output = Path(args.out)
+                output.mkdir(parents=True, exist_ok=True)
+                evidence_file = output / f"{stem}.{kind}.evidence.json"
+                evidence_file.write_bytes(exported.content)
                 source = run.get("python_source")
                 if source:
-                    Path(args.out).mkdir(parents=True, exist_ok=True)
-                    Path(args.out, f"{stem}.{kind}.py").write_bytes(source.encode("utf-8"))
+                    (output / f"{stem}.{kind}.py").write_bytes(source.encode("utf-8"))
                 execution, mutation, evidence = view["execution"], view["mutation"] or {}, view["evidence"] or {}
                 cases_view = (view["verification"] or {}).get("cases", [])
                 return {"program": stem, "kind": kind, "candidate_sha256": view["candidate_sha256"],
+                        "evidence_file": evidence_file.name,
                         "status": run["status"], "progress": run.get("progress"),
                         "rules": len(run.get("business_rules") or []),
                         "verification_state": view["acceptance"]["verification_state"],
@@ -273,12 +284,8 @@ def main() -> int:
     for e in report["generated"]:
         line = json.dumps({k: v for k, v in e.items() if k != "limitations"}) + \
             " limitations=" + json.dumps(e["limitations"])[:1500]
-        source = Path(args.out, f"{e['program']}.{e['kind']}.py")
         if os.environ.get("GITHUB_ACTIONS"):
             print(f"::notice title={e['kind']} {e['program']}::{line}")
-            if source.is_file():
-                text = source.read_text(encoding="utf-8").replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-                print(f"::notice title=source {e['kind']} {e['program']}::{text}")
         else:
             print(line)
     for problem in problems:

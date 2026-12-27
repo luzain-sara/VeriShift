@@ -28,7 +28,8 @@ export function Decide() {
         <div><dt>Evidence</dt><dd className={ready ? "" : "tone-warn"}>{s.view?.stale ? "Stale" : run.verification ? "Matches this candidate" : "Not verified"}</dd></div>
         <div><dt>Differences</dt><dd className={f.failed.length ? "tone-bad" : ""}>{run.verification ? f.failed.length : "not verified"}</dd></div>
         <div><dt>Surviving mutants</dt><dd className={f.survivors.length ? "tone-warn" : ""}>{run.mutation ? f.survivors.length : "not run"}</dd></div>
-        <div><dt>Status</dt><dd>{decision ? decisionLabel(decision) : "Awaiting review"}</dd></div>
+        <div><dt>Status</dt><dd role="status" aria-label="Review status">{decision !== "approve" ? (decision ? decisionLabel(decision) : "Awaiting review")
+          : s.view?.acceptance?.verified_acceptance && !s.unsaved ? "Verified and approved" : "Accepted, verification not confirmed"}</dd></div>
       </dl>
       {blockers.length > 0 && <div role="status"><p className="note">Accept is unavailable:</p><ul className="plain">{blockers.map((b) => <li key={b} className="tone-warn">{b}</li>)}</ul></div>}
       <div className="live-form">

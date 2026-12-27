@@ -2,7 +2,7 @@ name: Engine validation (real Docker)
 
 on:
   push:
-    branches: [feature/engine, integration-engine-plus-v2]
+    branches: [feature/engine, integration-engine-plus-v2, studio-final, studio-hardened-validation]
   workflow_dispatch:
 
 permissions:
@@ -28,6 +28,15 @@ jobs:
           pip install -r backend/requirements.txt -r backend/requirements-core.txt
           (cd zowe-adapter && npm ci --ignore-scripts)
           sh sandbox/build.sh
+      - name: Studio build and tests
+        if: github.ref == 'refs/heads/studio-final' || github.ref == 'refs/heads/studio-hardened-validation'
+        run: cd frontend && npm ci && npm run build && npm test
+      - name: Studio in a real browser, against real Docker
+        if: github.ref == 'refs/heads/studio-final' || github.ref == 'refs/heads/studio-hardened-validation'
+        run: |
+          pip install playwright==1.66.1
+          playwright install --with-deps chromium
+          python tools/studio_e2e.py --shots studio-shots
       - name: All backend tests, nothing skipped for Docker or Node
         run: |
           set +e
@@ -71,11 +80,13 @@ jobs:
           path: |
             banking-report.json
             tests.xml
+            studio-shots/
 
   # The only job that holds the Gemini key. It runs on its own clean machine, so nothing the job above
   # installs or runs can reach it. The key is an *environment* secret: create the environment "gemini"
   # with required reviewers and a deployment-branch rule, and do not add a repository secret.
   gemini:
+    if: github.ref == 'refs/heads/integration-engine-plus-v2'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: gemini

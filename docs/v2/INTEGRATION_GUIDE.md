@@ -19,6 +19,9 @@ Base URL `http://localhost:8000`. The server has two access modes.
 
 - **Studio** uses the Vite proxy on `http://localhost:5173`, which needs no configuration in local mode. Studio
   sends no token, so it does not work against a server that requires one.
+- **Deployment lives in the VS Code extension, not in Studio.** Studio covers import to approval and export. The
+  deployment endpoints below are called by the extension, so Studio has no deployment screens. After changing Studio,
+  run `python tools/studio_e2e.py` (needs Docker and `pip install playwright`) to check the workflow in a real browser.
 - **VS Code extension:** make requests from the extension host (Node), not from a webview. A webview request
   carries a `vscode-webview://` origin and is refused. Keep a token in VS Code's secret storage, not in
   settings. Over Remote SSH or containers, forward the port so the request still arrives on `localhost`.
