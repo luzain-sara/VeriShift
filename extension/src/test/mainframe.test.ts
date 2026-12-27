@@ -104,25 +104,72 @@ test('a job expands to its report and output files', async () => {
         ['Job report', 'JES2:JESMSGLG']);
 });
 
-test('opening a member imports it into the preview project', async () => {
-    const { views, projects, asked } = setUp({
-        '/api/projects': [{ id: 7, name: 'Mainframe preview' }],
-        '/api/projects/7/import-zosmf': { snapshot: { id: 2 }, files: [] }
-    });
+/** Commands wired to a document provider that reads through the real API. */
+function openers(answers: Record<string, unknown>) {
+    const { views, projects, asked } = setUp(answers);
     const opened: unknown[] = [];
     registerMainframe(
         new CommandContext(
             { projects } as any, {} as any,
-            { openProjectFile: async (...a: unknown[]) => { opened.push(a); } } as any,
+            {
+                openMember: async (d: string, m: string, suffix: string) => {
+                    await projects.member(d, m);
+                    opened.push(`${d}/${m}${suffix}`);
+                },
+                openUssFile: async (path: string) => {
+                    await projects.ussFile(path);
+                    opened.push(path);
+                },
+                openProjectFile: async (...a: unknown[]) => { opened.push(a); }
+            } as any,
             {} as any),
         { refresh() {} } as any,
         views);
+    return { opened, asked };
+}
+
+const posts = (asked: { body?: unknown }[]) =>
+    asked.filter((a) => a.body !== undefined);
+const readRoute = '/api/mainframe/datasets/MOCK.APP.CPY/members/LOANREC';
+
+test('a member opens without anything being stored', async () => {
+    const { opened, asked } = openers({ [readRoute]: { content: 'MOCK' } });
     script([]);
     await commandFor('verishift.openMember')('MOCK.APP.CPY', 'LOANREC');
 
-    assert.deepEqual(asked.at(-1)?.body, { sources: [
-        { dataset: 'MOCK.APP.CPY', members: ['LOANREC'], kind: 'copybook' }] });
-    assert.deepEqual(opened, [[7, 2, 'MOCK.APP.CPY/LOANREC.cpy']]);
+    assert.deepEqual(opened, ['MOCK.APP.CPY/LOANREC.cpy']);
+    assert.deepEqual(posts(asked), []);
+});
+
+const oldBackend = {
+    '/api/projects': [{ id: 7, name: 'Mainframe preview' }],
+    '/api/projects/7/import-zosmf': { snapshot: { id: 2 }, files: [] }
+};
+
+test('without a read route, a copy is made only if the user agrees', async () => {
+    const declined = openers(oldBackend);
+    script([undefined]);
+    await commandFor('verishift.openMember')('MOCK.APP.CPY', 'LOANREC');
+    assert.deepEqual(posts(declined.asked), []);
+    assert.deepEqual(declined.opened, []);
+
+    const agreed = openers(oldBackend);
+    script(['Copy and open']);
+    await commandFor('verishift.openMember')('MOCK.APP.CPY', 'LOANREC');
+    assert.deepEqual(agreed.opened, [[7, 2, 'MOCK.APP.CPY/LOANREC.cpy']]);
+});
+
+test('a USS file opens, or says why it cannot', async () => {
+    const ok = openers(
+        { '/api/mainframe/uss/file?path=%2Fu%2Fa.py': { content: 'MOCK' } });
+    script([]);
+    await commandFor('verishift.openUssFile')('/u/a.py');
+    assert.deepEqual(ok.opened, ['/u/a.py']);
+
+    openers({});
+    const messages = script([]);
+    await commandFor('verishift.openUssFile')('/u/a.py');
+    assert.match(messages.join('\n'), /cannot show mainframe files yet/);
 });
 
 test('missing support and failures are explained in the tree', async () => {

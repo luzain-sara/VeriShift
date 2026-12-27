@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Read a member or a USS file without storing a copy (needs two backend routes
+  that are not implemented yet).
+
 ## 0.2.0
 
 - Mainframe side bar: Data Sets, USS and Jobs; open a member or a job output

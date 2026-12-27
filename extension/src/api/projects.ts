@@ -84,6 +84,37 @@ export class ProjectsApi {
         ) as { entries: UssEntry[]; truncated: boolean };
     }
 
+    // The two reads below are proposed routes: see docs/API_REQUESTS.md.
+
+    /** One member's text, without storing it anywhere. */
+    async member(dataset: string, member: string): Promise<string> {
+        return this.read(
+            `/api/mainframe/datasets/${encodeURIComponent(dataset)}` +
+            `/members/${encodeURIComponent(member)}`);
+    }
+
+    async ussFile(path: string): Promise<string> {
+        return this.read(
+            `/api/mainframe/uss/file?path=${encodeURIComponent(path)}`);
+    }
+
+    private async read(path: string): Promise<string> {
+        try {
+            const answer = await this.send(
+                path, undefined, MAINFRAME_TIMEOUT_MS) as { content: string };
+            return answer.content;
+        } catch (error) {
+            // A 404 with a code means the member or file does not exist.
+            if (error instanceof ApiError && error.status === 404 &&
+                !error.code) {
+                throw new ApiError('http',
+                    'This backend cannot show mainframe files yet.',
+                    404, 'route_missing');
+            }
+            throw error;
+        }
+    }
+
     async importMainframe(
         id: number,
         sources: MainframeSource[]

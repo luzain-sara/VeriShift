@@ -17,6 +17,14 @@ export class RunSourceProvider implements vscode.TextDocumentContentProvider {
     constructor(private readonly apiClient: VeriShiftApiClient) {}
 
     async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
+        const member = /^\/member\/([^/]+)\/([^/.]+)\.(?:cbl|cpy)$/.exec(uri.path);
+        if (member) {
+            return this.apiClient.projects.member(member[1], member[2]);
+        }
+        if (uri.path.startsWith('/uss/')) {
+            return this.apiClient.projects.ussFile(uri.path.slice('/uss'.length));
+        }
+
         const file = /^\/project\/(\d+)\/(\d+)\/(.+)$/.exec(uri.path);
         if (file) {
             return this.apiClient.projects.file(
@@ -107,6 +115,21 @@ export class RunSourceProvider implements vscode.TextDocumentContentProvider {
     async openSpool(jobId: number, index: number): Promise<void> {
         await vscode.window.showTextDocument(
             await this.load(this.uri(`spool-${jobId}-${index}.txt`)));
+    }
+
+    /** Reads the member from the mainframe; nothing is stored. */
+    async openMember(
+        dataset: string,
+        member: string,
+        suffix: '.cbl' | '.cpy'
+    ): Promise<void> {
+        await vscode.window.showTextDocument(await this.load(
+            this.uri(`member/${dataset}/${member}${suffix}`)));
+    }
+
+    async openUssFile(path: string): Promise<void> {
+        await vscode.window.showTextDocument(
+            await this.load(this.uri(`uss${path}`)));
     }
 
     async openProjectFile(

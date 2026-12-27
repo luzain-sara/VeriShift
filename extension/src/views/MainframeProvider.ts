@@ -119,8 +119,7 @@ export class MainframeProvider
         const { names, truncated } = await this.api.members(dataset);
         return listing(names.map((name) => {
             const item = new MainframeItem(name, 'file-code');
-            item.tooltip = `Open ${dataset}(${name}). A copy is kept in the ` +
-                '"Mainframe preview" project.';
+            item.tooltip = `Open ${dataset}(${name})`;
             item.command = {
                 command: 'verishift.openMember',
                 title: 'Open Member',
@@ -180,6 +179,13 @@ export class MainframeProvider
         item.tooltip = path;
         if (!directory) {
             item.description = `${entry.size} bytes`;
+        }
+        if (entry.type === 'file') {
+            item.command = {
+                command: 'verishift.openUssFile',
+                title: 'Open File',
+                arguments: [path]
+            };
         }
         return item;
     }

@@ -257,6 +257,18 @@ function route(method, url, body) {
             ? { path: folder, truncated: false, entries: [{ name: 'main.py', type: 'file', size: PYTHON.length }] }
             : fail(404, { code: 'mainframe_not_found', message: 'no such folder' });
     }
+    // The two reads are PROPOSED routes (docs/API_REQUESTS.md).
+    if ((m = /^\/api\/mainframe\/datasets\/([^/]+)\/members\/([^/]+)$/.exec(path))) {
+        const dataset = decodeURIComponent(m[1]);
+        const member = decodeURIComponent(m[2]);
+        return DATASETS[dataset]?.includes(member)
+            ? { dataset, member, content: mockMember(member, dataset.endsWith('CPY') ? 'copybook' : 'program') }
+            : fail(404, { code: 'mainframe_not_found', message: 'no such member' });
+    }
+    if (path === '/api/mainframe/uss/file') {
+        const file = url.searchParams.get('path');
+        return { path: file, content: file.endsWith('.py') ? PYTHON : 'MOCK file: nothing was read\n' };
+    }
     if (path === '/api/mainframe/datasets') {
         return { datasets: Object.keys(DATASETS), truncated: false };
     }

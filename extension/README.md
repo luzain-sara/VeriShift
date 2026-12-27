@@ -11,7 +11,7 @@ Use VeriShift's COBOL-to-Python modernization from inside VS Code.
 ## Install
 
 ```powershell
-code --install-extension verishift-connect-0.2.0.vsix --force
+code --install-extension verishift-connect-0.3.0.vsix --force
 ```
 
 Then run **Developer: Reload Window**.
@@ -31,8 +31,9 @@ shows is real. In PowerShell use `npm.cmd`, not `npm`, if scripts are disabled.
 4. Right-click a run to compare, view evidence, accept, edit, reject or open
    it in Studio. Re-running verification is not available yet.
 5. The **VeriShift Mainframe** side bar has **Data Sets**, **USS** and **Jobs**.
-   Clicking a member opens it and keeps a copy in the "Mainframe preview"
-   project. A job expands to its output files. USS, jobs and
+   Click a member or a USS file to read it. Backends without the read
+   routes ([docs/API_REQUESTS.md](docs/API_REQUESTS.md)) offer to copy a member
+   into the "Mainframe preview" project instead, and cannot show USS files. A job expands to its output files. USS, jobs and
    deployment need a backend with the Zowe adapter's deployment routes.
 6. Right-click an accepted run and choose **Deploy to USS...**. You confirm
    twice: to plan, then to upload. **Deployment History...** checks the file

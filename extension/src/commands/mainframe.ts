@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { ApiError } from '../api/request';
 import { MainframeSource } from '../models/project';
 import { MainframeViews } from '../views/MainframeProvider';
 import { ProjectItem, ProjectsProvider } from '../views/ProjectsProvider';
@@ -69,35 +70,65 @@ export function registerMainframe(
                 : 'These members were already imported. Nothing changed.');
         });
 
-    // The backend has no route that only reads a member, so the member is
-    // imported into a project of its own and shown from there.
+    /** For a backend that cannot read a member: a copy, only if agreed. */
+    const openThroughImport = async (
+        dataset: string, member: string, copybook: boolean
+    ) => {
+        const agreed = await vscode.window.showWarningMessage(
+            `Keep a copy of ${dataset}(${member}) to open it?`,
+            {
+                modal: true,
+                detail: 'This backend cannot show a member without storing ' +
+                    `it. A copy goes into the "${PREVIEW_PROJECT}" project.`
+            },
+            'Copy and open');
+        if (!agreed) {
+            return;
+        }
+        const project =
+            (await api.list()).find((item) => item.name === PREVIEW_PROJECT) ??
+            await api.create(PREVIEW_PROJECT);
+        const { snapshot } = await api.importMainframe(project.id, [{
+            dataset,
+            members: [member],
+            kind: copybook ? 'copybook' : 'program'
+        }]);
+        projects.refresh();
+        await context.documents.openProjectFile(
+            project.id, snapshot.id,
+            `${dataset.toUpperCase()}/${member.toUpperCase()}` +
+            (copybook ? '.cpy' : '.cbl'));
+    };
+
     const openMember = context.register(
         'verishift.openMember', async (dataset: string, member: string) => {
             const copybook = /(CPY|COPY|COPYLIB)$/i.test(dataset);
-            await vscode.window.withProgress(
-                {
-                    location: vscode.ProgressLocation.Notification,
-                    title: `Opening ${dataset}(${member})`
-                },
-                async () => {
-                    const project =
-                        (await api.list()).find(
-                            (item) => item.name === PREVIEW_PROJECT) ??
-                        await api.create(PREVIEW_PROJECT);
-                    const { snapshot } = await api.importMainframe(project.id, [{
-                        dataset,
-                        members: [member],
-                        kind: copybook ? 'copybook' : 'program'
-                    }]);
-                    projects.refresh();
-                    await context.documents.openProjectFile(
-                        project.id, snapshot.id,
-                        `${dataset.toUpperCase()}/${member.toUpperCase()}` +
-                        (copybook ? '.cpy' : '.cbl'));
-                });
+            try {
+                await context.documents.openMember(
+                    dataset, member, copybook ? '.cpy' : '.cbl');
+            } catch (error) {
+                // VS Code wraps errors from a document, so ask the backend.
+                const reason = await api.member(dataset, member)
+                    .then(() => error, (direct) => direct);
+                if (!(reason instanceof ApiError) ||
+                    reason.code !== 'route_missing') {
+                    throw reason;
+                }
+                await openThroughImport(dataset, member, copybook);
+            }
         });
 
-    return [test, importMembers, openMember];
+    const openUssFile = context.register(
+        'verishift.openUssFile', async (path: string) => {
+            try {
+                await context.documents.openUssFile(path);
+            } catch (error) {
+                throw await api.ussFile(path)
+                    .then(() => error, (direct) => direct);
+            }
+        });
+
+    return [test, importMembers, openMember, openUssFile];
 }
 
 /** Dataset, members and kind, repeated until done. Undefined if cancelled. */
