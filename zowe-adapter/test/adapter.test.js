@@ -23,13 +23,13 @@ for (const stream of [process.stdout, process.stderr]) {
 const listen = (server) => new Promise((done) => server.listen(0, "127.0.0.1", () => done(server.address().port)));
 const close = (server) => new Promise((done) => { server.closeAllConnections(); server.close(done); });
 
-async function stack(t, { state = {}, session, password = PASSWORD, timeoutMs = 5000 } = {}) {
+async function stack(t, { state = {}, session, password = PASSWORD, timeoutMs = 5000, options = {} } = {}) {
   state.requests = [];
   const fake = http.createServer(handler(state));
   const port = await listen(fake);
   const logged = [];
   const adapter = createServer({
-    token: TOKEN, allowed: ["IBMUSER.DEMO.**"], log: (line) => logged.push(line),
+    token: TOKEN, allowed: ["IBMUSER.DEMO.**"], log: (line) => logged.push(line), ...options,
     session: session ?? (async () => new imperative.Session({
       hostname: "127.0.0.1", port, protocol: "http", type: "basic", user: USER, password,
       socketConnectTimeout: timeoutMs, requestCompletionTimeout: timeoutMs,
@@ -173,4 +173,58 @@ test("a team configuration profile is read through Imperative", async (t) => {
   await assert.rejects(load("open"), { code: "invalid_configuration" });
   fs.writeFileSync(path.join(home, "zowe.config.json"), "{ not json");
   await assert.rejects(load("good"), { code: "invalid_configuration" });
+});
+
+const ROUNDTRIP = { ussRoot: "/u/veri", python: "/usr/lpp/python/bin/python3", jcl: ["IBMUSER.DEMO.JCL(RUNCBL)"] };
+const b64 = (text) => Buffer.from(text).toString("base64");
+const CODE = { name: "candidate.py", content_base64: b64("print(1)\n") };
+
+test("USS and job operations are off until configured", async (t) => {
+  const { call, state } = await stack(t);
+  assert.equal((await call("/v1/capabilities")).body.deploy, false);
+  assert.equal((await call("/v1/uss/create", { folder: "d1", files: [CODE] })).body.error, "uss_not_configured");
+  assert.equal((await call("/v1/jobs/submit-member", { member: "IBMUSER.DEMO.JCL(RUNCBL)" })).body.error, "jcl_not_allowed");
+  assert.equal(state.requests.length, 0);
+});
+
+test("a deployment is written to a new folder, read back and never overwritten", async (t) => {
+  const { call, state } = await stack(t, { options: ROUNDTRIP });
+  const made = await call("/v1/uss/create", { folder: "d1", files: [CODE] });
+  assert.equal(made.body.directory, "/u/veri/d1");
+  assert.equal(made.body.files[0].intact, true);
+  assert.equal(made.body.files[0].size, 9);
+  assert.equal((await call("/v1/uss/create", { folder: "d1", files: [CODE] })).body.error, "folder_not_created");
+  const listed = await call("/v1/uss/list", { path: "/u/veri/d1" });
+  assert.deepEqual(listed.body.entries, [{ name: "candidate.py", type: "file", size: 9 }]);
+  state.corrupt = true;
+  assert.equal((await call("/v1/uss/create", { folder: "d2", files: [CODE] })).body.files[0].intact, false);
+});
+
+test("paths outside the USS root and unsafe names are refused before any request", async (t) => {
+  const { call, state } = await stack(t, { options: ROUNDTRIP });
+  for (const path of ["/u", "/u/veri2", "/u/veri/../x", "/u/veri//x", "/u/veri/a b", "/etc/passwd"]) {
+    assert.equal((await call("/v1/uss/file", { path })).body.error, "path_not_allowed", path);
+  }
+  for (const folder of ["..", "a/b", ".hidden", "a;b"]) {
+    assert.equal((await call("/v1/uss/create", { folder, files: [CODE] })).body.error, "invalid_request", folder);
+  }
+  assert.equal(state.requests.length, 0);
+});
+
+test("a Python run is built from the fixed template; no JCL is accepted from the caller", async (t) => {
+  const { call, state } = await stack(t, { options: ROUNDTRIP, state: { stdout: "1\n" } });
+  await call("/v1/uss/create", { folder: "d1", files: [CODE] });
+  const run = { folder: "d1", run: "r1", jobname: "VSRUN1", stdin_base64: b64("A|1\n"), files: [], jcl: "//EVIL JOB" };
+  const job = await call("/v1/jobs/run-python", run);
+  assert.equal(job.body.jobid, "JOB00001");
+  assert.ok(state.jobs[0].jcl.includes("SH /u/veri/d1/r1/run.sh") && !state.jobs[0].jcl.includes("EVIL"));
+  assert.ok(state.files.get("/u/veri/d1/r1/run.sh").toString().includes("../candidate.py <stdin.txt >stdout.txt"));
+  assert.equal((await call("/v1/jobs/run-python", run)).body.error, "folder_not_created");
+  const named = { jobname: job.body.jobname, jobid: job.body.jobid };
+  assert.equal((await call("/v1/jobs/status", named)).body.retcode, "CC 0000");
+  assert.equal((await call("/v1/jobs/spool", named)).body.spool[0].content, "IEF403I STARTED\n");
+  const reserved = { ...run, run: "r2", files: [{ name: "run.sh", content_base64: b64("rm -rf /") }] };
+  assert.equal((await call("/v1/jobs/run-python", reserved)).body.error, "invalid_request");
+  assert.equal((await call("/v1/jobs/submit-member", { member: "IBMUSER.DEMO.JCL(OTHER)" })).body.error, "jcl_not_allowed");
+  assert.equal((await call("/v1/jobs/submit-member", { member: "IBMUSER.DEMO.JCL(RUNCBL)" })).body.jobname, "MEMBERJB");
 });

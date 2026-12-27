@@ -181,7 +181,10 @@ def test_every_route_matches_its_published_contract(api, gemini, github, server,
     wait(api, rid)
 
     every = {(m, p) for p, ops in SPEC["paths"].items() for m in ops}
-    assert every - call.succeeded == {("post", R + "/contract-proposals"), ("post", R + "/cancel")}  # covered elsewhere
+    # covered elsewhere: the deployment and job routes by test_v2_deployments.py, which needs Node
+    remote = {(m, p) for m, p in every if "deployments" in p or "/mainframe/jobs" in p
+              or p in ("/api/mainframe/uss", "/api/mainframe/capabilities")}
+    assert every - call.succeeded == {("post", R + "/contract-proposals"), ("post", R + "/cancel")} | remote
 
 
 def test_contract_proposals_shape(api, monkeypatch):
