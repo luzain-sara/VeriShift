@@ -5,7 +5,7 @@ Passing CI does not show that this laptop is ready. Run every step here on the d
 ## Needed
 
 - Python 3.11, Node.js 24 (what CI uses).
-- Docker Desktop with the WSL 2 backend. If WSL is missing: `wsl --install` in an administrator terminal, then reboot.
+- Docker Desktop with the WSL 2 backend. If WSL is missing: `wsl --install --no-distribution` in an administrator terminal, then reboot.
 
 ## Install, once, from the repository root
 
@@ -14,7 +14,7 @@ git fetch origin; git switch member2-final
 docker info                                          # must succeed before going on
 docker build -t verishift-cobol:latest sandbox/cobol
 docker build -t verishift-python:latest sandbox/python
-py -3.11 -m venv .venv
+if (-not (Test-Path .venv)) { py -3.11 -m venv .venv }   # no "py": run "<Python 3.11 folder>\python.exe" -m venv .venv
 .venv\Scripts\python -m pip install -r backend/requirements.txt -r backend/requirements-core.txt
 cd frontend; npm ci; cd ..
 ```
