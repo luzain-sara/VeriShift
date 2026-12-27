@@ -140,6 +140,8 @@ export interface Trust {
     server_generated: boolean;
     approval_eligible: boolean;
     approval_blockers: string[];
+    /** Names the stored evidence; newer backends need it back to approve. */
+    evidence_revision?: string | null;
 }
 
 export interface EvidenceView {

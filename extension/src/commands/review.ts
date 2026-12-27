@@ -89,7 +89,10 @@ export function registerReview(
                 reviewer,
                 decision: 'approve',
                 comment: '',
-                expected_candidate_sha256: candidateSha(run.python_source)
+                expected_candidate_sha256: candidateSha(run.python_source),
+                // Of the evidence shown above, not of whatever is newest.
+                expected_evidence_revision:
+                    evidence.trust?.evidence_revision ?? undefined
             });
         } catch (error) {
             if (!(error instanceof ApiError) || error.status !== 409) {
@@ -230,12 +233,40 @@ export function registerReview(
         }
     });
 
-    // Waiting for a dedicated backend route. Saving the same Python again
-    // would change the review history, so nothing is sent.
-    const rerun = vscode.commands.registerCommand('verishift.rerun', () => {
-        vscode.window.showInformationMessage(
-            'Re-running verification is not available yet: the backend has ' +
-            'no route for it. Nothing was changed.');
+    const rerun = context.register('verishift.rerun', async (item) => {
+        const id = await context.pickRunId(item);
+        if (id === undefined) {
+            return;
+        }
+        const run = await context.api.getRun(id);
+        const sha = candidateSha(run.python_source);
+        if (!sha) {
+            throw new Error(`Run ${id} has no Python candidate yet.`);
+        }
+        const confirmed = await vscode.window.showWarningMessage(
+            `Re-run verification of "${run.name}" (run ${id})?`,
+            {
+                modal: true,
+                detail: 'The programs run again and new evidence replaces ' +
+                    'the old. An earlier acceptance stops counting.'
+            },
+            'Re-run');
+        if (!confirmed) {
+            return;
+        }
+        try {
+            await context.api.reverify(id, sha);
+        } catch (error) {
+            // The run was just read, so this 404 means there is no route.
+            if (error instanceof ApiError && error.status === 404) {
+                throw new Error(
+                    'This backend cannot re-run verification. ' +
+                    'Nothing was changed.');
+            }
+            throw error;
+        }
+        await context.refresh();
+        context.followIfActive(id, await context.api.getRun(id));
     });
 
     const closed = vscode.workspace.onDidCloseTextDocument((document) => {

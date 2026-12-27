@@ -2,6 +2,9 @@
 
 ## 0.3.0
 
+- Fixed: **Accept Python** failed on the newest backend, which needs to be told
+  which evidence was reviewed.
+- **Re-run Verification** works where the backend supports it.
 - Read a member or a USS file without storing a copy (needs two backend routes
   that are not implemented yet).
 

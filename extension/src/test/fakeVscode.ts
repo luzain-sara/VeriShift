@@ -39,7 +39,9 @@ const message = async (
 };
 
 const fake = {
+    TabInputText: class {},
     commands: {
+        executeCommand: async () => undefined,
         registerCommand: (
             name: string,
             action: (...args: unknown[]) => Promise<void>
@@ -49,6 +51,7 @@ const fake = {
         }
     },
     window: {
+        tabGroups: { all: [] },
         showInformationMessage: message,
         showWarningMessage: message,
         showErrorMessage: message,
@@ -58,6 +61,8 @@ const fake = {
     },
     ProgressLocation: { Notification: 15 },
     workspace: {
+        textDocuments: [],
+        onDidCloseTextDocument: () => ({ dispose() {} }),
         getConfiguration: (section: string) => ({
             get: (key: string, fallback: unknown) =>
                 settings[`${section}.${key}`] ?? fallback

@@ -122,12 +122,20 @@ export class VeriShiftApiClient {
             decision: ReviewDecision;
             comment: string;
             expected_candidate_sha256?: string;
+            /** The evidence the user was shown. */
+            expected_evidence_revision?: string;
         }
     ): Promise<Review> {
         return await this.request(`/api/runs/${id}/reviews`, {
             ...review,
             target: 'candidate'
         }) as Review;
+    }
+
+    /** Verifies the current Python again. Only newer backends have this. */
+    async reverify(id: number, candidateSha256: string): Promise<void> {
+        await this.request(`/api/runs/${id}/reverify`,
+            { expected_candidate_sha256: candidateSha256 });
     }
 
     private async request(

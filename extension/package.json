@@ -143,7 +143,7 @@
       },
       {
         "command": "verishift.rerun",
-        "title": "Re-run Verification (not available yet)",
+        "title": "Re-run Verification",
         "category": "VeriShift"
       },
       {

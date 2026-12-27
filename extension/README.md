@@ -29,7 +29,7 @@ shows is real. In PowerShell use `npm.cmd`, not `npm`, if scripts are disabled.
    `[{"id": "T-1", "stdin": "World\n"}]`.
 3. Expand a run to see its progress, sources and results.
 4. Right-click a run to compare, view evidence, accept, edit, reject or open
-   it in Studio. Re-running verification is not available yet.
+   it in Studio. **Re-run Verification** needs a backend with the re-verify route.
 5. The **VeriShift Mainframe** side bar has **Data Sets**, **USS** and **Jobs**.
    Click a member or a USS file to read it. Backends without the read
    routes ([docs/API_REQUESTS.md](docs/API_REQUESTS.md)) offer to copy a member
@@ -85,3 +85,25 @@ npm ci
 npm test          # compile and run the tests
 npm run package   # build the installable .vsix
 ```
+
+## Check against a real backend
+
+With a backend running (not the mock), after `npm run compile`:
+
+```sh
+node dev/live-check.js http://127.0.0.1:8000
+```
+
+It creates a test project and runs on that backend and records a scripted
+approval, so use a throwaway database. Deployment and job checks run only if
+the backend reports a `stand-in` mainframe. `SKIP` means the backend lacks a
+route or Docker; `FAIL` needs attention.
+
+Last run on 2026-12-27, with real Docker, no AI calls and a stand-in mainframe:
+
+| Backend branch | Passed | Failed | Skipped, because |
+|---|---|---|---|
+| `feature/engine` `1d29b14` | 16 | 0 | no re-verify route, no read routes |
+| `v2/backend-integration` `a12c9c7` | 12 | 0 | no deployment routes, no read routes |
+
+The two branches have not been checked merged. No real mainframe was used.
