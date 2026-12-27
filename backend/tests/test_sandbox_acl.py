@@ -33,66 +33,48 @@ def acl(monkeypatch):
     return calls, state
 
 
-def test_case_folder_and_its_input_files_are_granted_without_following_links(acl):
+def test_a_case_folder_needs_no_access_list(acl):
+    """Its inputs are mounted read-only and copied into the container's own /work."""
     calls, _ = acl
-    seen = []
-    case = TestCase(id="t", files={"in.txt": "a", "b.dat": "b"})
-    r = sandbox.run_case(PY, "x", case, runner=lambda c, **k: seen.append(c) or proc(c))
-    assert r.status == ExecStatus.ok
-    # Windows may give setfacl the short 8.3 form of the temp folder and volume() the long one.
-    def real(path):
-        return os.path.normcase(os.path.realpath(path))
-    assert calls[0][:-1] == ["/usr/bin/setfacl", "-P", "-m", f"u:10001:rwx,d:u:{os.getuid()}:rwx"]
-    assert real(calls[0][-1]) == real(volume(seen[0]))
-    assert calls[1][:4] == ["/usr/bin/setfacl", "-P", "-m", "u:10001:rw"]
-    assert sorted(os.path.basename(p) for p in calls[1][4:]) == ["b.dat", "in.txt"]
-    assert not any(a in ("-R", "--recursive") for c in calls for a in c)
-    assert all("src" not in os.path.basename(c[-1]) for c in calls)  # /src is never granted
+    r = sandbox.run_case(PY, "x", TestCase(id="t", files={"in.txt": "a"}), runner=lambda c, **k: proc(c))
+    assert r.status == ExecStatus.ok and calls == []
 
 
-def test_batch_grants_the_build_folder_and_each_case_folder(acl):
+def test_batch_grants_only_the_build_folder(acl):
     calls, _ = acl
     b = sandbox.run_batch(COBOL, "X", [TestCase(id="a"), TestCase(id="b")], runner=FakeBatchDocker())
     assert b.compile.status == "ok" and all(r.status == ExecStatus.ok for r in b.results)
     granted = [os.path.basename(c[-1]) for c in calls]
-    assert granted == ["build", "c00000", "c00001"]
+    assert granted == ["build"]
 
 
-@pytest.mark.parametrize("mode", ["isolated", "batch"])
-def test_missing_setfacl_is_an_infra_error_and_nothing_runs(acl, monkeypatch, mode):
+def compile_with(runner):
+    """The COBOL build folder is the one folder the sandbox user writes to on the host."""
+    return sandbox.run_batch(COBOL, "X", [TestCase(id="t")], runner=runner).compile
+
+
+def test_missing_setfacl_is_an_infra_error_and_nothing_runs(acl, monkeypatch):
     monkeypatch.setattr(sandbox, "_find_setfacl", lambda: None)
     seen = []
-    runner = lambda c, **k: seen.append(c) or proc(c)
-    if mode == "isolated":
-        r = sandbox.run_case(PY, "x", TestCase(id="t"), runner=runner)
-        status, msg = r.status, r.stderr
-        assert status == ExecStatus.infra_error
-    else:
-        b = sandbox.run_batch(COBOL, "X", [TestCase(id="t")], runner=runner)
-        status, msg = b.compile.status, b.compile.stderr
-        assert status == "infra_error"
-    assert "setfacl was not found" in msg and "acl" in msg
+    compiled = compile_with(lambda c, **k: seen.append(c) or proc(c))
+    assert compiled.status == "infra_error"
+    assert "setfacl was not found" in compiled.stderr and "acl" in compiled.stderr
     assert not [c for c in seen if c[1] == "run"]
 
 
-@pytest.mark.parametrize("mode", ["isolated", "batch"])
-def test_failing_setfacl_is_an_infra_error_not_a_program_error(acl, mode):
+def test_failing_setfacl_is_an_infra_error_not_a_program_error(acl):
     _, state = acl
     state.update(rc=1, err=b"Operation not supported")
-    if mode == "isolated":
-        r = sandbox.run_case(PY, "x", TestCase(id="t"), runner=lambda c, **k: proc(c))
-        assert r.status == ExecStatus.infra_error and "Operation not supported" in r.stderr
-    else:
-        b = sandbox.run_batch(PY, "x", [TestCase(id="t")], runner=lambda c, **k: proc(c))
-        assert b.compile.status == "infra_error" and "Operation not supported" in b.compile.stderr
+    compiled = compile_with(lambda c, **k: proc(c))
+    assert compiled.status == "infra_error" and "Operation not supported" in compiled.stderr
 
 
 def test_setfacl_that_raises_is_an_infra_error(acl, monkeypatch):
     def boom(cmd, **kw):
         raise OSError("exec failed")
     monkeypatch.setattr(sandbox, "ACL_RUNNER", boom)
-    r = sandbox.run_case(PY, "x", TestCase(id="t"), runner=lambda c, **k: proc(c))
-    assert r.status == ExecStatus.infra_error and "exec failed" in r.stderr
+    compiled = compile_with(lambda c, **k: proc(c))
+    assert compiled.status == "infra_error" and "exec failed" in compiled.stderr
 
 
 def test_a_link_among_the_targets_is_refused(acl, tmp_path):
@@ -123,11 +105,11 @@ def test_cleanup_container_keeps_every_restriction(acl, monkeypatch):
             return
         real(path, ignore_errors=ignore_errors, onerror=onerror)
     monkeypatch.setattr(sandbox.shutil, "rmtree", stubborn)
-    r = sandbox.run_case(PY, "x", TestCase(id="t"), runner=lambda c, **k: seen.append(c) or proc(c))
-    assert r.status == ExecStatus.ok
-    run, cleanup = seen[0], seen[-1]
+    b = sandbox.run_batch(COBOL, "X", [TestCase(id="t")], runner=lambda c, **k: seen.append(c) or proc(c))
+    assert b.compile.status == "ok"
+    run, cleanup = seen[0], seen[-1]  # the compile step, then emptying its build folder
     assert cleanup[-1] == sandbox._CLEANUP_SCRIPT
-    expected = sandbox.build_docker_cmd(PY, volume(cleanup), "NAME")
+    expected = sandbox.build_docker_cmd(COBOL, volume(cleanup), "NAME")
     def shape(cmd):  # the same flags, apart from the random container name
         return [("NAME" if a.startswith("verishift-") and len(a) == 22 else a) for a in cmd[:-1]]
     assert shape(cleanup) == shape(expected)

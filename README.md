@@ -97,8 +97,8 @@ npm run dev        # http://localhost:5173, forwards /api to port 8000
 ### Linux (Ubuntu)
 
 ```sh
-# 0. setfacl: the sandbox gives its container user (UID 10001) write access with access lists.
-#    Without it every run reports infra_error and nothing executes.
+# 0. setfacl: the sandbox gives its container user (UID 10001) write access to the COBOL build folder.
+#    Without it batch COBOL runs report infra_error.
 sudo apt-get install -y acl
 
 # 1. Sandbox images (your user must be able to run docker)
@@ -161,8 +161,9 @@ cd frontend && npm test && npm run typecheck && npm run build && npm audit
 
 - **No authentication.** Anyone who can reach the API can create runs, PATCH results and record reviews. Run it only
   on a trusted machine or network.
-- **No sandbox disk limit.** A program can fill the backend's temporary folder during its time limit; output that is
-  read back is bounded, the files written are not.
+- **Sandbox disk.** A program writes only to size-limited memory inside its container (`work_dir_bytes`, 32 MB, and
+  `/tmp`, 64 MB). A result is marked truncated if the work folder is full when the program ends; a program that fills
+  it and then deletes files is not detected.
 - **Cleanup outside the concurrency limit.** When the backend cannot delete files a program locked, a cleanup
   container empties the folder. It has the same restrictions as other containers but does not count against
   `max_concurrent_containers`.

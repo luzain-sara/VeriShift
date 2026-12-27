@@ -31,11 +31,10 @@ def report(cobol, python, outputs=("OUT.DAT",)):
 def writing(monkeypatch, cobol, python):
     """Each side writes its own {name: content} into /work."""
     def runner(cmd, **kw):
-        done = fake_docker(cmd, **kw)
         if cmd[1] == "run":
             for name, text in (python if "program.py" in cmd[-1] else cobol).items():
                 (volume(cmd) / name).write_bytes(text.encode())
-        return done
+        return fake_docker(cmd, **kw)
 
     monkeypatch.setattr(sandbox, "DEFAULT_RUNNER", runner)
 
@@ -140,7 +139,6 @@ def test_match_recorded_before_this_rule_can_no_longer_be_approved(api, monkeypa
 def mutant_run(api, monkeypatch, mutant_output):
     """COBOL and the candidate write the file; every mutated candidate does `mutant_output` instead."""
     def runner(cmd, **kw):
-        done = fake_docker(cmd, **kw)
         if cmd[1] == "run":
             source = next(mounts(cmd)["/src"][0].iterdir())
             mutated = source.suffix == ".py" and source.read_text(encoding="utf-8") != candidate_source(30)
@@ -148,7 +146,7 @@ def mutant_run(api, monkeypatch, mutant_output):
                 (volume(cmd) / "OUT.DAT").write_bytes(b"x\n")
             else:
                 mutant_output(volume(cmd) / "OUT.DAT")
-        return done
+        return fake_docker(cmd, **kw)
 
     monkeypatch.setattr(sandbox, "DEFAULT_RUNNER", runner)
     run = wait(api, create(api, test_cases=DECLARED, python_source=candidate_source(30))["id"])

@@ -13,9 +13,13 @@ def test_same_security_flags_as_isolated(tmp_path):
     fake = FakeBatchDocker()
     sandbox.run_batch(Language.cobol, "X", CASES, runner=fake)
     # identical except the mounts, container name and the in-container script
-    strip = lambda c: [x for i, x in enumerate(c[:-1]) if x != "-v" and c[i - 1] not in ("-v", "--name")]
+    strip = lambda c: [x for i, x in enumerate(c[:-1]) if x != "-v" and c[i - 1] not in ("-v", "--name", "--tmpfs")
+                       and x != "--tmpfs"]
     assert len(fake.calls) == 4
     assert all(strip(iso) == strip(batch) for batch in fake.calls)
+    # every case gets a size-limited /work and its inputs read-only; only the compile step writes to the host
+    for case in fake.calls[1:]:
+        assert any(x.startswith("/work:rw,size=") for x in case) and not any(x.endswith(":/work:rw") for x in case)
 
 
 def test_compiles_once_then_one_container_per_case():

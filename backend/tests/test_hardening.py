@@ -181,3 +181,10 @@ def test_truncated_verdict_is_allowed_and_not_counted_as_match():
     c["verdict"] = "truncated"
     v["matched"] -= 1; v["errored"] += 1
     VerificationReport.model_validate(v)
+
+
+def test_leftover_processes_are_killed_only_inside_the_sandbox():
+    """The script is also run by a host shell in tests; an unguarded kill -1 there would hit the user."""
+    for language in Language:
+        script = sandbox.build_isolated_script(language)
+        assert script.count("kill ") == 1 and '[ "$PPID" != 1 ] || kill -s KILL -- -1' in script

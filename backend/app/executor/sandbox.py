@@ -8,6 +8,7 @@ No environment variables from the host are passed in (so no API keys).
 """
 from __future__ import annotations
 
+import base64
 import codecs
 import hashlib
 import logging
@@ -176,15 +177,17 @@ COMPILE_FAIL_EXIT = 97  # sentinel exit code from the COBOL wrapper script
 # Shell scripts run INSIDE the container (both modes).
 # Output is bounded INSIDE the container so the host never buffers more than
 # max_output_bytes + 1 per stream: stdout goes through `head -c` (a program that
-# keeps writing gets SIGPIPE), stderr goes to the size-limited /tmp tmpfs first.
+# keeps writing gets SIGPIPE), stderr goes to the size-limited /tmp tmpfs first. The exit
+# status travels through a pipe the program does not inherit, so a full /tmp cannot change it.
 _ISOLATED_TEMPLATE = (
     "{prepare}"
     "cd /work; "
     "{check} || exit 1; "  # nothing to launch: no marker
     "echo \"$m:program\" >&2; "  # $m is set by _guard_script
-    "{{ {run} 2>/tmp/e; echo $? > /tmp/rc; }} | head -c {lim}; "
+    "exec 4>&1; rc=$({{ {{ {run} 2>/tmp/e 3>&- 4>&-; echo $? >&3; }} | head -c {lim} >&4; }} 3>&1); exec 4>&-; "
+    "{collect}"
     "head -c {lim} /tmp/e >&2; "
-    "exit \"$(cat /tmp/rc 2>/dev/null || echo 1)\""
+    "exit \"${{rc:-1}}\""
 )
 _ISOLATED_PREPARE = {
     Language.cobol: (
@@ -199,11 +202,41 @@ _LAUNCHABLE = {Language.cobol: "[ -x /tmp/prog ]",
                Language.python: "command -v python >/dev/null && [ -r /src/program.py ]"}
 
 
-def build_isolated_script(language: Language) -> str:
-    lim = int(settings.max_output_bytes) + 1
-    prepare = _ISOLATED_PREPARE[language].format(lim=lim)
+# /work is a size-limited tmpfs that disappears with the container, so the wrapper sends the declared
+# outputs back on stderr. Leftover processes are killed first. "full" means the program used up the
+# space or the file count, so whatever it wrote may be cut short.
+_COLLECT_FUNCTION = (
+    "send() {{ if [ ! -e \"$2\" ] && [ ! -L \"$2\" ]; then echo \"$m:file $1 missing \" >&2; "
+    "elif [ -f \"$2\" ] && [ ! -L \"$2\" ] && [ -r \"$2\" ]; then "
+    "t=$left; [ $t -gt {per} ] && t={per}; printf '%s:file %s ok ' \"$m\" \"$1\" >&2; "
+    "head -c $((t+1)) \"$2\" | base64 -w0 >&2; echo >&2; "
+    "n=$(stat -c %s \"$2\"); [ $n -gt $t ] && n=$t; left=$((left-n)); "
+    "else echo \"$m:file $1 unreadable \" >&2; fi; }}; "
+)
+
+
+def _collect_script(outputs: list[str]) -> str:
+    per = max(0, min(int(settings.max_output_bytes), int(settings.max_output_files_total_bytes)))
+    sends = "".join(f"send {i} {shlex.quote('/work/' + name)}; " for i, name in enumerate(outputs))
+    # Only inside the sandbox, where the parent is `timeout` as PID 1: kill -1 anywhere else would
+    # signal every process of the user running the script.
+    return ("[ \"$PPID\" != 1 ] || kill -s KILL -- -1 2>/dev/null; full=ok; "
+            "{ [ \"$(stat -f -c %a /work)\" = 0 ] || [ \"$(stat -f -c %d /work)\" = 0 ]; } && full=full; "
+            f"left={int(settings.max_output_files_total_bytes)}; " + _COLLECT_FUNCTION.format(per=per)
+            + 'echo "$m:outputs $full" >&2; ' + sends + 'echo "$m:end" >&2; ')
+
+
+def _case_script(language: Language, prepare: str, outputs: list[str]) -> str:
     return _ISOLATED_TEMPLATE.format(prepare=prepare, check=_LAUNCHABLE[language], run=_ISOLATED_RUN[language],
-                                     lim=lim)
+                                     collect=_collect_script(outputs), lim=int(settings.max_output_bytes) + 1)
+
+
+def build_isolated_script(language: Language, outputs: list[str] = ()) -> str:
+    prepare = _ISOLATED_PREPARE[language].format(lim=int(settings.max_output_bytes) + 1)
+    return _case_script(language, prepare, list(outputs))
+
+
+_COPY_INPUTS = "cp -R /in/. /work/ || exit 1; "  # runs before the started marker: our failure if it fails
 
 
 # The in-container time limit is this much longer than the host deadline. It is only a
@@ -360,16 +393,16 @@ def _read_output(directory: Path, name: str, limit: int,
     return data[:limit].decode("utf-8", errors="replace"), truncated
 
 
-def _collect_outputs(directory: Path, outs: list[str],
-                     undecoded: dict[str, str] | None = None) -> tuple[dict[str, str], bool, list[str]]:
+def _collect_outputs(directory: Path, outs: list[str], undecoded: dict[str, str] | None = None,
+                     numbered: bool = False) -> tuple[dict[str, str], bool, list[str]]:
     """Read declared output files with a per-file AND an aggregate byte limit. Also returns
     a message for each declared file that exists but could not be read."""
     budget = settings.max_output_files_total_bytes
     files, truncated, problems = {}, False, []
-    for o in outs:
+    for i, o in enumerate(outs):
         limit = min(settings.max_output_bytes, budget)
         try:
-            read = _read_output(directory, o, limit, undecoded)
+            read = _read_output(directory / str(i) if numbered else directory, o, limit, undecoded)
         except OutputUnreadable as e:
             log.warning("output file %r not read: %s", o, e)
             problems.append(f"declared output file {o!r} exists but could not be read: {e}")
@@ -389,6 +422,129 @@ def _with_problems(status: ExecStatus, stderr: str, problems: list[str]) -> tupl
         return status, stderr
     note = "\n".join(f"[verishift] {p}" for p in problems)
     return ExecStatus.infra_error, f"{stderr}\n{note}" if stderr else note
+
+
+def _receive_outputs(stderr: bytes, name: str, directory: Path, outputs: list[str]):
+    """Take the wrapper's output block out of stderr and write the files into `directory`.
+    Returns (stderr without the block, work folder full, problems), or None if there is no
+    complete block. The first block is read: it precedes everything the program sent to stderr."""
+    tag = re.escape(name.encode())
+    begin = re.search(tag + rb":outputs (ok|full)\n", stderr)
+    if not begin:
+        return None
+    pos, problems = begin.end(), []
+    line = re.compile(tag + rb":file (\d{1,4}) (ok|missing|unreadable) ([A-Za-z0-9+/=]*)\n")
+    while match := line.match(stderr, pos):
+        pos = match.end()
+        index, state = int(match[1]), match[2]
+        if index >= len(outputs):
+            return None
+        if state == b"unreadable":
+            problems.append(f"declared output file {outputs[index]!r} exists but could not be read: "
+                            "not a regular, readable file")
+        elif state == b"ok":
+            # one folder per file: a Windows host would otherwise merge "OUT" and "out"
+            (directory / str(index)).mkdir(parents=True, exist_ok=True)
+            try:
+                (directory / str(index) / outputs[index]).write_bytes(base64.b64decode(match[3], validate=True))
+            except ValueError:
+                return None
+    end = f"{name}:end\n".encode()
+    if not stderr.startswith(end, pos):
+        return None
+    return stderr[:begin.start()] + stderr[pos + len(end):], begin[1] == b"full", problems
+
+
+def _outputs_of(stderr: bytes, name: str, launched: bool, directory: Path, outputs: list[str],
+                undecoded: dict[str, str], killed: bool = False):
+    """(stderr without the output block, files, truncated, problems) for a finished container.
+    `killed`: the program ended its own wrapper with Docker still up, which is the program's failure."""
+    received = _receive_outputs(stderr, name, directory, outputs)
+    if received is None:
+        lost = (["declared output files could not be collected from the sandbox"]
+                if launched and outputs and not killed else [])
+        return stderr, {}, False, lost
+    stderr, full, problems = received
+    files, truncated, unread = _collect_outputs(directory, outputs, undecoded, numbered=True)
+    return stderr, files, truncated or full, problems + unread
+
+
+def _check_input_size(files: dict[str, str]) -> None:
+    if sum(len(v.encode("utf-8", errors="replace")) for v in files.values()) > settings.work_dir_bytes:
+        raise ValueError(f"input files are larger than the {settings.work_dir_bytes}-byte work folder")
+
+
+def _bounded_work(cmd: list[str], inputs: Path) -> list[str]:
+    """For running a program: /work becomes a size-limited tmpfs and its inputs are mounted
+    read-only at /in, so nothing the program writes reaches the host disk."""
+    cmd = list(cmd)
+    spec = f"{inputs.resolve()}:/work:rw"
+    if spec in cmd:
+        i = cmd.index(spec)
+        del cmd[i - 1:i + 1]
+    i = len(cmd) - 4
+    return [*cmd[:i], "--tmpfs",
+            f"/work:rw,size={int(settings.work_dir_bytes)},nr_inodes={int(settings.work_dir_inodes)},mode=1777",
+            "-v", f"{inputs.resolve()}:/in:ro", *cmd[i:]]
+
+
+class _Capture:
+    """Keeps the start of a stream and its last bytes (where the finished marker is); the rest is
+    read and dropped, so a flood cannot grow the backend's memory."""
+    TAIL = 4096
+
+    def __init__(self, limit: int) -> None:
+        self.limit, self.head, self.tail = limit, bytearray(), bytearray()
+
+    def drain(self, stream) -> None:
+        try:
+            while chunk := stream.read(65536):
+                room = self.limit - len(self.head)
+                self.head += chunk[:room]
+                self.tail = (self.tail + chunk[room:])[-self.TAIL:]
+        except (OSError, ValueError):  # the pipe was closed under us
+            pass
+
+    def value(self) -> bytes:
+        return bytes(self.head + self.tail)
+
+
+def _bounded_run(cmd: list[str], stdin: bytes, timeout: float) -> subprocess.CompletedProcess:
+    """subprocess.run with captured output, but each stream is bounded. The wrapper already limits
+    output, but a program can bypass it by writing to the wrapper's own streams."""
+    # a full output block plus the program's stderr must fit
+    limit = (2 * settings.max_output_bytes + settings.max_output_files_total_bytes * 4 // 3
+             + 65536)
+    deadline = time.monotonic() + timeout
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    out, err = _Capture(limit), _Capture(limit)
+
+    def feed() -> None:
+        try:
+            proc.stdin.write(stdin)
+            proc.stdin.close()
+        except (OSError, ValueError):  # the program stopped reading
+            pass
+
+    threads = [threading.Thread(target=t, args=a, daemon=True)
+               for t, a in ((out.drain, (proc.stdout,)), (err.drain, (proc.stderr,)), (feed, ()))]
+    try:
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(max(0.0, deadline - time.monotonic()))
+        if any(t.is_alive() for t in threads):
+            raise subprocess.TimeoutExpired(cmd, timeout)
+        proc.wait(max(0.0, deadline - time.monotonic()))
+    except BaseException as e:
+        proc.kill()
+        proc.wait()
+        for t in threads:
+            t.join(5)
+        if isinstance(e, subprocess.TimeoutExpired):
+            raise subprocess.TimeoutExpired(cmd, timeout, output=out.value(), stderr=err.value()) from None
+        raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, out.value(), err.value())
 
 
 def _check_case_limits(case: TestCase) -> None:
@@ -440,19 +596,15 @@ class _slot:
         _container_slots.release()
 
 
-def _run_container(runner: Runner, cmd: list[str], name: str, stdin: bytes, timeout: float):
-    """Run one container while holding a concurrency slot. On timeout the container is
-    stopped BEFORE the slot is released, then TimeoutExpired is re-raised."""
-    with _slot():
-        return _run_in_slot(runner, cmd, name, stdin, timeout)
-
-
 def _run_in_slot(runner: Runner, cmd: list[str], name: str, stdin: bytes, timeout: float):
-    """_run_container for callers that already hold a concurrency slot. The container is
+    """Run one container; the caller holds a concurrency slot. The container is
     stopped unless it is known to have finished: the docker CLI can time out, fail or be
     interrupted while the container itself keeps running."""
     try:
-        proc = runner(cmd, input=stdin, capture_output=True, timeout=timeout)
+        if runner is subprocess.run:
+            proc = _bounded_run(cmd, stdin, timeout)
+        else:
+            proc = runner(cmd, input=stdin, capture_output=True, timeout=timeout)
     except FileNotFoundError:  # no docker binary, so no container
         raise
     except BaseException:
@@ -461,6 +613,68 @@ def _run_in_slot(runner: Runner, cmd: list[str], name: str, stdin: bytes, timeou
     if not _split_markers(proc.stderr or b"", name)[1]:
         _stop_container(runner, name)
     return proc
+
+
+# Daemon errors that can pass by themselves. Anything else (a missing image, a bad mount) would fail again.
+_TRANSIENT = ("failed to create shim task", "failed to create task for container", "device or resource busy")
+_PERMANENT = ("no such image", "unable to find image", "error mounting", "invalid mount", "executable file")
+
+
+def _gone(runner: Runner, name: str) -> bool:
+    """Whether Docker confirms that no container of this name exists."""
+    try:
+        r = runner([settings.docker_bin, "ps", "-a", "--filter", f"name={name}", "--format", "{{.ID}}"],
+                   capture_output=True, timeout=settings.kill_timeout_seconds)
+    except Exception:  # noqa: BLE001 - not confirmed
+        return False
+    return r.returncode == 0 and not (r.stdout or b"").strip()
+
+
+def _transient_failure(runner: Runner, proc: subprocess.CompletedProcess, name: str) -> str | None:
+    """Docker's message, when `docker run` itself failed before any of our code ran, for a reason that
+    can pass, and the container is confirmed gone. Otherwise None."""
+    if proc.returncode != 125 or _split_markers(proc.stderr or b"", name)[0]:
+        return None
+    said = _trunc(proc.stderr or b"").strip()
+    low = said.lower()
+    if any(p in low for p in _PERMANENT) or not any(t in low for t in _TRANSIENT) or not _gone(runner, name):
+        return None
+    return said
+
+
+class _Attempt:
+    """One execution of a case, after at most one retry. `proc` is None when the time limit passed,
+    and `stderr` then still carries the markers, for _overrun."""
+
+    def __init__(self, runner: Runner, command: Callable[[str, float], list[str]], stdin: bytes,
+                 timeout: float) -> None:
+        deadline = time.monotonic() + timeout
+        self.proc, self.earlier = None, None
+        allowed = timeout
+        while True:
+            self.name = f"verishift-{uuid.uuid4().hex[:12]}"  # a fresh container every time
+            try:
+                proc = _run_in_slot(runner, command(self.name, allowed), self.name, stdin, allowed)
+            except subprocess.TimeoutExpired as e:
+                self.stdout, self.stderr = e.stdout or b"", e.stderr or b""
+                return
+            said = None if self.earlier else _transient_failure(runner, proc, self.name)
+            allowed = deadline - time.monotonic()  # both attempts, and checking between them, share one limit
+            if said is None or allowed <= 0:
+                self.proc, self.stdout, self.stderr = proc, proc.stdout or b"", proc.stderr or b""
+                return
+            # Logged, not added to a successful result: stderr is compared between COBOL and Python.
+            log.warning("retrying once; docker failed before the program started: %s", said)
+            self.earlier = said
+
+    def history(self, stderr: str) -> str:
+        """For a result that is still not a program's own: say that there was an earlier attempt."""
+        return _why(f"[verishift] attempt 1 of 2 failed before the program started: {self.earlier}",
+                    stderr) if self.earlier else stderr
+
+
+def _wrapper_killed(proc: subprocess.CompletedProcess, name: str, docker_failed: bool) -> bool:
+    return not docker_failed and proc.returncode != 0 and not _split_markers(proc.stderr or b"", name)[1]
 
 
 def _read_outcome(runner: Runner, proc: subprocess.CompletedProcess, name: str) -> tuple[bool, bytes]:
@@ -512,6 +726,7 @@ def build_docker_cmd(language: Language, workdir: Path, name: str) -> list[str]:
         "--security-opt", "no-new-privileges",
         "--read-only",
         "--tmpfs", "/tmp:rw,exec,size=64m",
+        "--log-driver", "none",  # output is read from the attached streams; keep no copy on disk
         "--memory", settings.memory_limit,
         "--memory-swap", settings.memory_limit,
         "--cpus", settings.cpu_limit,
@@ -552,50 +767,56 @@ def run_case(language: Language, source: str, case: TestCase,
         _check_case_limits(case)
         files = {_safe_name(k): v for k, v in case.files.items()}
         outs = [_safe_name(o) for o in case.output_files]
+        _check_input_size(files)
     except ValueError as e:
         return ExecResult(test_case_id=case.id, status=ExecStatus.infra_error, stderr=str(e),
                           execution_mode=mode)
 
-    name = f"verishift-{uuid.uuid4().hex[:12]}"
     with _workdir(language, runner, mode) as ws:
         root = ws.root
-        src, work = _write_source(root, language, source), root / "work"
-        _write_files(work, files)
-        try:
-            ws.writable(work, list(files))
-        except SandboxSetupError as e:
-            return ExecResult(test_case_id=case.id, status=ExecStatus.infra_error, stderr=str(e),
-                              execution_mode=mode)
-        cmd = _with_ro_mount(build_docker_cmd(language, work, name), src, "/src")
-        cmd[-1] = _guard_script(cmd[-1], name, timeout)
+        src, inputs = _write_source(root, language, source), root / "work"
+        _write_files(inputs, files)
+
+        def command(name: str, allowed: float) -> list[str]:
+            cmd = _with_ro_mount(_bounded_work(build_docker_cmd(language, inputs, name), inputs), src, "/src")
+            cmd[-1] = _guard_script(build_isolated_script(language, outs), name, allowed, _COPY_INPUTS)
+            return cmd
+
         start = time.monotonic()
         undecoded: dict[str, str] = {}
         try:
-            proc = _run_container(runner, cmd, name, case.stdin.encode("utf-8"), timeout)
+            with _slot():
+                attempt = _Attempt(runner, command, case.stdin.encode("utf-8"), timeout)
         except SandboxBusy as e:
             return ExecResult(test_case_id=case.id, status=ExecStatus.infra_error,
                               stderr=str(e), execution_mode=mode)
-        except subprocess.TimeoutExpired as e:
-            launched, reason, body = _overrun(e.stderr or b"", name, timeout)
-            out, t1 = _cap(e.stdout or b"", "stdout", undecoded)
-            err, t2 = _cap(body, "stderr", undecoded)
-            return ExecResult(test_case_id=case.id,
-                              status=ExecStatus.timeout if launched else ExecStatus.infra_error,
-                              stdout=out, stderr=err if launched else _why(reason, err), truncated=t1 or t2,
-                              execution_mode=mode, duration_ms=int((time.monotonic() - start) * 1000),
-                              undecoded_sha256=undecoded)
         except FileNotFoundError as e:
             return ExecResult(test_case_id=case.id, status=ExecStatus.infra_error,
                               stderr=f"docker not available: {e}", execution_mode=mode)
+        name, proc = attempt.name, attempt.proc
         dur = int((time.monotonic() - start) * 1000)
+        if proc is None:
+            launched, reason, body = _overrun(attempt.stderr, name, timeout)
+            body = _outputs_of(body, name, False, root / "got", outs, {})[0]
+            out, t1 = _cap(attempt.stdout, "stdout", undecoded)
+            err, t2 = _cap(body, "stderr", undecoded)
+            # a retry had less than the full limit, so overrunning it says nothing about the program
+            timed_out = launched and not attempt.earlier
+            return ExecResult(test_case_id=case.id,
+                              status=ExecStatus.timeout if timed_out else ExecStatus.infra_error,
+                              stdout=out, stderr=err if timed_out else attempt.history(_why(reason, err)),
+                              truncated=t1 or t2, execution_mode=mode, duration_ms=dur,
+                              undecoded_sha256=undecoded)
         docker_failed, err_bytes = _read_outcome(runner, proc, name)
         launched, err_bytes = _split_program(err_bytes, name)
+        err_bytes, out_files, t_files, problems = _outputs_of(
+            err_bytes, name, launched, root / "got", outs, undecoded, _wrapper_killed(proc, name, docker_failed))
         stderr, t_err = _cap(err_bytes, "stderr", undecoded)
-        stdout, t_out = _cap(proc.stdout, "stdout", undecoded)
-        truncated = t_err or t_out
+        stdout, t_out = _cap(proc.stdout or b"", "stdout", undecoded)
+        truncated = t_err or t_out or t_files
         rc = proc.returncode
         if docker_failed:
-            status = ExecStatus.infra_error
+            status, stderr = ExecStatus.infra_error, attempt.history(stderr)
         elif language == Language.cobol and rc == COMPILE_FAIL_EXIT and not launched:
             status = ExecStatus.compile_error
         elif not launched:  # e.g. the compiler was killed for exceeding the memory limit
@@ -605,8 +826,6 @@ def run_case(language: Language, source: str, case: TestCase,
             status = ExecStatus.ok
         else:
             status = ExecStatus.runtime_error
-        out_files, t_files, problems = _collect_outputs(work, outs, undecoded)
-        truncated = truncated or t_files
         status, stderr = _with_problems(status, stderr, problems)
         return ExecResult(test_case_id=case.id, status=status, exit_code=rc,
                           stdout=stdout, stderr=stderr, output_files=out_files,
@@ -636,10 +855,12 @@ def run_cases(language: Language, source: str, cases: list[TestCase],
 # deadline usually means it ran out of memory. Both are runtime errors.
 # ---------------------------------------------------------------------------
 
-_COMPILE_SCRIPT = (
-    "cobc -x -free -o /work/prog /src/program.cbl 2>/tmp/cerr "
-    "|| cobc -x -o /work/prog /src/program.cbl 2>/tmp/cerr; "
-    "rc=$?; head -c {lim} /tmp/cerr >&2; exit $rc"
+_NOT_SAVED_EXIT = 96  # compiled, but the program could not be saved: our failure, not the source's
+_COMPILE_SCRIPT = (  # compiled in /tmp, so the size limit there also bounds what reaches the build folder
+    "cobc -x -free -o /tmp/prog /src/program.cbl 2>/tmp/cerr "
+    "|| cobc -x -o /tmp/prog /src/program.cbl 2>/tmp/cerr; "
+    "rc=$?; head -c {lim} /tmp/cerr >&2; "
+    "[ $rc -ne 0 ] || cp /tmp/prog /work/prog || exit " + str(_NOT_SAVED_EXIT) + "; exit $rc"
 )
 # The program runs from /tmp because a bind mount may not allow execution.
 _BATCH_SETUP = {
@@ -674,29 +895,33 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
             _check_case_limits(c)
         prepared = [({_safe_name(k): v for k, v in c.files.items()},
                      [_safe_name(o) for o in c.output_files]) for c in cases]
+        for files, _ in prepared:
+            _check_input_size(files)
     except ValueError as e:
         return fail("infra_error", str(e))
 
-    def run(workdir: Path, script: str, mounts: dict[str, Path], stdin: bytes, timeout: float, setup: str = ""):
+    def run(workdir: Path, script: str, mounts: dict[str, Path], stdin: bytes, timeout: float, setup: str = "",
+            program: bool = False):
         """Returns (completed process or None on timeout, did Docker fail, stdout, stderr, duration in ms,
-        name). On a timeout stderr still carries the markers, for _overrun."""
-        name = f"verishift-{uuid.uuid4().hex[:12]}"
-        cmd = build_docker_cmd(language, workdir, name)
-        for target, host_dir in mounts.items():
-            cmd = _with_ro_mount(cmd, host_dir, target)
-        cmd[-1] = _guard_script(script, name, timeout, setup)
+        attempt). On a timeout stderr still carries the markers, for _overrun."""
+        def command(name: str, allowed: float) -> list[str]:
+            cmd = build_docker_cmd(language, workdir, name)
+            if program:
+                cmd = _bounded_work(cmd, workdir)
+            for target, host_dir in mounts.items():
+                cmd = _with_ro_mount(cmd, host_dir, target)
+            cmd[-1] = _guard_script(script, name, allowed, setup)
+            return cmd
+
         start = time.monotonic()
-        try:
-            proc = _run_in_slot(runner, cmd, name, stdin, timeout)
-        except subprocess.TimeoutExpired as e:
-            dur = int((time.monotonic() - start) * 1000)
-            return None, False, e.stdout or b"", e.stderr or b"", dur, name
+        attempt = _Attempt(runner, command, stdin, timeout)
         dur = int((time.monotonic() - start) * 1000)
-        failed, stderr = _read_outcome(runner, proc, name)
-        return proc, failed, proc.stdout or b"", stderr, dur, name
+        if attempt.proc is None:
+            return None, False, attempt.stdout, attempt.stderr, dur, attempt
+        failed, stderr = _read_outcome(runner, attempt.proc, attempt.name)
+        return attempt.proc, failed, attempt.stdout, stderr, dur, attempt
 
     lim = int(settings.max_output_bytes) + 1
-    script = _ISOLATED_TEMPLATE.format(prepare="", check=_LAUNCHABLE[language], run=_ISOLATED_RUN[language], lim=lim)
     results: list[ExecResult] = []
     comp = CompileResult(status="not_applicable")
     try:
@@ -707,16 +932,19 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
                 build = root / "build"
                 build.mkdir()
                 ws.writable(build)  # written by the compile step only; mounted read-only afterwards
-                proc, docker_failed, _, err, dur, name = run(
+                proc, docker_failed, _, err, dur, attempt = run(
                     build, _COMPILE_SCRIPT.format(lim=lim), mounts, b"", compile_timeout)
+                name = attempt.name
                 if proc is None:
                     started, _, body = _split_markers(err, name)
                     reason = (f"{PROGRAM_NOT_STARTED}: compilation exceeded its {compile_timeout:g}s time limit."
                               if started else _overrun(err, name, compile_timeout)[1])
-                    return fail("infra_error", _why(reason, body), dur)
+                    return fail("infra_error", attempt.history(_why(reason, body)), dur)
                 cerr = _trunc(err)
                 if docker_failed:
-                    return fail("infra_error", cerr)
+                    return fail("infra_error", attempt.history(cerr))
+                if proc.returncode == _NOT_SAVED_EXIT:
+                    return fail("infra_error", _why("[verishift] the compiled program could not be saved", cerr), dur)
                 if proc.returncode != 0:
                     return fail("compile_error", cerr, dur)
                 comp = CompileResult(status="ok", stderr=cerr, duration_ms=dur)
@@ -725,20 +953,28 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
             for i, (c, (files, outs)) in enumerate(zip(cases, prepared)):
                 work = root / "cases" / f"c{i:05d}"  # our own names; never user-controlled
                 _write_files(work, files)
-                ws.writable(work, list(files))
-                proc, docker_failed, out, err, dur, name = run(
-                    work, script, mounts, c.stdin.encode("utf-8"), case_timeout, _BATCH_SETUP[language])
+                proc, docker_failed, out, err, dur, attempt = run(
+                    work, _case_script(language, "", outs), mounts, c.stdin.encode("utf-8"), case_timeout,
+                    _COPY_INPUTS + _BATCH_SETUP[language], program=True)
+                name = attempt.name
                 if proc is None:
                     launched, reason, err = _overrun(err, name, case_timeout)
                 else:
                     launched, err = _split_program(err, name)
                 undecoded: dict[str, str] = {}
+                got = root / "got" / work.name
+                if proc is None:
+                    err = _outputs_of(err, name, False, got, outs, {})[0]
+                else:
+                    err, out_files, t3, problems = _outputs_of(
+                        err, name, launched, got, outs, undecoded, _wrapper_killed(proc, name, docker_failed))
                 stdout, t1 = _cap(out, "stdout", undecoded)
                 stderr, t2 = _cap(err, "stderr", undecoded)
                 if proc is None:
+                    timed_out = launched and not attempt.earlier
                     results.append(ExecResult(
-                        test_case_id=c.id, status=ExecStatus.timeout if launched else ExecStatus.infra_error,
-                        stdout=stdout, stderr=stderr if launched else _why(reason, stderr),
+                        test_case_id=c.id, status=ExecStatus.timeout if timed_out else ExecStatus.infra_error,
+                        stdout=stdout, stderr=stderr if timed_out else attempt.history(_why(reason, stderr)),
                         duration_ms=dur, truncated=t1 or t2, execution_mode=mode,
                         undecoded_sha256=undecoded))
                     if not launched and not docker_available(runner)[0]:
@@ -749,13 +985,13 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
                         break
                     continue
                 if docker_failed:
+                    stderr = attempt.history(stderr)
                     if not results and language == Language.python:
                         return fail("infra_error", stderr)
                     # Docker stopped working: keep finished cases, do not attempt the rest.
                     results += [ExecResult(test_case_id=r.id, status=ExecStatus.infra_error,
                                            stderr=stderr, execution_mode=mode) for r in cases[i:]]
                     break
-                out_files, t3, problems = _collect_outputs(work, outs, undecoded)
                 status = ExecStatus.ok if proc.returncode == 0 else ExecStatus.runtime_error
                 if not launched:
                     status = ExecStatus.infra_error

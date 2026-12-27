@@ -375,14 +375,14 @@ def test_only_the_case_directory_is_writable(mode, language):
         m = mounts(cmd)
         if "/src" in m:
             assert [f.read_text() for f in m["/src"][0].iterdir()] == ["SOURCE"]
-            assert not m["/src"][0].is_relative_to(m["/work"][0])
+            assert not m["/src"][0].is_relative_to((m.get("/in") or m["/work"])[0])
         seen.append({target: access for target, (_, access) in m.items()})
         return proc(cmd)
     run_one(mode, TestCase(id="t"), runner, language)
     if mode == "batch" and language == COBOL:
-        assert seen == [{"/work": "rw", "/src": "ro"}, {"/work": "rw", "/build": "ro"}]
+        assert seen == [{"/work": "rw", "/src": "ro"}, {"/in": "ro", "/build": "ro"}]
     else:
-        assert seen == [{"/work": "rw", "/src": "ro"}]
+        assert seen == [{"/in": "ro", "/src": "ro"}]  # nothing on the host is writable
 
 
 def test_compiled_program_is_the_one_mounted_for_cases():

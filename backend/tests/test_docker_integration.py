@@ -112,15 +112,10 @@ def test_unreadable_declared_output_is_reported_not_dropped():
     src = "import os\nopen('OUT','w').write('x')\nos.chmod('OUT', 0)\n"
     before = _leftovers()
     r = sandbox.run_case(Language.python, src, TestCase(id="o", output_files=["OUT"]))
-    if os.name == "nt":
-        # Docker Desktop: chmod 0 only marks the file read-only, so the host can still read it.
-        # It must be returned, and the read-only file must not leave the work folder behind.
-        assert r.status == ExecStatus.ok, (r.status, r.stderr)
-        assert r.output_files == {"OUT": "x"}
-        assert _leftovers() - before == set()
-        return
+    # /work is inside the container on every host, so the permission is real on Windows too
     assert r.status == ExecStatus.infra_error, (r.status, r.stderr)
     assert "declared output file 'OUT' exists but could not be read" in r.stderr
+    assert _leftovers() - before == set()
 
 
 # ---- required output files, compared between real COBOL and real Python ----
@@ -228,3 +223,78 @@ def test_real_evidence_can_be_approved(api, monkeypatch):
     response = api.post(f"/api/runs/{run['id']}/reviews", json=approval(api, run["id"]))
     assert response.status_code == 201, response.json()
     assert api.get(f"/api/runs/{run['id']}/export").json()["latest_human_decision"] == "approve"
+
+
+# ---- resource limits and workspace (REAL Docker only) ----
+
+def test_work_folder_is_limited_and_a_full_one_is_flagged(monkeypatch):
+    monkeypatch.setattr(sandbox.settings, "work_dir_bytes", 1024 * 1024)
+    src = "f = open('big', 'wb', 0)\ntry:\n    while True: f.write(b'x' * 65536)\nexcept OSError:\n    print('full')"
+    r = sandbox.run_case(Language.python, src, TestCase(id="disk"))
+    assert r.status == ExecStatus.ok and r.stdout == "full\n" and r.truncated
+
+
+@pytest.mark.parametrize("language", list(Language))
+def test_inputs_are_writable_copies_and_outputs_come_back(language):
+    source = {Language.python: "open('OUT','w').write(open('in').read()); open('in','a').write('b')",
+              Language.cobol: (SAMPLES / "hello.cbl").read_text()}[language]
+    wanted = ["in", "OUT"]
+    case = TestCase(id="io", stdin="A\n", files={"in": "a"}, output_files=wanted)
+    for r in (sandbox.run_case(language, source, case), sandbox.run_batch(language, source, [case]).results[0]):
+        assert r.status == ExecStatus.ok
+        assert r.output_files == ({"in": "ab", "OUT": "a"} if language == Language.python else {"in": "a"})
+
+
+def test_writing_around_the_output_limit_does_not_grow_the_backend(monkeypatch):
+    monkeypatch.setattr(sandbox.settings, "max_output_bytes", 1000)
+    monkeypatch.setattr(sandbox.settings, "max_output_files_total_bytes", 1000)
+    kept = []
+    real = sandbox._bounded_run
+    monkeypatch.setattr(sandbox, "_bounded_run",
+                        lambda *a: kept.append(real(*a)) or kept[-1])
+    r = sandbox.run_case(Language.python, "open('/proc/1/fd/1','wb').write(b'x' * 3_000_000)",
+                         TestCase(id="around"))
+    assert r.truncated and len(r.stdout) == 1000 and len(kept[0].stdout) < 100_000
+
+
+def test_a_full_tmp_does_not_change_the_exit_code():
+    src = ("import sys\ntry:\n    while True: sys.stderr.write('x' * 65536)\n"
+           "except OSError:\n    pass\nsys.exit(3)")
+    r = sandbox.run_case(Language.python, src, TestCase(id="tmp"))
+    assert r.status == ExecStatus.runtime_error and r.exit_code == 3
+
+
+def test_memory_and_process_limits_stop_a_program(monkeypatch):
+    monkeypatch.setattr(sandbox.settings, "memory_limit", "64m")
+    monkeypatch.setattr(sandbox.settings, "pids_limit", 16)
+    hog = sandbox.run_case(Language.python, "x = []\nwhile True: x.append(bytearray(4 << 20))", TestCase(id="mem"))
+    assert hog.status == ExecStatus.runtime_error
+    forks = ("import os, time\nn = 0\ntry:\n    for _ in range(40):\n        if os.fork() == 0:\n"
+             "            time.sleep(2); os._exit(0)\n        n += 1\nexcept OSError:\n    pass\nprint(n)")
+    bomb = sandbox.run_case(Language.python, forks, TestCase(id="pids"))
+    assert bomb.status == ExecStatus.ok and int(bomb.stdout) < 16
+
+
+def test_links_fifos_and_folders_are_never_read_and_do_not_hang():
+    src = "import os\nos.symlink('/etc/passwd', 'L'); os.mkfifo('F'); os.mkdir('D')"
+    r = sandbox.run_case(Language.python, src, TestCase(id="odd", output_files=["L", "F", "D"]))
+    assert r.status == ExecStatus.infra_error and r.output_files == {}
+    assert all(f"'{name}' exists but could not be read" in r.stderr for name in "LFD")
+
+
+def test_processes_left_behind_are_killed_before_outputs_are_read(monkeypatch):
+    collect = sandbox._collect_script
+    listing = 'sleep 0.3; for p in /proc/[0-9]*; do cut -d" " -f2,3 $p/stat >&2; done; '
+    monkeypatch.setattr(sandbox, "_collect_script",
+                        lambda outputs: collect(outputs).replace("full=ok; ", "full=ok; " + listing, 1))
+    src = ("import os, time\nif os.fork() == 0:\n    for fd in (0, 1, 2): os.close(fd)\n"
+           "    time.sleep(30)\ntime.sleep(0.3)")
+    r = sandbox.run_case(Language.python, src, TestCase(id="bg"), timeout=20)
+    assert r.status == ExecStatus.ok and "(python) Z" in r.stderr and "(python) S" not in r.stderr, r.stderr
+
+
+def test_the_limits_the_program_sees():
+    src = ("for name in ('cpu.max', 'memory.max', 'memory.swap.max', 'pids.max'):\n"
+           "    print(open('/sys/fs/cgroup/' + name).read().strip())")
+    r = sandbox.run_case(Language.python, src, TestCase(id="cg"))
+    assert r.stdout.split("\n")[:4] == ["100000 100000", str(256 << 20), "0", "64"], r.stdout

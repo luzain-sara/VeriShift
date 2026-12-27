@@ -117,7 +117,6 @@ def test_a_character_cut_by_the_size_limit_is_truncation_not_bad_encoding(monkey
 def writing(monkeypatch, cobol, python, mutant=None):
     """Each side writes these raw bytes to OUT.DAT; a mutated candidate writes `mutant`."""
     def runner(cmd, **kw):
-        done = fake_docker(cmd, **kw)
         if cmd[1] == "run":
             source = next(mounts(cmd)["/src"][0].iterdir())
             if source.suffix != ".py":
@@ -127,7 +126,7 @@ def writing(monkeypatch, cobol, python, mutant=None):
             else:
                 data = python if mutant is None else mutant
             (volume(cmd) / "OUT.DAT").write_bytes(data)
-        return done
+        return fake_docker(cmd, **kw)
 
     monkeypatch.setattr(sandbox, "DEFAULT_RUNNER", runner)
 

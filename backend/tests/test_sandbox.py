@@ -4,7 +4,7 @@ not prove containers run. See test_docker_integration.py for that."""
 import subprocess
 from app.executor import sandbox
 from app.schemas import ExecStatus, Language, TestCase
-from tests.fakedocker import not_started, overran, ran
+from tests.fakedocker import not_started, overran, ran, volume
 
 
 def fake(rc=0, out=b"", err=b"", raise_timeout=False, write=None, started=True):
@@ -17,7 +17,7 @@ def fake(rc=0, out=b"", err=b"", raise_timeout=False, write=None, started=True):
         if raise_timeout:
             raise overran(cmd)
         if write:
-            vol = cmd[cmd.index("-v") + 1].rsplit(":/work", 1)[0]
+            vol = volume(cmd)
             for k, v in write.items():
                 with open(f"{vol}/{k}", "w", newline="") as fh:
                     fh.write(v)
