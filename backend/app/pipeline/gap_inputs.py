@@ -22,6 +22,10 @@ _COMPARISONS = {"<", ">", "<=", ">=", "=", "<>"}
 _PERMITTED = {"ACCEPT", "DISPLAY", "IF", "EVALUATE", "PERFORM"}  # verbs that leave raw text alone
 
 
+class RecordInput(ValueError):
+    """Input is read in a loop or outside the first paragraph, so it has no fixed line-by-line form."""
+
+
 @dataclass(frozen=True)
 class Field:
     line: int
@@ -65,7 +69,7 @@ def _inputs(program: Program) -> tuple[list[Field], dict]:
     top, every = program.paragraphs[0][1], _statements(program)
     order = [s for s in top if s.verb == "ACCEPT"]
     if not order or len(order) != sum(s.verb == "ACCEPT" for s in every):
-        raise ValueError("input is read conditionally, repeatedly, outside the first paragraph or not at all")
+        raise RecordInput("input is read conditionally, repeatedly, outside the first paragraph or not at all")
     if any(len(s.writes) != 1 or any(t.kind == "word" and t.upper == "FROM" for t in s.operands) for s in order):
         raise ValueError("only plain ACCEPT of one variable is supported")
     names = [s.writes[0][0] for s in order]
@@ -207,3 +211,47 @@ def proposals(program: Program, existing: list[str], limit: int) -> list[tuple[s
             for value in edges:
                 add(base | {field.line: value}, f"edge value for input {field.line}")
     return found
+
+
+# a number that is a whole delimited field of an input line
+_TOKEN = re.compile(r"(?<![^|,; \t])[+-]?[0-9]{1,18}(?:\.[0-9]{1,6})?(?![^|,; \t])")
+# around zero, where guards on amounts and counts usually turn; most often distinguishing first
+_NEAR_ZERO = ("1.00", "-0.50", "0", "-1", "0.50", "0.01", "-0.01")
+
+
+def record_variants(program: Program, existing: list[str], limit: int) -> list[tuple[str, str]]:
+    """For input that `model` cannot describe (records read in a loop): the existing inputs with numeric
+    fields moved to boundaries. These are guesses; only execution of both programs can accept one."""
+    constants = sorted({Decimal(node["right"]["num"])
+                        for _, statement, _ in _sites(program)
+                        for condition in (statement.condition, *(c for c, _, _ in statement.whens))
+                        for node in _walk(condition)
+                        if node.get("op") in _COMPARISONS and "num" in node.get("right", {})}, reverse=True)
+    boundaries = [format(c + d, "f") for c in constants[:8] for d in (0, 1, -1)]
+    found: dict[str, str] = {}
+
+    def add(lines, at, changes, why):
+        line = lines[at]
+        for match, value in sorted(changes, key=lambda c: c[0].start(), reverse=True):
+            line = line[:match.start()] + value + line[match.end():]
+        stdin = "\n".join([*lines[:at], line, *lines[at + 1:]])
+        if len(found) < limit and stdin not in existing:
+            found.setdefault(stdin, why)
+
+    records = [(lines, at, tokens) for stdin in existing[:3] for lines in [stdin.split("\n")]
+               for at, line in enumerate(lines) if (tokens := list(_TOKEN.finditer(line)))][:3]
+    # a small value beside the largest limit still shows in a rounded result
+    if constants:
+        largest = format(constants[0], "f")
+        for lines, at, tokens in records:
+            for i, token in enumerate(tokens):
+                for j, partner in enumerate(tokens):
+                    if i != j:
+                        for value in _NEAR_ZERO:
+                            add(lines, at, [(token, value), (partner, largest)],
+                                f"field {i + 1} at {value} with field {j + 1} at the limit {largest}")
+    for lines, at, tokens in records:
+        for i, token in enumerate(tokens):
+            for value in (*boundaries, *_NEAR_ZERO):
+                add(lines, at, [(token, value)], f"field {i + 1} at {value}")
+    return list(found.items())

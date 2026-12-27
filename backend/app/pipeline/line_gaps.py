@@ -11,7 +11,7 @@ from app.schemas import ExecuteRequest, TestCase
 from .cobol_syntax import parse
 from .contracts import (Budget, BudgetExceeded, Executor, GapResult, GeminiGateway, MutationArtifacts,
                         RuleContract, TestWitness)
-from .gap_inputs import model, proposals
+from .gap_inputs import RecordInput, model, proposals, record_variants
 from .gap_inputs import read as read_inputs
 from .intelligence import IntelligenceError, TestProposals, _prompt
 from .turns import take_turns
@@ -40,9 +40,20 @@ def strengthen_lines(cobol_source: str, candidate: str, mutations: MutationArtif
     strengthened = [TestCase.model_validate(case.model_dump()) for case in cases]
     remaining = list(mutations.unresolved)
     generated, witnesses, runs = {}, {}, {}
+    existing = [c.stdin for c in strengthened]
     try:
         specs, _ = _parsed(cobol_source, model)
-        deterministic = candidate_inputs(cobol_source, [c.stdin for c in strengthened])
+        deterministic = candidate_inputs(cobol_source, existing)
+    except RecordInput as error:
+        # Records have no fixed form: vary the existing ones and accept Gemini's inputs. Both programs
+        # still have to run and agree before a case is accepted.
+        specs = None
+        try:
+            deterministic = _parsed(cobol_source, lambda program: record_variants(program, existing, MAX_INPUTS))
+        except ValueError:
+            deterministic = []
+        if not deterministic:
+            remaining.append(f"No automated test inputs: {error}.")
     except ValueError as error:
         remaining.append(f"No automated test inputs: {error}.")
         return GapResult(cases=tuple(strengthened), generated_tests=(), remaining_gaps=tuple(dict.fromkeys(remaining)))
@@ -98,13 +109,14 @@ def strengthen_lines(cobol_source: str, candidate: str, mutations: MutationArtif
         if budget.used.get("api_calls", 0) >= budget.max_api_calls:
             return []
         answer = gemini.generate(_prompt(
-            "Suggest stdin texts, one line per ACCEPT in order, each in the form its input describes, that could make the "
+            "Suggest complete stdin texts, in the form of the examples and the program's ACCEPT statements, that could make the "
             "mutant print something different from the candidate. Suggestions are not evidence.",
-            {"inputs": [asdict(s) for s in specs], "mutant": mutant.description,
+            {"inputs": [asdict(s) for s in specs or ()], "examples": existing[:3], "mutant": mutant.description,
              "candidate": candidate, "mutant_source": mutations.sources[mutant.id], "cobol_source": cobol_source}),
             TestProposals, budget=budget, max_tokens=12000)
         return [(text if text.endswith("\n") else text + "\n", "Gemini-suggested input") for text in answer.records
-                if read_inputs(specs, text) is not None and text.count("\n") <= len(specs)]
+                if (read_inputs(specs, text) is not None and text.count("\n") <= len(specs) if specs is not None
+                    else 0 < len(text) <= 2000 and all(c == "\n" or " " <= c <= "~" for c in text))]
 
     def work(mutant):
         try:

@@ -7,6 +7,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.pipeline.cobol_syntax import parse
+from app.pipeline.gap_inputs import record_variants
+from app.pipeline.mutation import retest_mutations
+
 from app.pipeline.contracts import (Budget, GenericProtocol, Modernization, ProtocolSpec, RuleContract,
                                     protocol_for)
 from app.pipeline.extraction import extract
@@ -306,3 +310,28 @@ def test_unavailable_test_inputs_are_reported_instead_of_crashing(source):
     assert any(g.startswith("No automated test inputs: ") for g in gap.remaining_gaps)
     assert set(mutations.unresolved) <= set(gap.remaining_gaps)
     assert not spent.used.get("proposals")
+
+
+
+def test_record_loop_inputs_are_varied_around_the_limits():
+    source = program("""PERFORM UNTIL RAW = "END"
+    ACCEPT RAW
+    IF N > 0 AND N <= 366
+        DISPLAY "OK"
+    END-IF
+END-PERFORM.""")
+    found = [stdin for stdin, _ in record_variants(parse(source), ["100.00|30\nEND\n"], 60)]
+    assert "1.00|366\nEND\n" in found and "-0.50|366\nEND\n" in found
+    assert all(stdin.endswith("\nEND\n") for stdin in found)
+
+
+def test_retest_keeps_killed_mutants_without_running_them_again():
+    cases = [TestCase(id="I1", stdin="60\n", origin="initial")]
+    policy, budget = ComparisonPolicy(), Budget()
+    baseline = verify(TIERS, REFERENCE, cases, execute=fake_execute, policy=policy, budget=budget)
+    mutations = mutate(REFERENCE, [], cases, baseline=baseline, execute=fake_execute, policy=policy, budget=budget)
+    spent = Budget()
+    again = retest_mutations(REFERENCE, mutations, cases, baseline=baseline, execute=fake_execute,
+                             policy=policy, budget=spent)
+    assert again.report.model_dump() == mutations.report.model_dump()
+    assert spent.used.get("executions", 0) == len(cases) * (mutations.report.total - mutations.report.killed)

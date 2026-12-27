@@ -399,7 +399,10 @@ def mutate(candidate: str, rules: list[RuleContract], cases: list[TestCase], *,
 def retest_mutations(candidate: str, artifacts: MutationArtifacts, cases: list[TestCase], *,
                      baseline: VerificationReport, execute: Executor, policy: ComparisonPolicy,
                      budget: Budget) -> MutationArtifacts:
-    """Rescore the SAME temporary sources on new cases without generating more mutants."""
+    """Rescore the SAME temporary sources on new cases without generating more mutants.
+
+    The suite only grows between scorings, so a mutant already killed by cases that are all still
+    present stays killed and is not executed again; only the others spend the execution budget."""
     artifacts = MutationArtifacts.model_validate(artifacts.model_dump(mode="json"))
     artifacts.validate_candidate(candidate)
     _baseline(candidate, cases, baseline, policy)
@@ -408,13 +411,23 @@ def retest_mutations(candidate: str, artifacts: MutationArtifacts, cases: list[T
     plans = [MutationPlan(id=m.id, operator=m.operator, rule_ids=tuple(m.rule_ids),
                           line=m.line, col=m.col or 0, description=m.description,
                           source=artifacts.sources[m.id]) for m in artifacts.report.mutants]
+    present = {case.id for case in cases}
+    carried = {m.id: m for m in artifacts.report.mutants
+               if m.status == "killed" and m.killed_by and set(m.killed_by) <= present}
     return _score_plans(candidate, plans, cases, baseline=baseline, execute=execute,
-                        policy=policy, budget=budget, unresolved=list(artifacts.unresolved))
+                        policy=policy, budget=budget, unresolved=list(artifacts.unresolved), carried=carried)
 
 
-def _score_plans(candidate, plans, cases, *, baseline, execute, policy, budget, unresolved):
+def _score_plans(candidate, plans, cases, *, baseline, execute, policy, budget, unresolved, carried=None):
     mutants, sources = [], {}
+    exhausted = False
     for plan in plans:
+        if carried and plan.id in carried:
+            mutants.append(carried[plan.id])
+            sources[plan.id] = plan.source
+            continue
+        if exhausted:
+            continue
         if not plan.rule_ids:
             unresolved.append(f"{plan.id}: source-linked business-rule association unavailable")
         try:
@@ -422,7 +435,8 @@ def _score_plans(candidate, plans, cases, *, baseline, execute, policy, budget, 
                                        execute=execute, budget=budget)
         except BudgetExceeded:
             unresolved.append(f"{plan.id}: execution/time budget exhausted; remaining plans unexecuted")
-            break
+            exhausted = True
+            continue
         except ValueError as error:
             unresolved.append(f"{plan.id}: invalid executor evidence ({type(error).__name__}); not scored")
             continue
