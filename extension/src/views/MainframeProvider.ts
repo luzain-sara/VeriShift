@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { ProjectsApi } from '../api/projects';
+import { DeploymentsApi } from '../api/deployments';
 import { ApiError, errorMessage, errorTitle } from '../api/request';
 import { UssEntry } from '../models/project';
 
@@ -23,8 +24,8 @@ export class MainframeItem extends vscode.TreeItem {
 }
 
 /**
- * Read-only view of what the backend can reach on the mainframe. Everything
- * goes through the backend: the extension never holds mainframe credentials.
+ * What the backend can reach on the mainframe, and the jobs it submitted.
+ * Everything goes through the backend: the extension holds no credentials.
  */
 export class MainframeProvider
     implements vscode.TreeDataProvider<vscode.TreeItem> {
@@ -35,7 +36,14 @@ export class MainframeProvider
     /** Set only by a sign-in test that succeeded. */
     private signedIn?: { host: string; at: string };
 
-    constructor(private readonly api: ProjectsApi) {}
+    constructor(
+        private readonly api: ProjectsApi,
+        private readonly deployments?: DeploymentsApi
+    ) {}
+
+    changedJobs(): void {
+        this.changed.fire();
+    }
 
     getTreeItem(element: vscode.TreeItem): vscode.TreeItem {
         return element;
@@ -98,12 +106,17 @@ export class MainframeProvider
             title: 'Test Mainframe Connection'
         };
 
+        const jobs = new MainframeItem('Jobs', 'folder', 'server-process',
+            () => this.jobs());
+        jobs.contextValue = 'verishift.jobs';
+
         return [
             connection,
             new MainframeItem('Datasets', 'folder', 'database',
                 () => this.datasets()),
             new MainframeItem('USS files', 'folder', 'folder-library',
-                () => this.ussRoot())
+                () => this.ussRoot()),
+            ...(this.deployments ? [jobs] : [])
         ];
     }
 
@@ -119,6 +132,32 @@ export class MainframeProvider
         return listing(
             names.map((name) => new MainframeItem(name, 'leaf', 'file-code')),
             truncated, 'No members');
+    }
+
+    private async jobs(): Promise<vscode.TreeItem[]> {
+        let jobs;
+        try {
+            jobs = await this.deployments!.jobs();
+        } catch (error) {
+            if (error instanceof ApiError && error.status === 404) {
+                return [warning('Jobs not available',
+                    'This backend version has no job routes.')];
+            }
+            throw error;
+        }
+        return listing(jobs.map((job) => {
+            const item = new MainframeItem(
+                `${job.jobname ?? 'Job'} ${job.jobid ?? job.id}`, 'leaf',
+                job.status === 'failed' ? 'error' : 'output');
+            item.description = [job.status, job.retcode, job.parity?.verdict]
+                .filter(Boolean).join(', ');
+            item.command = {
+                command: 'verishift.showJob',
+                title: 'Show Job',
+                arguments: [job.id]
+            };
+            return item;
+        }), false, 'No jobs submitted yet');
     }
 
     private async ussRoot(): Promise<vscode.TreeItem[]> {

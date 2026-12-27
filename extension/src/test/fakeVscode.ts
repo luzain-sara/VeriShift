@@ -8,7 +8,55 @@ export function setSetting(key: string, value: unknown): void {
     settings[key] = value;
 }
 
+/** Requests a test recorded. */
+export const sent: { path: string; body?: unknown }[] = [];
+
+const commands = new Map<string, (...args: unknown[]) => Promise<void>>();
+export const commandFor = (name: string) => commands.get(name)!;
+
+let buttons: (string | undefined)[] = [];
+let picks: unknown[] = [];
+let shown: string[] = [];
+
+/** Answers for the next dialogs and pick lists. Returns the messages shown. */
+export function script(
+    nextButtons: (string | undefined)[],
+    nextPicks: unknown[] = []
+): string[] {
+    buttons = [...nextButtons];
+    picks = [...nextPicks];
+    sent.length = 0;
+    return shown = [];
+}
+
+const message = async (
+    text: string,
+    options?: { detail?: string },
+    ...items: string[]
+) => {
+    shown.push([text, options?.detail].filter(Boolean).join('\n'));
+    return items.length ? buttons.shift() : undefined;
+};
+
 const fake = {
+    commands: {
+        registerCommand: (
+            name: string,
+            action: (...args: unknown[]) => Promise<void>
+        ) => {
+            commands.set(name, action);
+            return { dispose() {} };
+        }
+    },
+    window: {
+        showInformationMessage: message,
+        showWarningMessage: message,
+        showErrorMessage: message,
+        showQuickPick: async () => picks.shift(),
+        withProgress: async (_: unknown, task: Function) => task(
+            { report() {} }, { isCancellationRequested: false })
+    },
+    ProgressLocation: { Notification: 15 },
     workspace: {
         getConfiguration: (section: string) => ({
             get: (key: string, fallback: unknown) =>

@@ -160,6 +160,29 @@
         "title": "Refresh Mainframe",
         "category": "VeriShift",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "verishift.deploy",
+        "title": "Deploy to USS...",
+        "category": "VeriShift",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "verishift.deployments",
+        "title": "Deployment History...",
+        "category": "VeriShift",
+        "icon": "$(history)"
+      },
+      {
+        "command": "verishift.submitJcl",
+        "title": "Submit JCL Member...",
+        "category": "VeriShift",
+        "icon": "$(play)"
+      },
+      {
+        "command": "verishift.showJob",
+        "title": "Show Job",
+        "category": "VeriShift"
       }
     ],
     "menus": {
@@ -286,6 +309,21 @@
           "command": "verishift.importMainframe",
           "when": "view == verishift.projects && viewItem == verishift.project",
           "group": "1_project@2"
+        },
+        {
+          "command": "verishift.deploy",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "3_deploy@1"
+        },
+        {
+          "command": "verishift.deployments",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "3_deploy@2"
+        },
+        {
+          "command": "verishift.submitJcl",
+          "when": "view == verishift.mainframe && viewItem == verishift.jobs",
+          "group": "inline"
         }
       ],
       "commandPalette": [
@@ -303,6 +341,10 @@
         },
         {
           "command": "verishift.importMainframe",
+          "when": "false"
+        },
+        {
+          "command": "verishift.showJob",
           "when": "false"
         }
       ]

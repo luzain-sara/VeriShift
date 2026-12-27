@@ -8,6 +8,7 @@ import {
     TestCase,
     VerificationRun
 } from '../models/run';
+import { DeploymentsApi } from './deployments';
 import { ProjectsApi } from './projects';
 import { ApiError, requestJson } from './request';
 
@@ -34,6 +35,9 @@ export class VeriShiftApiClient {
     ) {}
 
     readonly projects = new ProjectsApi(
+        (path, body, timeoutMs) => this.request(path, body, timeoutMs));
+
+    readonly deployments = new DeploymentsApi(
         (path, body, timeoutMs) => this.request(path, body, timeoutMs));
 
     get baseUrl(): string {
