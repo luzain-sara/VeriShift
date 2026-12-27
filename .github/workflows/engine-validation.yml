@@ -2,7 +2,7 @@ name: Engine validation (real Docker)
 
 on:
   push:
-    branches: [feature/engine]
+    branches: [feature/engine, integration-engine-plus-v2]
   workflow_dispatch:
 
 permissions:
@@ -45,6 +45,11 @@ jobs:
               node = c.find("failure") if c.find("failure") is not None else c.find("error")
               text = (node.get("message") or "") + " | " + (node.text or "")[-1500:]
               print(f"::error title={c.get('classname')}.{c.get('name')}::" + text.replace("%", "%25").replace("\n", "%0A"))
+          groups = {}
+          for c in skipped:
+              key = f"{c.get('classname').split('.')[-1]}: {c.find('skipped').get('message')[:80]}"
+              groups[key] = groups.get(key, 0) + 1
+          print("::notice title=skips by file::" + "%0A".join(f"{n} x {k}" for k, n in sorted(groups.items())))
           bad = [c for c in skipped if not any(w in c.find("skipped").get("message", "") for w in ("dev database", "Windows"))]
           raise SystemExit(1 if bad else 0)
           PY
