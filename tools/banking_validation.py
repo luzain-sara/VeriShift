@@ -83,7 +83,8 @@ def main() -> int:
         if args.stand_in:
             stack = subprocess.Popen([shutil.which("node"), "test/stack.js"], cwd=ROOT / "zowe-adapter",
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                                     env=os.environ | {"ZOWE_ADAPTER_TOKEN": TOKEN})
+                                     env={k: v for k, v in os.environ.items() if k != "GEMINI_API_KEY"}
+                                     | {"ZOWE_ADAPTER_TOKEN": TOKEN})
             settings.mainframe_provider = "zowe"
             settings.zowe_adapter_url = f"http://127.0.0.1:{int(stack.stdout.readline())}"
             settings.zowe_adapter_token = SecretStr(TOKEN)
