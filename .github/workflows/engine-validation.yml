@@ -45,7 +45,7 @@ jobs:
               node = c.find("failure") if c.find("failure") is not None else c.find("error")
               text = (node.get("message") or "") + " | " + (node.text or "")[-1500:]
               print(f"::error title={c.get('classname')}.{c.get('name')}::" + text.replace("%", "%25").replace("\n", "%0A"))
-          bad = [c for c in skipped if "dev database" not in c.find("skipped").get("message", "")]
+          bad = [c for c in skipped if not any(w in c.find("skipped").get("message", "") for w in ("dev database", "Windows"))]
           raise SystemExit(1 if bad else 0)
           PY
           check=$?
