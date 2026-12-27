@@ -5,3 +5,4 @@ samples/**
 tsconfig.json
 *.vsix
 node_modules/**
+dev/**

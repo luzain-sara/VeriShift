@@ -7,5 +7,6 @@
 - Side-by-side COBOL and Python comparison, and an evidence page.
 - Accept, edit and reject, using the backend's review rules.
 - Projects (v2 backend): upload a COBOL folder, check dependencies and modernize a program.
-- Key findings, rules with source references, and re-run verification.
+- Key findings and rules with source references.
+- Mainframe connection test and dataset import (tested with mocks only).
 - Open a run in Studio; optional access token.

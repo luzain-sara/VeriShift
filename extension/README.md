@@ -16,7 +16,9 @@ Use VeriShift's COBOL-to-Python modernization from inside VS Code.
    `[{"id": "T-1", "stdin": "World\n"}]`.
 3. Expand a run to see its progress, sources and results.
 4. Right-click a run to compare, view evidence, accept, edit, reject or open
-   it in Studio, or re-run its verification.
+   it in Studio. Re-running verification is not available yet.
+5. With a v2 backend, right-click a project to import dataset members from a
+   mainframe. The backend holds the mainframe credentials.
 
 After **Edit Python**, change the copy and click the upload button at the top
 right of the editor. The old results are cleared and the new version has to be
@@ -36,7 +38,8 @@ in VS Code's secret storage, not in settings.
 
 - Projects (v2 backend) can store folders and check
   dependencies, and start a run for one program with its copybooks.
-- Mainframe datasets are not supported yet.
+- Mainframe screens are tested with mock responses only, never against a real
+  mainframe.
 - Matching outputs do not prove that two programs are equivalent.
 
 ## Development

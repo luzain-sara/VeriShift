@@ -7,6 +7,7 @@ import {
     registerModernize,
     registerModernizeModule
 } from './commands/modernize';
+import { registerMainframe } from './commands/mainframe';
 import { registerProjects } from './commands/projects';
 import { registerReview } from './commands/review';
 import { ProjectsProvider } from './views/ProjectsProvider';
@@ -96,6 +97,7 @@ export function activate(context: vscode.ExtensionContext): void {
         registerModernize(commands),
         registerModernizeModule(commands),
         ...registerProjects(commands, projects),
+        ...registerMainframe(commands, projects),
         vscode.window.createTreeView(
             'verishift.projects', { treeDataProvider: projects }),
         ...registerReview(commands),

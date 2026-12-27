@@ -20,7 +20,8 @@
     "watch": "tsc -watch -p ./",
     "check-types": "tsc --noEmit -p ./",
     "test": "npm run compile && node --test \"dist/test/**/*.test.js\"",
-    "package": "npm run compile && vsce package --skip-license"
+    "package": "npm run compile && vsce package --skip-license",
+    "mock-backend": "node dev/mock-backend.js"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
@@ -138,8 +139,20 @@
       },
       {
         "command": "verishift.rerun",
-        "title": "Re-run Verification",
+        "title": "Re-run Verification (not available yet)",
         "category": "VeriShift"
+      },
+      {
+        "command": "verishift.testMainframe",
+        "title": "Test Mainframe Connection",
+        "category": "VeriShift",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "verishift.importMainframe",
+        "title": "Import from Mainframe...",
+        "category": "VeriShift",
+        "icon": "$(server)"
       }
     ],
     "menus": {
@@ -158,6 +171,11 @@
           "command": "verishift.refreshProjects",
           "when": "view == verishift.projects",
           "group": "navigation@2"
+        },
+        {
+          "command": "verishift.testMainframe",
+          "when": "view == verishift.projects",
+          "group": "mainframe"
         }
       ],
       "explorer/context": [
@@ -251,6 +269,11 @@
           "command": "verishift.rerun",
           "when": "view == verishift.runs && viewItem == verishift.run",
           "group": "2_review@4"
+        },
+        {
+          "command": "verishift.importMainframe",
+          "when": "view == verishift.projects && viewItem == verishift.project",
+          "group": "1_project@2"
         }
       ],
       "commandPalette": [
@@ -264,6 +287,10 @@
         },
         {
           "command": "verishift.modernizeModule",
+          "when": "false"
+        },
+        {
+          "command": "verishift.importMainframe",
           "when": "false"
         }
       ]

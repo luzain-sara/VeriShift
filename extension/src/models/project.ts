@@ -45,3 +45,22 @@ export interface ModuleDependencies {
     used_files: string[];
     issues: DependencyIssue[];
 }
+
+export interface MainframeStatus {
+    configured: boolean;
+    host: string | null;
+    allowed_datasets: string[];
+    problem: string | null;
+}
+
+export interface MainframeList {
+    names: string[];
+    /** True when the backend cut the list off, so there may be more. */
+    truncated: boolean;
+}
+
+export interface MainframeSource {
+    dataset: string;
+    members: string[];
+    kind: 'program' | 'copybook';
+}

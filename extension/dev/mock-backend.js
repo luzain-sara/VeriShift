@@ -1,0 +1,220 @@
+// MOCK BACKEND for trying the extension's screens. Nothing here is real: no
+// program is run, no mainframe is contacted, and data is lost when it stops.
+// Run:  npm run mock-backend     Stop:  Ctrl+C
+const http = require('node:http');
+const crypto = require('node:crypto');
+
+const PORT = Number(process.env.PORT) || 8000;
+const sha = (text) => crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+const now = () => new Date().toISOString();
+
+const COBOL = [
+    '       IDENTIFICATION DIVISION.',
+    '       PROGRAM-ID. MOCKFEE.',
+    '       PROCEDURE DIVISION.',
+    '           IF 1 > 0 DISPLAY "10.00" END-IF.',
+    '           STOP RUN.', ''
+].join('\n');
+const PYTHON = 'print("10.00")\n';
+
+const side = (changes) => ({
+    status: 'ok', exit_code: 0, stderr: '', truncated: false,
+    output_files: {}, ...changes
+});
+const testCase = (id, verdict, changes = {}) => ({
+    test_case_id: id, origin: 'initial', verdict, diffs: [],
+    cobol: side(), python: side(), ...changes
+});
+
+function makeRun(id, name, status, cases, extra = {}) {
+    const report = cases && {
+        schema_version: '1', execution_mode: 'mock', total: cases.length,
+        matched: cases.filter((c) => c.verdict === 'match').length,
+        mismatched: cases.filter((c) => c.verdict === 'mismatch').length,
+        errored: cases.filter((c) => !['match', 'mismatch'].includes(c.verdict)).length,
+        cases
+    };
+    return {
+        id, name, status, created_at: now(), cobol_source: COBOL,
+        python_source: PYTHON, progress: null, reviews: [],
+        test_cases: (cases || []).map((c) => ({ id: c.test_case_id })),
+        business_rules: [{ id: 'R1', description: 'MOCK rule: fee is 10.00', cobol_lines: [4] }],
+        report, ...extra
+    };
+}
+
+const runs = [
+    makeRun(1, 'MOCK all matched', 'completed', [testCase('T1', 'match')], { eligible: true }),
+    makeRun(2, 'MOCK mismatch and timeout', 'completed', [
+        testCase('T1', 'mismatch', { diffs: [{ channel: 'stdout', line: 1, expected: '10.00', actual: '1.00' }] }),
+        testCase('T2', 'python_error', { python: side({ status: 'timeout', exit_code: null }) })
+    ], {
+        mutation: {
+            schema_version: '1', execution_mode: 'mock', total: 3, killed: 1,
+            survived: 2, timeout: 0, invalid: 0, suspected_equivalent: 0,
+            mutants: [
+                { id: 'M1', line: 1, description: 'MOCK: changed amount', status: 'survived', rule_ids: ['R1'] },
+                { id: 'M2', line: 1, description: 'MOCK: removed output', status: 'survived', rule_ids: [] },
+                { id: 'M3', line: 1, description: 'MOCK: changed text', status: 'killed', rule_ids: [] }
+            ]
+        }
+    }),
+    makeRun(3, 'MOCK missing output and crash', 'failed', [
+        testCase('T1', 'mismatch', {
+            diffs: [{ channel: 'file:OUT.DAT', expected: 'A', actual: '<missing>' }],
+            cobol: side({ output_files: { 'OUT.DAT': 'A' } })
+        }),
+        testCase('T2', 'infra_error', { cobol: side({ status: 'infra_error', exit_code: null }) })
+    ], { progress: { stage: 'incomplete', message: 'MOCK: sandbox unavailable' } })
+];
+runs[2].test_cases[0].output_files = ['OUT.DAT'];
+runs.push(makeRun(4, 'MOCK not verified', 'pending', null, { python_source: null }));
+
+const projects = [{ id: 1, name: 'MOCK loan project', description: '', snapshots: [] }];
+const DATASETS = {
+    'MOCK.APP.CBL': ['LOANFEE', 'INTCALC'],
+    'MOCK.APP.CPY': ['LOANREC']
+};
+let nextSnapshot = 1;
+
+function addSnapshot(project, unsorted) {
+    // As the real backend: sorted, and an identical file set is not stored twice.
+    const files = [...unsorted].sort((a, b) => a.path < b.path ? -1 : 1);
+    const same = project.snapshots.find(
+        (s) => JSON.stringify(s.files) === JSON.stringify(files));
+    if (same) {
+        return { created: false, snapshot: { id: same.id, file_count: files.length }, files };
+    }
+    const snapshot = { id: nextSnapshot++, files, file_count: files.length };
+    project.snapshots.push(snapshot);
+    return { created: true, snapshot: { id: snapshot.id, file_count: files.length }, files };
+}
+addSnapshot(projects[0], [
+    { path: 'MAIN.cbl', content: COBOL },
+    { path: 'copy/FEE.cpy', content: '01 FEE PIC 9(3)V99.\n' }
+]);
+
+const fail = (status, detail) => ({ status, body: { detail } });
+
+function evidenceView(run) {
+    const report = run.report;
+    return {
+        run_id: run.id, status: run.status, stale: false, stale_reasons: [],
+        verification: report, mutation: run.mutation || null,
+        evidence: report && {
+            schema_version: '1', verification: report, mutation: run.mutation || null,
+            generated_tests: [], unsupported_constructs: [],
+            limitations: ['MOCK DATA: no program was executed.']
+        }
+    };
+}
+
+function route(method, url, body) {
+    const path = url.pathname;
+    let m;
+    if (path === '/api/health') {
+        return { status: 'ok', docker: { available: false, detail: 'mock backend' } };
+    }
+    if (path === '/api/runs' && method === 'GET') {
+        return [...runs].reverse();
+    }
+    if (path === '/api/runs' && method === 'POST') {
+        const run = makeRun(runs.length + 1, body.name, 'pending', null, { python_source: null });
+        runs.push(run);
+        return run;
+    }
+    if ((m = /^\/api\/runs\/(\d+)(?:\/([a-z-]+))?$/.exec(path))) {
+        const run = runs.find((r) => r.id === Number(m[1]));
+        if (!run) { return fail(404, 'run not found'); }
+        if (!m[2]) { return run; }
+        if (m[2] === 'progress') { return { status: run.status, progress: run.progress }; }
+        if (m[2] === 'evidence') { return evidenceView(run); }
+        if (m[2] === 'extracted-rules') {
+            return { rules: [{ id: 'X-mock', kind: 'decision', condition_text: '1 > 0',
+                source_refs: [{ path: 'MAIN.cbl', start_line: 4, end_line: 4 }] }] };
+        }
+        if (m[2] === 'reviews' && method === 'GET') { return run.reviews; }
+        const expected = body && body.expected_candidate_sha256;
+        if (expected && expected !== sha(run.python_source || '')) {
+            return fail(409, 'stale: the Python candidate changed since it was read');
+        }
+        if (m[2] === 'reviews') {
+            if (body.decision === 'approve' && !run.eligible) {
+                return fail(409, 'cannot approve: the run is not ready for review (MOCK: evidence is incomplete)');
+            }
+            const review = { ...body, created_at: now() };
+            run.reviews.push(review);
+            return review;
+        }
+        if (m[2] === 'candidate') {
+            Object.assign(run, { python_source: body.python_source, status: 'pending',
+                report: null, mutation: null, eligible: false, progress: null });
+            return { run, reverification: 'no_pipeline_registered' };
+        }
+    }
+    if (path === '/api/mainframe/status') {
+        return { configured: true, host: 'mock-mainframe.invalid', allowed_datasets: ['MOCK.APP.**'], problem: null };
+    }
+    if (path === '/api/mainframe/test') {
+        return { ok: true, host: 'mock-mainframe.invalid', datasets_visible: 2, truncated: false };
+    }
+    if (path === '/api/mainframe/datasets') {
+        return { datasets: Object.keys(DATASETS), truncated: false };
+    }
+    if ((m = /^\/api\/mainframe\/datasets\/([^/]+)\/members$/.exec(path))) {
+        const members = DATASETS[decodeURIComponent(m[1])];
+        return members ? { members, truncated: false }
+            : fail(404, { code: 'mainframe_not_found', message: 'no such dataset' });
+    }
+    if (path === '/api/projects') {
+        if (method === 'GET') { return projects; }
+        const project = { id: projects.length + 1, name: body.name, description: '', snapshots: [] };
+        projects.push(project);
+        return project;
+    }
+    if ((m = /^\/api\/projects\/(\d+)(?:\/(.+))?$/.exec(path))) {
+        const project = projects.find((p) => p.id === Number(m[1]));
+        if (!project) { return fail(404, { code: 'project_not_found', message: 'project not found' }); }
+        if (!m[2]) { return project; }
+        if (m[2] === 'import') { return addSnapshot(project, body.files); }
+        if (m[2] === 'import-zosmf') {
+            return addSnapshot(project, body.sources.flatMap((s) => s.members.map((name) => ({
+                path: `${s.dataset}/${name}.${s.kind === 'program' ? 'cbl' : 'cpy'}`,
+                content: `      * MOCK member ${name}\n${COBOL}`
+            }))));
+        }
+        const snapshot = project.snapshots.find((s) => s.id === Number(url.searchParams.get('snapshot_id')));
+        if (!snapshot) { return fail(404, { code: 'snapshot_not_found', message: 'no such snapshot' }); }
+        if (m[2] === 'files') {
+            return { files: snapshot.files.map((f) => ({ path: f.path,
+                kind: /\.(cpy|copy)$/i.test(f.path) ? 'copybook' : 'program', size_bytes: f.content.length })) };
+        }
+        if (m[2] === 'files/content') {
+            return snapshot.files.find((f) => f.path === url.searchParams.get('path'))
+                || fail(404, { code: 'file_not_found', message: 'no such file' });
+        }
+        if (m[2] === 'dependencies') {
+            return { module: { path: url.searchParams.get('module_path'), supported: true,
+                explanation: 'Can be modernized. (MOCK)', used_files: snapshot.files.map((f) => f.path), issues: [] } };
+        }
+    }
+    return fail(404, 'Not Found');
+}
+
+http.createServer((request, response) => {
+    let text = '';
+    request.on('data', (chunk) => { text += chunk; });
+    request.on('end', () => {
+        let answer;
+        try {
+            answer = route(request.method, new URL(request.url, 'http://localhost'),
+                text ? JSON.parse(text) : undefined);
+        } catch (error) {
+            answer = fail(500, String(error));
+        }
+        const failed = answer && answer.status >= 400 && answer.body;
+        response.writeHead(failed ? answer.status : 200, { 'content-type': 'application/json' });
+        response.end(JSON.stringify(failed ? answer.body : answer));
+    });
+}).listen(PORT, '127.0.0.1', () =>
+    console.log(`MOCK backend on http://localhost:${PORT} (nothing here is real). Ctrl+C stops it.`));

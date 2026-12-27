@@ -34,7 +34,7 @@ export class VeriShiftApiClient {
     ) {}
 
     readonly projects = new ProjectsApi(
-        (path, body) => this.request(path, body));
+        (path, body, timeoutMs) => this.request(path, body, timeoutMs));
 
     get baseUrl(): string {
         const config = vscode.workspace.getConfiguration('verishift');

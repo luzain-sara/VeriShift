@@ -1,5 +1,8 @@
 import {
     ImportResult,
+    MainframeList,
+    MainframeSource,
+    MainframeStatus,
     ModuleDependencies,
     Project,
     ProjectDetail,
@@ -9,7 +12,14 @@ import {
 import { ApiError } from './request';
 
 /** How a request is sent; VeriShiftApiClient provides it. */
-export type Send = (path: string, body?: unknown) => Promise<unknown>;
+export type Send = (
+    path: string,
+    body?: unknown,
+    timeoutMs?: number
+) => Promise<unknown>;
+
+// The backend waits for the mainframe, up to two minutes for an import.
+const MAINFRAME_TIMEOUT_MS = 130_000;
 
 /** The project routes, which only the v2 backend has. */
 export class ProjectsApi {
@@ -29,6 +39,43 @@ export class ProjectsApi {
             }
             throw error;
         }
+    }
+
+    /** Says whether the backend has a mainframe profile; makes no connection. */
+    async mainframeStatus(): Promise<MainframeStatus> {
+        return await this.send('/api/mainframe/status') as MainframeStatus;
+    }
+
+    /** Connects and signs in. The credentials stay on the backend. */
+    async testMainframe(): Promise<{ host: string; datasets_visible: number }> {
+        return await this.send(
+            '/api/mainframe/test', {}, MAINFRAME_TIMEOUT_MS
+        ) as { host: string; datasets_visible: number };
+    }
+
+    async datasets(): Promise<MainframeList> {
+        const answer = await this.send(
+            '/api/mainframe/datasets', undefined, MAINFRAME_TIMEOUT_MS
+        ) as { datasets: string[]; truncated: boolean };
+        return { names: answer.datasets, truncated: answer.truncated };
+    }
+
+    async members(dataset: string): Promise<MainframeList> {
+        const answer = await this.send(
+            `/api/mainframe/datasets/${encodeURIComponent(dataset)}/members`,
+            undefined, MAINFRAME_TIMEOUT_MS
+        ) as { members: string[]; truncated: boolean };
+        return { names: answer.members, truncated: answer.truncated };
+    }
+
+    async importMainframe(
+        id: number,
+        sources: MainframeSource[]
+    ): Promise<ImportResult & { files: unknown[] }> {
+        return await this.send(
+            `/api/projects/${id}/import-zosmf`, { sources },
+            MAINFRAME_TIMEOUT_MS
+        ) as ImportResult & { files: unknown[] };
     }
 
     async create(name: string): Promise<Project> {

@@ -198,49 +198,12 @@ export function registerReview(context: CommandContext): vscode.Disposable[] {
         }
     });
 
-    // The backend has no separate re-run route. Saving the same Python again
-    // clears the results and queues verification.
-    const rerun = context.register('verishift.rerun', async (item) => {
-        const id = await context.pickRunId(item);
-        if (id === undefined) {
-            return;
-        }
-        const run = await context.api.getRun(id);
-        if (!run.python_source) {
-            throw new Error(`Run ${id} has no Python to verify yet.`);
-        }
-        const confirmed = await vscode.window.showWarningMessage(
-            `Verify run ${id} again?`,
-            {
-                modal: true,
-                detail: 'The current results and any approval are cleared, ' +
-                    'and a "needs changes" entry is added to the history.\n' +
-                    'If the backend has no verification pipeline, nothing ' +
-                    'will run and the run stays unverified.'
-            },
-            'Verify Again'
-        );
-        if (!confirmed) {
-            return;
-        }
-        const editor = await context.askReviewer();
-        if (editor === undefined) {
-            return;
-        }
-        const result = await context.api.editCandidate(id, {
-            python_source: run.python_source,
-            editor,
-            comment: 'Verification re-run requested from VS Code',
-            expected_candidate_sha256: candidateSha(run.python_source)
-        });
-        await context.refresh();
-        if (result.reverification === 'queued') {
-            context.followIfActive(id, result.run);
-        } else {
-            vscode.window.showWarningMessage(
-                `Run ${id} is now unverified: this backend has no ` +
-                'verification pipeline.');
-        }
+    // Waiting for a dedicated backend route. Saving the same Python again
+    // would change the review history, so nothing is sent.
+    const rerun = vscode.commands.registerCommand('verishift.rerun', () => {
+        vscode.window.showInformationMessage(
+            'Re-running verification is not available yet: the backend has ' +
+            'no route for it. Nothing was changed.');
     });
 
     const closed = vscode.workspace.onDidCloseTextDocument((document) => {
