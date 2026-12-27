@@ -16,7 +16,8 @@
     "onView:verishift.projects",
     "onView:verishift.datasets",
     "onView:verishift.uss",
-    "onView:verishift.jobs"
+    "onView:verishift.jobs",
+    "onStartupFinished"
   ],
   "scripts": {
     "compile": "tsc -p ./",
