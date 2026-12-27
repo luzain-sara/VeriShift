@@ -76,7 +76,7 @@ def import_members(project_id: ProjectId, body: MainframeImport, response: Respo
         c.execute("BEGIN IMMEDIATE")
         snapshot, created = store.add_snapshot(c, project_id, records)
         store.add_origin(c, snapshot["id"], {
-            "repository": f"zosmf://{connection.host}",
+            "repository": connection.origin,
             "ref": ",".join(s.dataset.upper() for s in body.sources),
             "commit_sha": "", "subdirectory": "", "skipped_count": 0})  # datasets have no commit
         files = store.file_records(c, snapshot["id"])

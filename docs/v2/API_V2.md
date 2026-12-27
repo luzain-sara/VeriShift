@@ -347,14 +347,21 @@ Only repair generation can be cancelled; runs cannot.
 ## Gap tests, usage, cancellation, limits
 
 - **Gap tests** now also run for `stdin-stdout-v1` programs: inputs come from the thresholds the COBOL compares
-  inputs with, and are accepted only when COBOL and candidate agree and the mutant differs. Every `ACCEPT`
-  value must go through `NUMVAL`; otherwise a limitation says why. `GET .../test-proposals` answers these
+  inputs with, and are accepted only when COBOL and candidate agree and the mutant differs. An `ACCEPT`
+  whose input form is not established stops generation, and a limitation says why. `GET .../test-proposals` answers these
   programs too, with an `unsupported` list.
+- Generated inputs (gap tests and test proposals) also accept: `ACCEPT` into an integer item (full-width digits),
+  unsigned `NUMVAL` targets (never negative), and character items only compared with literals or displayed.
+  Direct `ACCEPT` into an item with decimal places is refused; executable contracts still need signed `NUMVAL`.
 - **Repair proposals** have a `context` object: `failing_case_ids`, `contract_violations` (with COBOL lines),
   `surviving_mutants` and `remaining_gaps`. Older proposals have `null`.
 - `GET /api/runs/{id}/ai-usage` (also `ai_usage` in the export): operation, requested and reported model,
   duration, token counts, retries, outcome, estimated cost. Anything the provider did not report is `null`.
   Cost needs `VERISHIFT_GEMINI_INPUT_USD_PER_MTOK` and `..._OUTPUT_USD_PER_MTOK`; reported thinking tokens are priced as output. Cached answers add no row.
+- Both responses carry `X-AI-Usage-Status` (a saved export keeps it in `provenance.limitations`; see INTEGRATION_GUIDE.md 4.8): `recorded` (nothing known missing), `pending` (rows the database
+  refused wait in `<database>.usage-pending/` and are stored by a later read, job or restart) or `unavailable`
+  (neither the database nor a file took them; remembered only until restart). A process killed during a job
+  loses that job's unrecorded calls. Missing rows never mean zero tokens or zero cost.
 - `POST /api/runs/{id}/cancel` `{"editor"}`: `cancelled` for a queued run, `cancel_requested` for a running
   one (`409 not_cancellable` otherwise). The run ends `failed` and cannot be approved. A sandbox execution or
   Gemini request already in flight is not terminated, and a run that is publishing may still complete: poll.

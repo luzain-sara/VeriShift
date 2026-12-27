@@ -117,6 +117,9 @@ CREATE TABLE IF NOT EXISTS ai_usage (
   estimated_cost_usd REAL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ai_usage_batches (
+  id TEXT PRIMARY KEY
+);
 CREATE TABLE IF NOT EXISTS repair_proposals (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,

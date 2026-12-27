@@ -1,7 +1,8 @@
 """The pipeline's RunStore (app/pipeline/contracts.py), on the API's own run handlers."""
 import logging
+import sqlite3
 
-from .. import cancellation, db
+from .. import cancellation, db, usage_store
 from ..pipeline.orchestration import PipelineConflict
 from ..routers import runs
 from ..schemas import Run, RunResultsUpdate, RunStatus
@@ -26,14 +27,30 @@ class SqliteRunStore:
         self._source: str | None = None  # the Python this job read or wrote last
         self._suite: list | None = None   # likewise the test cases, as stored
         self._claimed = False            # the job has written something
+        self._calls: list[dict] = []     # Gemini calls of the job, not yet stored
 
     def get(self, run_id: int) -> Run:
         return Run.model_validate(runs.get_run(run_id))
 
     def update(self, run_id: int, update: RunResultsUpdate) -> Run:
         mine = run_id == self._job
+        stored: list[int] = []
+
+        def usage(conn, row) -> None:  # same transaction: a finished run never lacks its usage
+            conn.execute("SAVEPOINT ai_usage")
+            try:
+                usage_store.insert(conn, run_id, row["python_source"], self._calls)
+                stored.append(len(self._calls))
+            except sqlite3.Error as e:  # the results are still published; flush_usage() retries
+                conn.execute("ROLLBACK TO ai_usage")
+                log.warning("AI usage of run %s not stored (%s)", run_id, type(e).__name__)
+            conn.execute("RELEASE ai_usage")
+
+        finishing = mine and update.status in (RunStatus.completed, RunStatus.failed)
         row, _ = runs.apply_update(run_id, update, guard=self._check_source if mine else None,
-                                  internal=True)
+                                  internal=True, alongside=usage if finishing and self._calls else None)
+        if stored:
+            del self._calls[:stored[0]]  # only once committed
         if mine:
             self._claimed = True
             self._source, self._suite = row["python_source"], row["test_cases"]
@@ -42,6 +59,16 @@ class SqliteRunStore:
     def _check_source(self, row: dict) -> None:
         if row["python_source"] != self._source or row["test_cases"] != self._suite:
             raise InputsChanged("the Python or test cases changed during the run; results discarded")
+
+    def track_usage(self, calls: list[dict]) -> None:
+        """The list the job's Gemini calls are collected into."""
+        self._calls = calls
+
+    def flush_usage(self, run_id: int) -> None:
+        """Calls no finishing write stored, e.g. because the inputs changed during the job."""
+        usage_store.replay()
+        usage_store.save(run_id, self._source, self._calls)  # the job's own Python; needs no read
+        self._calls.clear()
 
     def begin(self, run_id: int) -> Run:
         row = runs.get_run(run_id)
@@ -77,6 +104,7 @@ class SqliteRunStore:
     def recover(self) -> list[int]:
         """Startup: no job survives a restart. Fails runs left running, and returns the runs
         that were still waiting, oldest first."""
+        usage_store.replay()
         waiting = []
         for row in reversed(runs.list_runs()):
             if row["status"] == RunStatus.running.value:

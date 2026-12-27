@@ -73,8 +73,10 @@ def restore_version(run_id: RunId, version: ProposalId, body: RestoreRequest, ba
 
 
 @router.get("/{run_id}/ai-usage")
-def ai_usage(run_id: RunId):
+def ai_usage(run_id: RunId, response: Response):
     """What each Gemini request for this run used. Values the provider did not report are null."""
+    usage_store.replay()
+    response.headers["X-AI-Usage-Status"] = usage_store.status(run_id)
     with db.connect() as c:
         runs.get_run_v2(c, run_id)
         return {"run_id": run_id, "calls": usage_store.listing(c, run_id)}

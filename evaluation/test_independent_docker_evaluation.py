@@ -34,12 +34,27 @@ def test_missing_or_changed_record_is_a_behavioral_mismatch(actual):
     assert compare_case(result(expected), result(actual))["outcome"] == "mismatched"
 
 
-@pytest.mark.parametrize("override", [{"status": "timeout"}, {"status": "infra_error"},
+@pytest.mark.parametrize("override", [{"status": "timeout"},
     {"exit_code": 1}, {"truncated": True}, {"execution_mode": "mock"}])
 def test_execution_problems_cannot_count_as_detections(override):
     a = result("RESULT|L001|SUCCESS|1.00|0.00|2.00\n")
     b = a.model_copy(update=override)
     assert compare_case(a, b)["outcome"] == "execution_error"
+
+
+def test_infrastructure_failure_is_not_an_execution_failure_of_the_program():
+    a = result("RESULT|L001|SUCCESS|1.00|0.00|2.00\n")
+    assert compare_case(a, a.model_copy(update={"status": "infra_error"}))["outcome"] == "infrastructure_error"
+
+
+def test_lossy_text_and_files_neither_side_wrote_prove_nothing():
+    a = result("RESULT|L001|SUCCESS|1.00|0.00|2.00\n")
+    lossy = a.model_copy(update={"stderr": "\ufffd"})
+    assert compare_case(lossy, lossy)["outcome"] == "unavailable_evidence"
+    assert compare_case(a, a, ["out.dat"])["outcome"] == "unavailable_evidence"
+    empty = a.model_copy(update={"output_files": {"out.dat": ""}})
+    assert compare_case(empty, empty, ["out.dat"])["outcome"] == "matched"
+    assert compare_case(empty, a, ["out.dat"])["outcome"] == "mismatched"
 
 
 def test_malformed_result_is_an_error():

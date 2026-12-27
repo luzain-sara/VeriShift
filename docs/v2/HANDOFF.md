@@ -28,6 +28,17 @@ A host-side timeout is recorded as `timeout` without confirming that the program
 therefore counts as execution, and can enter mutation results. Reproduce: make `docker run` sleep past the case
 limit and call `sandbox.run_case`. The fix belongs in `backend/app/executor/sandbox.py`; it is not in this branch.
 
+## Member 2, 26 December: coordination with `luzain/phase2-sandbox-reliability`
+
+- No file is changed on both branches (`git merge-tree` against `557ff2c`/`2e61f66` reports no conflict). The two
+  have not been tested together.
+- `ExecResult.undecoded_sha256` is compatible: optional, defaults to null. The evaluation harnesses already read it
+  when present; without it, text containing U+FFFD is `unavailable_evidence`, never a match.
+- The digest covers only the retained bytes of a truncated output (truncated results are never scored).
+- With the digest null on both sides, `verification.compare` still calls equal U+FFFD text a match; only approval
+  is blocked. Owner: Member 1.
+- A stderr digest covers the program's bytes, not messages the sandbox appends to the text afterwards.
+
 ## Member 1 (Luzain): summary
 
 - **Code:** `rach/m2-backend`, last code change `24a266c`. Setup is step 0 below.

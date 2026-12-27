@@ -244,11 +244,13 @@ def get_run(run_id: RunId):
 
 
 def apply_update(run_id: int, body: RunResultsUpdate,
-                 guard: Optional[Callable[[dict], None]] = None, *, internal: bool = False) -> tuple[dict, bool]:
+                 guard: Optional[Callable[[dict], None]] = None, *, internal: bool = False,
+                 alongside: Optional[Callable] = None) -> tuple[dict, bool]:
     """The one code path that stores results, for PATCH and for the pipeline's RunStore.
     `guard` may refuse the write by raising; it sees the stored run inside the transaction.
     `internal` marks the pipeline's own writes: only external writes are refused while the run is
-    running, and only they make reports stale. Returns the stored run, and whether it must be
+    running, and only they make reports stale. `alongside(conn, stored_run)` writes related rows that
+    must become visible together with this update. Returns the stored run, and whether it must be
     verified again."""
     fields = body.model_dump(mode="json", exclude_unset=True)
     for k in REPORT_KEYS:
@@ -298,6 +300,8 @@ def apply_update(run_id: int, body: RunResultsUpdate,
             _mark_inputs_changed(c, run_id, f"{what[0].upper()}{what[1:]} changed; earlier decisions no longer apply")
         elif approved:
             _mark_inputs_changed(c, run_id, "Results were overwritten through the API; the approval no longer applies")
+        if alongside:
+            alongside(c, _get(c, run_id))
         return _get(c, run_id), edited
 
 
@@ -404,6 +408,8 @@ def get_evidence(run_id: RunId):
 @router.get("/{run_id}/export")
 def export_run(run_id: RunId):
     """Downloadable JSON record: run, reports, staleness, and all human reviews."""
+    usage_store.replay()
+    usage_status = usage_store.status(run_id)  # before the read: a concurrent replay cannot overclaim
     with db.connect() as c:
         r = _get(c, run_id)
         reviews = [dict(x) for x in c.execute(
@@ -411,6 +417,9 @@ def export_run(run_id: RunId):
         provenance = build_provenance(c, r)
         ai_usage = usage_store.listing(c, run_id)
     view = _evidence_view(r)
+    # The saved file must keep this, and the published export schema has no field of its own for it.
+    provenance["limitations"] = [*provenance["limitations"], f"AI usage status at export: {usage_status}. "
+                                 "Missing usage does not mean zero tokens or zero cost."]
     doc = {
         "export_schema_version": "1",
         "exported_at": datetime.now(timezone.utc).isoformat(),
@@ -424,7 +433,8 @@ def export_run(run_id: RunId):
         "ai_usage": ai_usage,
     }
     return JSONResponse(doc, headers={
-        "Content-Disposition": f'attachment; filename="verishift-run-{run_id}.json"'})
+        "Content-Disposition": f'attachment; filename="verishift-run-{run_id}.json"',
+        "X-AI-Usage-Status": usage_status})
 
 
 @router.post("/{run_id}/reviews", response_model=Review, status_code=201)

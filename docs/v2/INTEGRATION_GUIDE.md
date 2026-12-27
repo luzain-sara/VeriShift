@@ -243,6 +243,27 @@ Limitations of checkpoint restore, to show the user:
 - A run that had no candidate at the checkpoint is skipped (`skipped`).
 - All differing runs are restored or none: one running run or one stale SHA refuses the request.
 
+### 4.8 AI usage availability
+
+`GET /api/runs/{id}/ai-usage` and `GET /api/runs/{id}/export` send the header `X-AI-Usage-Status`. A saved export keeps it
+as one line of `provenance.limitations`: `AI usage status at export: <value>. Missing usage does not mean zero tokens
+or zero cost.` The header is not declared in `openapi.json` yet.
+
+| Value | Meaning |
+|---|---|
+| `recorded` | no usage record is known to be missing or waiting |
+| `pending` | some records wait in a file beside the database; a later read, job or restart stores them |
+| `unavailable` | some records could not be kept anywhere and are lost |
+
+- With `pending` or `unavailable` the listed calls are incomplete. An empty list, a `null` value or a missing record
+  never means zero tokens or zero cost.
+- `recorded` is not a completeness proof: calls of a job still running are not listed yet; calls of a process killed
+  during a job are lost without trace; and `unavailable` is remembered only until the backend restarts.
+- A pending file that cannot be read stays `pending` and is logged by the backend.
+- Exports saved before this line existed lack it: treat their usage availability as unknown.
+- Browsers: the header is in `Access-Control-Expose-Headers` for the configured origins only. Node clients such as
+  Connect read it from the response directly.
+
 ## 5. Limits
 
 | What | Limit |

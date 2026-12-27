@@ -1,5 +1,7 @@
 """Runtime settings. Override with VERISHIFT_* environment variables."""
 from pathlib import Path
+from typing import Literal
+
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -40,6 +42,10 @@ class Settings(BaseSettings):
     zosmf_password: SecretStr = SecretStr("")
     zosmf_allowed_datasets: list[str] = []
     zosmf_ca_file: str = ""
+    # "zowe": reach the mainframe through the optional Zowe SDK adapter (zowe-adapter/, docs/v2/ZOWE.md)
+    mainframe_provider: Literal["zosmf", "zowe"] = "zosmf"
+    zowe_adapter_url: str = "http://127.0.0.1:8765"
+    zowe_adapter_token: SecretStr = SecretStr("")
 
 
 settings = Settings()
