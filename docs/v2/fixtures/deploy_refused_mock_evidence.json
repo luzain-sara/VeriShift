@@ -1,0 +1,22 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: stand-in z/OSMF and faked sandbox. No mainframe was contacted and no program executed; hosts, ids and results are synthetic.",
+  "request": {
+    "method": "POST",
+    "path": "/api/runs/1/deployments",
+    "body": {
+      "expected_candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+      "requested_by": "dev"
+    }
+  },
+  "status": 409,
+  "response": {
+    "detail": {
+      "code": "not_deployable",
+      "message": "the candidate cannot be deployed: the evidence is not from real sandbox execution",
+      "reasons": [
+        "the evidence is not from real sandbox execution"
+      ]
+    }
+  }
+}

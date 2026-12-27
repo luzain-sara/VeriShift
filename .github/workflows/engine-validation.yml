@@ -29,6 +29,7 @@ jobs:
       - name: All backend tests, nothing skipped for Docker or Node
         run: |
           set +e
+          mkdir -p .integration
           python -m pytest -q -rs backend/tests evaluation/test_independent_docker_evaluation.py --junitxml=tests.xml
           code=$?
           python - <<'PY'
@@ -40,7 +41,8 @@ jobs:
           print(f"::notice title=backend tests::ran={len(cases)} failed={len(failed)} skipped={len(skipped)} {why[:600]}")
           for c in failed[:5]:
               node = c.find("failure") if c.find("failure") is not None else c.find("error")
-              print(f"::error title={c.get('name')}::{(node.get('message') or '')[:500]}".replace("\n", " "))
+              text = (node.get("message") or "") + " | " + (node.text or "")[-1500:]
+              print(f"::error title={c.get('classname')}.{c.get('name')}::" + text.replace("%", "%25").replace("\n", "%0A"))
           bad = [c for c in skipped if "dev database" not in c.find("skipped").get("message", "")]
           raise SystemExit(1 if bad else 0)
           PY

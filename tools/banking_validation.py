@@ -122,6 +122,11 @@ def main() -> int:
                     "expected_candidate_sha256": bad["candidate_sha256"]})
                 entry["seeded_defect"] = {"mismatched": bad_results.get("mismatched"),
                                           "approval_status": refused.status_code}
+                if args.stand_in:  # a person may approve a mismatching run; it still must not deploy
+                    blocked = api.post(f"/api/runs/{bad['run_id']}/deployments", json={
+                        "expected_candidate_sha256": bad["candidate_sha256"], "requested_by": APPROVER})
+                    entry["seeded_defect"]["deployment_status"] = blocked.status_code
+                    expect(blocked.status_code == 409, f"{stem}: the defective candidate was not refused deployment")
                 expect(bool(bad_results.get("mismatched")), f"{stem}: the seeded defect was not detected")
 
                 review = api.post(f"/api/runs/{run['id']}/reviews", json={

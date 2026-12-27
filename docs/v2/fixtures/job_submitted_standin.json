@@ -1,0 +1,32 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: stand-in z/OSMF and faked sandbox. No mainframe was contacted and no program executed; hosts, ids and results are synthetic.",
+  "request": {
+    "method": "POST",
+    "path": "/api/deployments/1/executions",
+    "body": {
+      "test_case_id": "I10",
+      "requested_by": "dev",
+      "confirm": true
+    }
+  },
+  "status": 201,
+  "response": {
+    "id": 1,
+    "kind": "python",
+    "deployment_id": 1,
+    "test_case_id": "I10",
+    "member": null,
+    "environment": "stand-in",
+    "jobname": "VS00001",
+    "jobid": "JOB00001",
+    "status": "submitted",
+    "retcode": null,
+    "spool": [],
+    "parity": null,
+    "requested_by": "dev",
+    "error_code": null,
+    "created_at": "2026-12-27T11:30:10.048027+00:00",
+    "finished_at": null
+  }
+}

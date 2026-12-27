@@ -1,0 +1,20 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: stand-in z/OSMF and faked sandbox. No mainframe was contacted and no program executed; hosts, ids and results are synthetic.",
+  "request": {
+    "method": "GET",
+    "path": "/api/mainframe/uss"
+  },
+  "status": 200,
+  "response": {
+    "path": "/u/veri",
+    "entries": [
+      {
+        "name": "d1-8fcbd7e651bf",
+        "type": "directory",
+        "size": 0
+      }
+    ],
+    "truncated": false
+  }
+}

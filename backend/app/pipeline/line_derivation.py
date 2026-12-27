@@ -247,10 +247,11 @@ class _Line:
             parts = [node["left"], node["right"]]
         else:
             parts, pending = [], [node]
-            while pending:
-                part = pending.pop(0)
+            while pending:  # linear, and charged: a long expression is untrusted input
+                self.spend()
+                part = pending.pop()
                 if part.get("op") == node["op"]:
-                    pending = [part["left"], part["right"], *pending]
+                    pending += [part["right"], part["left"]]
                 else:
                     parts.append(part)
         return {"operation": operation, "operands": [self.operand(p, at, used, depth) for p in parts],

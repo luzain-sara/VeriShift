@@ -1,0 +1,34 @@
+{
+  "development_only": true,
+  "note": "DEVELOPMENT ONLY: stand-in z/OSMF and faked sandbox. No mainframe was contacted and no program executed; hosts, ids and results are synthetic.",
+  "request": {
+    "method": "POST",
+    "path": "/api/runs/1/deployments",
+    "body": {
+      "expected_candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+      "requested_by": "dev"
+    }
+  },
+  "status": 201,
+  "response": {
+    "id": 1,
+    "run_id": 1,
+    "snapshot_id": null,
+    "status": "planned",
+    "cobol_sha256": "8a040ef35d938e1c73215cec45614d516579ab609b8fa4f3cc62db9fce276d0a",
+    "candidate_sha256": "8fcbd7e626aa61b0c3ad4bda0a0628e52084767538112123ba7dac7791052634",
+    "suite_sha256": "38dd6e8dca39f90c4930aff95ab0f347016922b24c193d13459a88fc9e9af67c",
+    "evidence_sha256": "4606b33f554c74aed9fcc734a35633bca2ffe52e70a6afe5bcc3e053e9895a02",
+    "host": "zowe://127.0.0.1:57179",
+    "environment": "stand-in",
+    "directory": null,
+    "files": [],
+    "integrity": null,
+    "requested_by": "dev",
+    "approved_by": null,
+    "error_code": null,
+    "created_at": "2026-12-27T11:30:09.955065+00:00",
+    "decided_at": null,
+    "current": true
+  }
+}
