@@ -15,7 +15,7 @@ from .. import bundle
 from ..projects.dependencies import linked_programs
 from .extraction import extract
 from .multifile import correspondence_note
-from .mutation import accounting, is_partial, mutate, retest_mutations
+from .mutation import accounting, completeness, is_partial, mutate, retest_mutations
 from .verification import BatchExecutor, missing_outputs, verify
 from .review import NOTHING_EXECUTED, SUITE_BINDING, observed_execution, test_suite_sha256
 from .semantics import refine_mappings
@@ -102,6 +102,11 @@ def reverify_candidate(run_id: int, *, store: RunStore, gemini: GeminiGateway,
     return _run_pipeline(run_id, store=store, gemini=gemini, execute=execute, budget=budget, mode='reverify')
 
 
+def verify_candidate(run_id: int, *, store: RunStore, execute: Executor, budget: Budget) -> EvidenceReport:
+    """Run the stored candidate against the stored tests again. No model is used and no test is added."""
+    return _run_pipeline(run_id, store=store, gemini=None, execute=execute, budget=budget, mode='verify')
+
+
 def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
                   execute: Executor, budget: Budget, mode: str) -> EvidenceReport:
     """Modernize if needed, verify, challenge, strengthen, rescore and publish v1 evidence.
@@ -127,7 +132,7 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
         candidate = original.python_source
         if mode == 'initial' and candidate is not None:
             raise PipelineConflict('initial modernization requires no existing Python candidate')
-        if mode == 'reverify' and (candidate is None or not candidate.strip()):
+        if mode in ('reverify', 'verify') and (candidate is None or not candidate.strip()):
             raise PipelineConflict('candidate reverification requires an existing nonempty Python candidate')
         expected_candidate = candidate
         expected_suite = test_suite_sha256(original.test_cases or [])
@@ -175,7 +180,8 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
             notes = accounting(mutations) if mutations else []
             evidence = EvidenceReport(run_id=run_id, execution_mode=baseline.execution_mode,
                 candidate_sha256=source_sha256(candidate), verification=baseline,
-                mutation=mutations.report if mutations else None,
+                mutation=(mutations.report.model_copy(update={'completeness': completeness(mutations)})
+                          if mutations else None),
                 generated_tests=list(gap.generated_tests) if gap else [],
                 unsupported_constructs=original.unsupported_constructs or [],
                 # the summary goes first: readers that keep only a few limitations must see it
@@ -258,7 +264,10 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
             generated, scored = budget.used.get('mutants', 0), mutations.report.total
             limitations.append(f'Mutation accounting: generated={generated} scored={scored} '
                                f'not_scored={generated - scored}. Unscored mutants are not counted as killed.')
-        if mutations.report.survived:
+        if mode == 'verify':
+            limitations.append('Re-verification only: targeted test generation was not repeated; the stored tests '
+                               'were run as they are.')
+        if mutations.report.survived and mode != 'verify':
             progress('generating_tests')
             if loan:
                 gap = strengthen(cobol, candidate, mutations, cases, rules, protocol,

@@ -9,6 +9,10 @@ import pytest
 
 from app.executor import sandbox
 from app.pipeline.contracts import Budget, RuleContract
+from app import pipeline_runtime
+from app.governance import sha as approval_sha
+from app.main import app
+from app.pipeline.intelligence import IntelligenceError
 from app.pipeline.mutation import mutate
 from app.pipeline.review import observed_execution
 from app.pipeline.verification import verify
@@ -16,6 +20,7 @@ from app.pipeline_runtime.executor import SandboxExecutor
 from app.projects.dependencies import resolve_module
 from app.reports import ComparisonPolicy
 from app.schemas import ExecuteRequest, Language, TestCase
+from fastapi.testclient import TestClient
 from tests.conftest import approval
 from tests.test_pipeline_runtime import api, gemini, wait as _wait  # noqa: F401 - fixtures
 from tests.test_v2_governance import Repairer as FakeRepair, propose
@@ -250,3 +255,31 @@ def test_linked_programs_are_translated_verified_challenged_and_approved(api, ge
     again = wait(api, run["id"])
     assert again["evidence"]["verification"]["matched"] == 3, again["progress"]
     assert any(n.startswith("Module correspondence: ") for n in again["evidence"]["limitations"])
+
+
+def test_reverification_without_gemini_runs_in_docker_and_needs_a_new_approval(gemini, monkeypatch):
+    monkeypatch.setattr(sandbox, "DEFAULT_RUNNER", subprocess.run)
+
+    def no_gateway(**kwargs):
+        raise IntelligenceError("configuration", "not configured")
+
+    monkeypatch.setattr(pipeline_runtime, "GoogleGeminiGateway", no_gateway)
+    with TestClient(app) as api:
+        project, snapshot = new_project(api, [{"path": p, "content": c} for p, c in PROJECT.items()])
+        run = api.post("/api/runs", json={"name": "r", "project_id": project, "snapshot_id": snapshot,
+                                          "module_path": ENTRY, "python_source": candidate(),
+                                          "test_cases": [c.model_dump(mode="json") for c in CASES]}).json()
+        first = None
+        for _ in range(2):  # a new run cannot start without a model; re-verification can, twice
+            accepted = api.post(f"/api/runs/{run['id']}/reverify", json={
+                "expected_candidate_sha256": approval_sha(candidate())})
+            assert accepted.status_code == 202, accepted.text
+            now = wait(api, run["id"])
+            assert now["status"] == "completed", now["progress"]
+            assert now["evidence"]["execution_mode"] == "docker"
+            assert now["evidence"]["verification"]["matched"] == 3
+            body = approval(api, run["id"])
+            if first:
+                assert api.post(f"/api/runs/{run['id']}/reviews", json=first).status_code == 409
+            assert api.post(f"/api/runs/{run['id']}/reviews", json=body).status_code == 201
+            first = body

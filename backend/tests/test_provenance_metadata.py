@@ -211,7 +211,8 @@ def test_records_without_the_new_fields_stay_trusted_and_approvable(api, stored)
     rewrite_results(stored["id"], lambda r: [r.pop(k, None) for k in FIELDS], reseal=True)
     view = api.get(f"/api/runs/{stored['id']}/evidence").json()
     assert "image_id" not in first_case(view)  # stored as it was
-    assert view["trust"] == {"server_generated": True, "approval_eligible": True, "approval_blockers": []}
+    assert view["trust"] == {"server_generated": True, "approval_eligible": True, "approval_blockers": [],
+                             "evidence_revision": api.get(f"/api/runs/{stored['id']}").json()["trust"]["evidence_revision"]}
     reply = api.post(f"/api/runs/{stored['id']}/reviews", json=approval(api, stored["id"]))
     assert reply.status_code == 201, reply.json()
 

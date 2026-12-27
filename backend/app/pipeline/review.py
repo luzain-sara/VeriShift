@@ -5,7 +5,7 @@ import json
 from app.reports import EvidenceReport, validate_versioned
 from app.schemas import ExecStatus, Run
 from .contracts import source_sha256
-from .verification import missing_outputs, report_from_results
+from .verification import missing_outputs, report_from_results, unrecorded_bytes, without_ambiguous_matches
 
 
 SUITE_BINDING = 'Input-suite SHA256: '
@@ -40,12 +40,6 @@ def test_suite_sha256(cases) -> str:
                                      ensure_ascii=False).encode('utf-8')).hexdigest()
 
 
-def _unrecorded_bytes(result) -> bool:
-    """A result from before byte identity was recorded whose text may have lost bytes."""
-    return result.undecoded_sha256 is None and any(
-        '\ufffd' in text for text in (result.stdout, result.stderr, *result.output_files.values()))
-
-
 def build_review_report(run: Run, *, approval: bool = True) -> dict:
     """approval=False lists only the reasons the evidence does not belong to this run. Evidence that is
     merely unapprovable (a required file missing, unknown bytes) still has to be shown and repairable."""
@@ -61,7 +55,8 @@ def build_review_report(run: Run, *, approval: bool = True) -> dict:
         issues.append('Input suite fingerprint is missing or differs from the verified snapshot.')
     if evidence.run_id != run.id or evidence.candidate_sha256 != source_sha256(run.python_source or ''):
         issues.append('Evidence belongs to a different run or candidate.')
-    verified = evidence.verification
+    stored = evidence.verification
+    verified = without_ambiguous_matches(stored)[0] if stored else None
     if verified is None:
         issues.append('Differential verification is missing.')
     else:
@@ -71,7 +66,7 @@ def build_review_report(run: Run, *, approval: bool = True) -> dict:
             rebuilt = report_from_results(run.cobol_source, run.python_source or '', list(run.test_cases or []),
                 cobol_results=[c.cobol for c in verified.cases], python_results=[c.python for c in verified.cases],
                 policy=verified.policy)
-            if rebuilt.model_dump(mode='json') != verified.model_dump(mode='json'):
+            if without_ambiguous_matches(rebuilt)[0].model_dump(mode='json') != verified.model_dump(mode='json'):
                 issues.append('Verification verdicts/counts differ from raw execution evidence.')
         except ValueError:
             issues.append('Verification source, cases or execution provenance is inconsistent.')
@@ -86,7 +81,7 @@ def build_review_report(run: Run, *, approval: bool = True) -> dict:
     for compared in verified.cases if verified and approval else []:
         for name, who in missing_outputs(declared.get(compared.test_case_id, []), compared.cobol, compared.python):
             issues.append(f'Test {compared.test_case_id}: required output file {name!r} was not written by {who}.')
-    if approval and any(map(_unrecorded_bytes, (r for c in (verified.cases if verified else [])
+    if approval and any(map(unrecorded_bytes, (r for c in (verified.cases if verified else [])
                                                 for r in (c.cobol, c.python)))):
         issues.append('Output recorded without byte identity contains replacement characters; '
                       'the original bytes are unknown. Verify again before approving.')
@@ -122,7 +117,9 @@ def build_review_report(run: Run, *, approval: bool = True) -> dict:
             'verification': {'total': verified.total, 'matched': verified.matched,
                              'mismatched': verified.mismatched, 'errored': verified.errored} if verified else None,
             'mutation': {'total': mutation.total, 'killed': mutation.killed, 'survived': mutation.survived,
-                         'invalid': mutation.invalid, 'timeout': mutation.timeout, 'score': mutation.score} if mutation else None,
+                         'invalid': mutation.invalid, 'timeout': mutation.timeout, 'score': mutation.score,
+                         'completeness': mutation.completeness.model_dump(mode='json') if mutation.completeness else None,
+                         } if mutation else None,
             'generated_tests': {'proposed': len(evidence.generated_tests), 'accepted': len(accepted)},
             'issues': issues, 'limitations': [item for item in evidence.limitations if not item.startswith(SUITE_BINDING)],
             'behavioral_equivalence_proven': False, 'final_decision': None}

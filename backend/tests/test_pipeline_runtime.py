@@ -239,6 +239,7 @@ def test_hooks_are_registered_once(gemini):
 
 class Service:
     """Stands in for PipelineService: records jobs, then acts on the run like a pipeline would."""
+    gemini = object()  # a model is configured, as for the initial and re-verification jobs these tests submit
     def __init__(self, store, action=None):
         self.store, self.calls, self.action = store, [], action or self.complete
 

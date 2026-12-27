@@ -180,6 +180,10 @@ Effects:
 - Schedules the registered reverification hooks.
 - Returns 409 while the run is `running`.
 
+### `POST /api/runs/{id}/reverify` → 202 | 404 | 409 | 422 | 503
+Body `{"expected_candidate_sha256"}`. Runs the current candidate and stored tests again; no model is used.
+See `docs/v2/API_V2.md`, "Re-verification and evidence revisions".
+
 ### `GET /api/runs/{id}/progress` → 200
 ```json
 {"run_id": 1, "status": "running", "progress": {"stage": "...", "completed": 3, "total": 10, "message": "...", "updated_at": "..."}}
@@ -246,8 +250,11 @@ or null if there is none. Earlier decisions stay in `reviews`.
 - `POST /api/runs/{id}/reviews` → 201 `Review` | 404 | **409** | 422
   ```json
   {"reviewer": "name (1..100)", "decision": "approve", "comment": "", "target": "candidate",
-   "expected_candidate_sha256": "64 lowercase hex characters"}
+   "expected_candidate_sha256": "64 lowercase hex characters",
+   "expected_evidence_revision": "trust.evidence_revision as read"}
   ```
+  **Evidence revision:** `expected_evidence_revision` is also **required to approve** (missing → 422, different →
+  409 `"stale: ..."`). Send the `trust.evidence_revision` of the evidence that was shown. See `docs/v2/API_V2.md`.
   `decision` is `"approve"`, `"reject"` or `"needs_changes"`. `target` is optional, by convention `"candidate"`, `"rule:R3"`, `"test:TC12"` or `"mutant:M7"`.
   **Candidate hash:** `expected_candidate_sha256` is the SHA-256 (UTF-8, lowercase hex) of the candidate the reviewer
   inspected: `candidate_sha256` from `GET /evidence`, read together with what was shown. It is **required to approve**:
@@ -279,7 +286,7 @@ or null if there is none. Earlier decisions stay in `reviews`.
 How the UI buttons map to decisions:
 | Button | Decision |
 |---|---|
-| Accept | `approve` with `expected_candidate_sha256` (disabled with a reason in the UI unless the run looks ready; the server decides, and a 409 is shown as an error) |
+| Accept | `approve` with `expected_candidate_sha256` and `expected_evidence_revision` (disabled with a reason in the UI unless the run looks ready; the server decides, and a 409 is shown as an error) |
 | Reject | `reject` (comment required) |
 | Edit | `POST /candidate`, which records `needs_changes` |
 
@@ -319,7 +326,7 @@ Unknown fields are rejected in every model. All hashes are 64 lowercase hex char
   "total": 3, "matched": 2, "mismatched": 1, "errored": 0,
   "cases": [{
     "test_case_id": "TC3", "origin": "heldout",                  // initial | heldout | generated | manual
-    "verdict": "mismatch",       // match | mismatch | cobol_error | python_error | infra_error | truncated
+    "verdict": "mismatch",       // match | mismatch | cobol_error | python_error | infra_error | truncated | unavailable (legacy output)
     "cobol": ExecResult, "python": ExecResult,
     "diffs": [{"channel": "stdout", "line": 1, "expected": "      -0.00", "actual": "       0.00"}],
     "normalizations_applied": []
@@ -356,6 +363,8 @@ Rules the server enforces:
 - **Mutation:**
   - The counts must agree with the mutant statuses, and `score` must follow the formula.
   - A killed mutant must list `killed_by`; any other status must not.
+  - `completeness` (optional) states what was not evaluated; `null` means not recorded, never complete. See
+    `docs/v2/API_V2.md`.
 - **Mutant classification** (how the pipeline fills the report):
   - `killed`: at least one test showed a confirmed difference. It stays killed even if another test failed to run; `killed_by` lists only the differing tests.
   - `invalid`: the mutant did not compile, or failed at run time with no confirmed difference. A crash is not counted as a kill.
@@ -394,6 +403,7 @@ Behaviour, bodies and error codes: [v2/API_V2.md](v2/API_V2.md).
 - `GET /api/runs/{id}/versions`
 - `GET /api/runs/{id}/ai-usage`
 - `POST /api/runs/{id}/cancel`
+- `POST /api/runs/{id}/reverify`
 - `POST /api/runs/{id}/versions/{version}/restore`
 - `GET /api/runs/{id}/rules`
 - `POST /api/runs/{id}/rules/{rule_id}/contract`

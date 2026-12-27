@@ -9,7 +9,7 @@ import io
 import tokenize
 import operator as numeric_operator
 
-from app.reports import ComparisonPolicy, Mutant, MutationReport, VerificationReport
+from app.reports import ComparisonPolicy, Mutant, MutationCompleteness, MutationReport, VerificationReport
 from app.schemas import ExecuteRequest, TestCase, ExecResult
 from .contracts import Budget, BudgetExceeded, Executor, MutationArtifacts, RuleContract, source_sha256
 from .verification import compare, execute_checked
@@ -393,12 +393,14 @@ def mutate(candidate: str, rules: list[RuleContract], cases: list[TestCase], *,
     for rule in rules:
         if rule.id not in selected_rules:
             unresolved.append(f'{rule.id}: no selected supported mutation under this operator/site budget; no rule coverage inferred.')
-    if budget.used.get("mutants", 0) >= budget.max_mutants:
+    limit_reached = budget.used.get("mutants", 0) >= budget.max_mutants
+    if limit_reached:
         unresolved.append("Mutation budget reached; operator/site enumeration may be incomplete")
     if not plans:
         unresolved.append("No actionable mutation plans within the supported operators and budget")
-    return _score_plans(candidate, plans, cases, baseline=baseline, execute=execute,
-                        policy=policy, budget=budget, unresolved=unresolved)
+    scored = _score_plans(candidate, plans, cases, baseline=baseline, execute=execute,
+                          policy=policy, budget=budget, unresolved=unresolved)
+    return scored.model_copy(update={"limit_reached": limit_reached})
 
 
 def retest_mutations(candidate: str, artifacts: MutationArtifacts, cases: list[TestCase], *,
@@ -422,7 +424,8 @@ def retest_mutations(candidate: str, artifacts: MutationArtifacts, cases: list[T
     if not _reusable(cases, baseline, previous_cases, previous_baseline):
         scored = _score_plans(candidate, plans, cases, baseline=baseline, execute=execute,
                               policy=policy, budget=budget, unresolved=list(artifacts.unresolved))
-        return scored.model_copy(update={"inconclusive": artifacts.inconclusive + scored.inconclusive,
+        return scored.model_copy(update={"limit_reached": artifacts.limit_reached,
+                                         "inconclusive": artifacts.inconclusive + scored.inconclusive,
                                          "untested": artifacts.untested + scored.untested})
 
     known = len(previous_cases)
@@ -461,7 +464,7 @@ def retest_mutations(candidate: str, artifacts: MutationArtifacts, cases: list[T
         after[plan.id] = _mutant(plan, status, killed_by)
     return _artifacts(candidate, baseline, [after[p.id] for p in plans], {p.id: p.source for p in plans},
                       artifacts.unresolved, inconclusive=artifacts.inconclusive, untested=artifacts.untested,
-                      not_rescored=tuple(not_rescored), crashed=crashed)
+                      not_rescored=tuple(not_rescored), crashed=crashed, limit_reached=artifacts.limit_reached)
 
 
 def _observable(result: ExecResult) -> tuple:
@@ -559,7 +562,17 @@ def _artifacts(candidate, baseline, mutants, sources, unresolved, **left_out) ->
 
 
 def is_partial(artifacts: MutationArtifacts) -> bool:
-    return bool(artifacts.inconclusive or artifacts.untested or artifacts.not_rescored)
+    return bool(artifacts.inconclusive or artifacts.untested or artifacts.not_rescored or artifacts.limit_reached)
+
+
+def completeness(artifacts: MutationArtifacts) -> MutationCompleteness:
+    report = artifacts.report
+    return MutationCompleteness(
+        complete=not is_partial(artifacts), limit_reached=artifacts.limit_reached,
+        planned=report.total + len(artifacts.inconclusive) + len(artifacts.untested), evaluated=report.total,
+        killed=report.killed, survived=report.survived, timeout=report.timeout, invalid=report.invalid,
+        inconclusive=len(artifacts.inconclusive), untested=len(artifacts.untested),
+        not_rescored=len(artifacts.not_rescored), score_denominator=report.total - report.invalid)
 
 
 def accounting(artifacts: MutationArtifacts) -> list[str]:

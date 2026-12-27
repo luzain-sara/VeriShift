@@ -76,8 +76,7 @@ def test_stale_review_and_edit_are_refused(client):
 
 def test_approval_is_not_current_after_the_candidate_is_replaced_with_reports(api, docker_mode):
     rid = wait(api, create(api)["id"])["id"]
-    approved = api.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "approve",
-                                                          "expected_candidate_sha256": sha(api, rid)}).json()
+    approved = api.post(f"/api/runs/{rid}/reviews", json=approval(api, rid)).json()
     assert approved["candidate_sha256"] == sha(api, rid) and approved["candidate_version"] == 1
     assert api.get(f"/api/runs/{rid}/export").json()["latest_human_decision"] == "approve"
     # candidate and a report in one PATCH: v1 kept the old approval current here

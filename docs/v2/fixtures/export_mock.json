@@ -223,7 +223,21 @@
             "status": "survived",
             "killed_by": []
           }
-        ]
+        ],
+        "completeness": {
+          "complete": true,
+          "limit_reached": false,
+          "planned": 7,
+          "evaluated": 7,
+          "killed": 0,
+          "survived": 7,
+          "timeout": 0,
+          "invalid": 0,
+          "inconclusive": 0,
+          "untested": 0,
+          "not_rescored": 0,
+          "score_denominator": 7
+        }
       },
       "progress": {
         "stage": "awaiting_review",
@@ -400,7 +414,21 @@
               "status": "survived",
               "killed_by": []
             }
-          ]
+          ],
+          "completeness": {
+            "complete": true,
+            "limit_reached": false,
+            "planned": 7,
+            "evaluated": 7,
+            "killed": 0,
+            "survived": 7,
+            "timeout": 0,
+            "invalid": 0,
+            "inconclusive": 0,
+            "untested": 0,
+            "not_rescored": 0,
+            "score_denominator": 7
+          }
         },
         "generated_tests": [],
         "repairs": [],
@@ -469,7 +497,15 @@
           "path_end": 29
         }
       ],
-      "candidate_version": 2
+      "candidate_version": 2,
+      "trust": {
+        "server_generated": true,
+        "approval_eligible": false,
+        "approval_blockers": [
+          "Results were simulated or mocked; real sandbox execution is required."
+        ],
+        "evidence_revision": "b80c4dcc52cf9b4ed88c5fe8dc4d768b3d74afc15403377b444c9589da9e7097"
+      }
     },
     "evidence_view": {
       "run_id": 2,
@@ -643,7 +679,21 @@
               "status": "survived",
               "killed_by": []
             }
-          ]
+          ],
+          "completeness": {
+            "complete": true,
+            "limit_reached": false,
+            "planned": 7,
+            "evaluated": 7,
+            "killed": 0,
+            "survived": 7,
+            "timeout": 0,
+            "invalid": 0,
+            "inconclusive": 0,
+            "untested": 0,
+            "not_rescored": 0,
+            "score_denominator": 7
+          }
         },
         "generated_tests": [],
         "repairs": [],
@@ -835,7 +885,21 @@
             "status": "survived",
             "killed_by": []
           }
-        ]
+        ],
+        "completeness": {
+          "complete": true,
+          "limit_reached": false,
+          "planned": 7,
+          "evaluated": 7,
+          "killed": 0,
+          "survived": 7,
+          "timeout": 0,
+          "invalid": 0,
+          "inconclusive": 0,
+          "untested": 0,
+          "not_rescored": 0,
+          "score_denominator": 7
+        }
       },
       "execution_modes": [
         "mock"
@@ -859,7 +923,8 @@
         "approval_eligible": false,
         "approval_blockers": [
           "Results were simulated or mocked; real sandbox execution is required."
-        ]
+        ],
+        "evidence_revision": "b80c4dcc52cf9b4ed88c5fe8dc4d768b3d74afc15403377b444c9589da9e7097"
       },
       "stale": false,
       "stale_reasons": []

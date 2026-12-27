@@ -23,7 +23,8 @@ def test_usage_stored_by_the_finishing_write_leaves_the_seal_valid(api, docker_m
     assert together and together[0] > 0, "the finishing write did not carry the usage"
     assert api.get(f"/api/runs/{rid}/ai-usage").json()["calls"]
     view = api.get(f"/api/runs/{rid}/evidence").json()
-    assert view["trust"] == {"server_generated": True, "approval_eligible": True, "approval_blockers": []}
+    assert view["trust"] == {"server_generated": True, "approval_eligible": True, "approval_blockers": [],
+                             "evidence_revision": api.get(f"/api/runs/{rid}").json()["trust"]["evidence_revision"]}
     assert api.post(f"/api/runs/{rid}/reviews", json=approval(api, rid)).status_code == 201
 
 

@@ -158,9 +158,11 @@ V2_COLUMNS = {
     "repair_proposals": {"context": "TEXT"},
     "runs": {"project_id": "INTEGER", "snapshot_id": "INTEGER", "module_path": "TEXT",
              "source_map": "TEXT", "candidate_version": "INTEGER",
-             "evidence_seal": "TEXT"},  # written only by the pipeline; never part of a response
+             "evidence_seal": "TEXT",  # written only by the pipeline; never part of a response
+             "evidence_generation": "INTEGER",  # counts evidence publications
+             "queued_action": "TEXT"},  # "verify": the queued job only re-runs what is stored
     "reviews": {"candidate_sha256": "TEXT", "suite_sha256": "TEXT", "candidate_version": "INTEGER",
-                "snapshot_id": "INTEGER"},
+                "snapshot_id": "INTEGER", "evidence_revision": "TEXT"},
 }
 
 

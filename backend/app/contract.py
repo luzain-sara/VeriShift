@@ -15,6 +15,7 @@ from pydantic.json_schema import models_json_schema
 from .security import _EXPENSIVE
 from .routers.projects import FileInfo, Snapshot
 from .schemas import Progress, RunStatus
+from .schemas_v2 import EvidenceTrust
 from .schemas_v2 import Review, Run
 
 DESCRIPTION = """VeriShift backend API. Integration guide: docs/v2/INTEGRATION_GUIDE.md.
@@ -95,12 +96,10 @@ class CandidateResponse(BaseModel):
     reverification: Literal["queued", "no_pipeline_registered"]
 
 
-class EvidenceTrust(BaseModel):
-    """Derived by the server on every read. No request field can set it."""
-    server_generated: bool = Field(..., description="The stored evidence is exactly what this server's "
-                                   "verification pipeline published. It does not mean verification succeeded.")
-    approval_eligible: bool = Field(..., description="An approve naming the current candidate would be accepted")
-    approval_blockers: list[str] = Field(..., description="Why it would be refused; empty when eligible")
+class ReverifyResponse(BaseModel):
+    run_id: int
+    candidate_sha256: str
+    reverification: Literal["queued"]
 
 
 class EvidenceView(BaseModel):
@@ -613,6 +612,12 @@ class MemberList(BaseModel):
     truncated: bool
 
 
+AI_USAGE_HEADER = {
+    "description": "recorded: no AI usage is known to be missing. pending: some still waits to be stored. "
+                   "unavailable: some could not be kept. Missing usage does not mean zero tokens or cost.",
+    "schema": {"type": "string", "enum": ["recorded", "pending", "unavailable"]}}
+
+
 # ---------- which route returns what ----------
 
 # Success bodies of routes that declare no response model. A tuple means "one of"; [X] a list of X.
@@ -622,6 +627,7 @@ RESPONSES: dict[tuple[str, str], Any] = {
     ("get", "/api/runs/{run_id}/evidence"): EvidenceView,
     ("get", "/api/runs/{run_id}/export"): Export,
     ("post", "/api/runs/{run_id}/candidate"): CandidateResponse,
+    ("post", "/api/runs/{run_id}/reverify"): ReverifyResponse,
     ("get", "/api/runs/{run_id}/versions"): VersionList,
     ("get", "/api/runs/{run_id}/ai-usage"): AiUsage,
     ("post", "/api/runs/{run_id}/cancel"): RunCancel,
@@ -664,8 +670,9 @@ STRING_ERRORS: dict[tuple[str, str], dict[int, str]] = {
     ("get", "/api/runs/{run_id}/evidence"): {404: "run not found"},
     ("get", "/api/runs/{run_id}/export"): {404: "run not found"},
     ("post", "/api/runs/{run_id}/reviews"): {404: "run not found",
-                                             409: "'stale: ...' candidate, or 'cannot approve: ...'",
-                                             422: "approve without expected_candidate_sha256, or invalid input"},
+                                             409: "'stale: ...' candidate or evidence, or 'cannot approve: ...'",
+                                             422: "approve without expected_candidate_sha256 or "
+                                                  "expected_evidence_revision, or invalid input"},
     ("get", "/api/runs/{run_id}/reviews"): {404: "run not found"},
 }
 
@@ -703,6 +710,9 @@ CODES: dict[tuple[str, str], dict[int, list[str]]] = {
     ("get", "/api/runs/{run_id}/versions"): {404: _RUN},
     ("get", "/api/runs/{run_id}/ai-usage"): {404: _RUN},
     ("post", "/api/runs/{run_id}/cancel"): {404: _RUN, 409: ["not_cancellable"]},
+    ("post", "/api/runs/{run_id}/reverify"): {
+        404: _RUN, 409: ["run_not_ready", "no_candidate", "stale_candidate", "no_tests", "repair_in_progress"],
+        503: ["verification_unavailable"]},
     ("post", "/api/runs/{run_id}/versions/{version}/restore"): {
         404: [*_RUN, "version_not_found"], 409: ["run_not_ready", "stale_candidate", "already_current"]},
     ("get", "/api/runs/{run_id}/rules"): {404: _RUN},
@@ -781,7 +791,7 @@ def build(app: FastAPI) -> dict:
             key = (method, path)
             responses = operation["responses"]
             if key in RESPONSES:
-                success = next(s for s in ("200", "201") if s in responses)
+                success = next(s for s in ("200", "201", "202") if s in responses)
                 responses[success]["content"] = body(_schema(RESPONSES[key]))
             if key in ALSO_ACCEPTED:
                 status, model = ALSO_ACCEPTED[key]
@@ -802,6 +812,8 @@ def build(app: FastAPI) -> dict:
                 responses[str(status)] = {"description": "; ".join(parts), "content": body(schema)}
             if path == "/api/health":
                 operation["security"] = []
+            if method == "get" and path in ("/api/runs/{run_id}/ai-usage", "/api/runs/{run_id}/export"):
+                responses["200"]["headers"] = {"X-AI-Usage-Status": AI_USAGE_HEADER}
 
     components["securitySchemes"] = {"bearerAuth": {
         "type": "http", "scheme": "bearer",

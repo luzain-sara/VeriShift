@@ -31,6 +31,13 @@ def evidence_seal(run: dict) -> str:
     return hashlib.sha256(json.dumps(state, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
+def evidence_revision(run: dict) -> Optional[str]:
+    """Names one publication of evidence: a later run of the same inputs gets another one."""
+    if run.get("evidence") is None:
+        return None
+    return hashlib.sha256(f"{evidence_seal(run)}:{run.get('evidence_generation') or 0}".encode()).hexdigest()
+
+
 def server_generated(run: dict) -> bool:
     """Whether the stored evidence is exactly what this server's pipeline published. It says who made
     the evidence, not that verification succeeded."""
@@ -40,7 +47,7 @@ def server_generated(run: dict) -> bool:
 def evidence_trust(run: dict) -> dict:
     blockers = approval_blockers(run)
     return {"server_generated": server_generated(run), "approval_eligible": not blockers,
-            "approval_blockers": blockers}
+            "approval_blockers": blockers, "evidence_revision": evidence_revision(run)}
 
 
 def approval_blockers(run: dict) -> list[str]:
@@ -101,9 +108,9 @@ def add_review(conn, run_id: int, reviewer: str, decision: str, comment: str, ta
     run = db.row_to_dict(conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone())
     cur = conn.execute(
         "INSERT INTO reviews (run_id, reviewer, decision, comment, target, created_at, candidate_sha256, "
-        "suite_sha256, candidate_version, snapshot_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "suite_sha256, candidate_version, snapshot_id, evidence_revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (run_id, reviewer, decision, comment, target, db.now(), sha(run["python_source"]),
-         suite_sha(run["test_cases"]), run["candidate_version"], run["snapshot_id"]))
+         suite_sha(run["test_cases"]), run["candidate_version"], run["snapshot_id"], evidence_revision(run)))
     return cur.lastrowid
 
 
@@ -119,6 +126,10 @@ def current_decision(reviews: list[dict], run: dict) -> Optional[str]:
         bound_elsewhere = latest.get("candidate_sha256") is not None and (
             latest["candidate_sha256"] != sha(run["python_source"])
             or latest["suite_sha256"] != suite_sha(run["test_cases"]))
-        if bound_elsewhere or approval_blockers(run):
+        inspected = latest.get("evidence_revision")
+        # a decision from before revisions were kept holds only while nothing has been published since
+        replaced = (inspected != evidence_revision(run) if inspected
+                    else run.get("evidence_generation") is not None)
+        if bound_elsewhere or replaced or approval_blockers(run):
             return None
     return latest["decision"]

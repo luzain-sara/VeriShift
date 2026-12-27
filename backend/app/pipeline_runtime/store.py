@@ -75,6 +75,17 @@ class SqliteRunStore:
         self._job, self._source, self._suite, self._claimed = run_id, row["python_source"], row["test_cases"], False
         return Run.model_validate(row)
 
+    def queued_action(self, run_id: int) -> str | None:
+        with db.connect() as c:
+            row = c.execute("SELECT queued_action FROM runs WHERE id = ?", (run_id,)).fetchone()
+        return row["queued_action"] if row else None
+
+    def waiting_verifications(self) -> list[int]:
+        with db.connect() as c:
+            rows = c.execute("SELECT id FROM runs WHERE queued_action = 'verify' AND status = ? ORDER BY id",
+                             (RunStatus.pending.value,))
+            return [row["id"] for row in rows]
+
     def cancel_requested(self, run_id: int) -> bool:
         return cancellation.requested(run_id)
 

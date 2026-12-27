@@ -6,7 +6,11 @@ development-only; any execution result in them is a synthetic mock.
 
 ## Compatibility
 
-- Every v1 route, request and status code still works. Single-source run JSON is unchanged.
+- **Breaking:** `approve` must send `expected_evidence_revision` (`422` without it).
+- **Breaking for strict clients:** a case verdict can be `unavailable`.
+- Behaviour change: an earlier approval stops being current once the run's evidence is generated again.
+- Otherwise v1 routes, requests and status codes still work. Run detail responses add `trust` and
+  `source_files`; the list does not.
 - Runs that belong to a project also carry `project_id`, `snapshot_id`, `module_path`, `source_map`,
   `candidate_version`.
 - Review objects gain `candidate_sha256`, `suite_sha256`, `candidate_version`, `snapshot_id` (null on old rows).
@@ -387,7 +391,60 @@ verification. `verification_after.status` is `pending`, `executed`, `incomplete`
 | 502 | `gemini_failed`, `invalid_proposal`, `repair_failed` |
 | 503 | `gemini_unavailable` |
 
-Only repair generation can be cancelled; runs cannot.
+A repair generation and a queued or running run can each be cancelled.
+
+## Re-verification and evidence revisions
+
+### `POST /api/runs/{id}/reverify`
+
+Body: `{"expected_candidate_sha256": "<sha256 of the candidate as read>"}`.
+`202 {"run_id", "candidate_sha256", "reverification": "queued"}`; poll the run or its progress.
+
+| Status | Code | Meaning |
+|---|---|---|
+| 404 | | no such run |
+| 409 | `run_not_ready` | already queued or running |
+| 409 | `no_candidate` / `stale_candidate` / `no_tests` | nothing to verify, or the candidate changed |
+| 409 | `repair_in_progress` | a repair is being generated |
+| 422 | | body invalid |
+| 429 | `rate_limited` | only when a rate limit is configured |
+| 503 | `verification_unavailable` | no worker; nothing was changed |
+
+The same candidate and stored tests run again. No candidate version and no review is added, and Gemini is not
+needed or called. The old reports are cleared while it runs, and targeted test generation is not repeated
+(a limitation says so). A request queued at a restart resumes; one that was running ends `failed`.
+
+### Evidence revision (breaking)
+
+- `trust` (on run responses, the evidence view and the export) is
+  `{server_generated, approval_eligible, approval_blockers, evidence_revision}`; the revision is `null`
+  without server-generated evidence.
+- **An `approve` must send `expected_evidence_revision`** along with `expected_candidate_sha256`: missing is
+  `422`, different is `409 stale`. Read the run, show its evidence, then send the revision that was shown.
+- A review records `evidence_revision`. An approval stops being `latest_human_decision` when the evidence is
+  replaced, even by an identical result. Approvals made before this change stay current until the run's
+  evidence is next generated. The review history is never edited.
+
+### Mutation completeness
+
+`evidence.mutation.completeness`: `{complete, limit_reached, planned, evaluated, killed, survived, timeout,
+invalid, inconclusive, untested, not_rescored, score_denominator}`. `planned = evaluated + inconclusive +
+untested`; `score_denominator = evaluated - invalid`; `not_rescored` mutants are part of `evaluated`. Never
+present a score as complete when `complete` is false, or when `completeness` is `null` (not recorded).
+
+### Source files
+
+Run detail responses (not the list) may carry `source_files`: `[{path, language, role, sha256}]`, with `role`
+`entry_point`, `program`, `copybook` or `module`. Paths are project-relative (`program.cbl` and `program.py`
+for single sources). A module's `sha256` is that of its text inside the Python bundle (between its
+`# verishift: file=` marker and the next), not of the whole `python_source`. Contents come from the existing
+run and file endpoints.
+
+### `unavailable` verdict (breaking for strict clients)
+
+A stored `match` whose output holds replacement characters and no record of the raw bytes is shown as
+`unavailable`, counted as errored, and blocks approval. The stored record is unchanged. Treat any verdict
+other than `match` as not confirmed.
 
 ## Gap tests, usage, cancellation, limits
 
@@ -414,7 +471,7 @@ Only repair generation can be cancelled; runs cannot.
   those runs too. Responses add `suites_restored` and `suites_unavailable`; entries add `suite_restorable`
   (false for checkpoints made before this change). Database checkpoints are not Git commits.
 - `GET /api/runs` takes optional `limit` (1-200) and `offset`; `X-Total-Count` gives the total.
-- **Rate limit:** off by default. `VERISHIFT_RATE_LIMIT_PER_MINUTE=N` limits run creation, execution, repair,
+- **Rate limit:** off by default. `VERISHIFT_RATE_LIMIT_PER_MINUTE=N` limits run creation, execution, re-verification, repair,
   contract proposals and imports per client address (`429 rate_limited`, `Retry-After`). It is per process,
   resets on restart, and behind a proxy all clients share one address.
 - Dependency `module` results add a one-sentence `explanation`.

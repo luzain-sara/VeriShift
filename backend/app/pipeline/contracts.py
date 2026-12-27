@@ -130,6 +130,7 @@ class MutationArtifacts(Contract):
     untested: tuple[str, ...] = ()           # planned, never executed
     not_rescored: tuple[str, ...] = ()       # scored on the earlier tests only
     crashed: dict[str, tuple[str, ...]] = {}  # invalid because of a runtime failure, and on which tests
+    limit_reached: bool = False               # the mutant budget may have cut planning short
 
     @model_validator(mode="after")
     def source_integrity(self):

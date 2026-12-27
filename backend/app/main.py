@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import contract
 from .config import settings
 from .db import init_db
-from .pipeline_runtime import start_pipeline
+from .pipeline_runtime import start_pipeline, start_verifier
 from .routers import execute, health, insights, mainframe, projects, runs
 from .security import RequestGuard
 
@@ -13,7 +13,7 @@ from .security import RequestGuard
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    pipeline = start_pipeline()
+    pipeline = start_pipeline() or start_verifier()
     try:
         yield
     finally:

@@ -11,6 +11,7 @@ from .encodable import has_unencodable
 from .errors import api_error
 from .pipeline import usage
 from .pipeline.review import observed_execution
+from .pipeline.verification import without_ambiguous_matches
 from .pipeline.contracts import Budget, BudgetExceeded, protocol_for
 from .pipeline.intelligence import GoogleGeminiGateway, IntelligenceError, suggest_repair
 from .pipeline.localize import differential_failures
@@ -74,7 +75,7 @@ def view(conn, row: dict, run: dict) -> dict:
             if evidence is None:
                 after = {"status": "pending"}
             else:
-                report = evidence.verification
+                report = without_ambiguous_matches(evidence.verification)[0]
                 coverage = observed_execution(report)["coverage"]
                 status = {"none": "not_executed", "partial": "incomplete", "complete": "executed"}[coverage]
                 after = {"status": status, "execution_mode": observed_mode(run, evidence), "total": report.total,

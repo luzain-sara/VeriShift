@@ -5,6 +5,7 @@ from typing import Optional
 from . import db, governance
 from .pipeline.extraction import extract
 from .pipeline.review import build_review_report, observed_execution
+from .pipeline.verification import without_ambiguous_matches
 from .pipeline.rule_contracts import CONTRACT, evaluate, rule_status
 from .projects import store as project_store
 from .projects.dependencies import resolve_module, source_refs
@@ -111,7 +112,7 @@ def execution_summary(run: dict) -> dict:
     if evidence is None:
         return {"status": "not_run", "configured_mode": None, **observed_execution(None),
                 "verification": None, "failing_cases": []}
-    report = evidence.verification
+    report = without_ambiguous_matches(evidence.verification)[0]
     # What a client sent stays listed, but none of it counts as executed.
     counts = observed_execution(report)
     if not governance.server_generated(run):

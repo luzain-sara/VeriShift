@@ -13,6 +13,7 @@ from fastapi import BackgroundTasks
 
 _handlers: list[Callable[[int], None]] = []          # reverify an existing candidate
 _initial_handlers: list[Callable[[int], None]] = []  # start a newly created run
+_verify_handlers: list[Callable[[int], None]] = []   # re-run what is stored; needs no model
 
 
 def register_reverify(fn: Callable[[int], None]) -> None:
@@ -25,8 +26,25 @@ def register_initial(fn: Callable[[int], None]) -> None:
         _initial_handlers.append(fn)
 
 
+def register_verify(fn: Callable[[int], None]) -> None:
+    if fn not in _verify_handlers:
+        _verify_handlers.append(fn)
+
+
+def can_verify() -> bool:
+    return bool(_verify_handlers)
+
+
+def can_reverify() -> bool:
+    return bool(_handlers)
+
+
+def request_verify(run_id: int, background: BackgroundTasks) -> str:
+    return _request(_verify_handlers, run_id, background)
+
+
 def unregister(fn: Callable[[int], None]) -> None:
-    for handlers in (_handlers, _initial_handlers):
+    for handlers in (_handlers, _initial_handlers, _verify_handlers):
         if fn in handlers:
             handlers.remove(fn)
 
@@ -34,6 +52,7 @@ def unregister(fn: Callable[[int], None]) -> None:
 def clear() -> None:  # for tests
     _handlers.clear()
     _initial_handlers.clear()
+    _verify_handlers.clear()
 
 
 def request_reverify(run_id: int, background: BackgroundTasks) -> str:

@@ -12,6 +12,9 @@ from ..errors import api_error
 from ..governance import SYSTEM_TARGET
 from ..projects import store as project_store
 from ..projects.dependencies import resolve_module
+from ..pipeline.verification import without_ambiguous_matches
+from ..reports import VerificationReport
+from ..source_files import manifest
 from ..provenance import build_provenance, execution_summary
 from ..reports import validate_versioned
 from ..schemas import ReviewCreate, ReviewDecision, RunCreate, RunResultsUpdate, RunStatus, TestCase
@@ -115,6 +118,10 @@ class ResultsPatch(RunResultsUpdate):
 
 
 class ReviewInput(ReviewCreate):
+    expected_evidence_revision: Optional[str] = Field(
+        default=None,
+        description="Required to approve: trust.evidence_revision of the evidence that was inspected. When "
+                    "given, any decision is refused if the evidence has been replaced.")
     expected_candidate_sha256: Optional[str] = Field(
         default=None,
         description="Required to approve: SHA-256 (UTF-8, lowercase hex) of the Python candidate that was "
@@ -155,12 +162,43 @@ def _set(conn, run_id: int, fields: dict, *, origin: str = "update") -> None:
         conn.execute(f"UPDATE runs SET {k} = ? WHERE id = ?", (v, run_id))  # k from known fields only
 
 
+def _shown_verification(report) -> tuple[Optional[dict], list[str]]:
+    """A stored report as it may be displayed. The stored one is never rewritten."""
+    if not isinstance(report, dict) or report.get("schema_version") != "1":
+        return report, []
+    try:
+        shown, changed = without_ambiguous_matches(VerificationReport.model_validate(report))
+    except ValidationError:
+        return report, []
+    return (shown.model_dump(mode="json"), changed) if changed else (report, [])
+
+
+def _shown(row: dict) -> dict:
+    out = dict(row)
+    out["verification"], changed = _shown_verification(row.get("verification"))
+    evidence = row.get("evidence")
+    if isinstance(evidence, dict):
+        nested, inner = _shown_verification(evidence.get("verification"))
+        if inner:
+            notes = [f"Test {case}: recorded as match, shown as unavailable: its output contains replacement "
+                     "characters and the original bytes were not recorded." for case in inner]
+            out["evidence"] = evidence | {"verification": nested,
+                                          "limitations": [*evidence.get("limitations", []), *notes]}
+    return out
+
+
+def _detail(conn, row: dict) -> dict:
+    """A single run as a response: trust is judged on the stored row, then the reports are prepared."""
+    return _shown(row) | {"trust": governance.evidence_trust(row), "source_files": manifest(conn, row)}
+
+
 def _queued(message: str) -> dict:
     return {"stage": "queued", "completed": None, "total": None, "message": message,
             "updated_at": db.now()}
 
 
 def _invalidate(conn, run_id: int, message: str) -> None:
+    conn.execute("UPDATE runs SET queued_action = NULL WHERE id = ?", (run_id,))
     _set(conn, run_id, {"verification": None, "mutation": None, "evidence": None,
                         "status": RunStatus.pending.value, "progress": _queued(message)})
 
@@ -204,7 +242,7 @@ def create_run(body: NewRun, background: BackgroundTasks):
         # Background tasks run after the response, so the run is committed before the pipeline reads it.
         if body.test_cases and pipeline_hooks.request_initial(run_id, background) == "queued":
             _set(c, run_id, {"progress": _queued("Waiting for the verification pipeline")})
-        return _get(c, run_id)
+        return _detail(c, _get(c, run_id))
 
 
 def _module_source(conn, project_id: int, snapshot_id: int, module_path: str) -> tuple[str, list]:
@@ -234,13 +272,19 @@ def list_runs_page(response: Response,
         response.headers["X-Total-Count"] = str(c.execute("SELECT count(*) FROM runs").fetchone()[0])
         rows = c.execute("SELECT * FROM runs ORDER BY id DESC LIMIT ? OFFSET ?",
                          (-1 if limit is None else limit, offset))
-        return [db.row_to_dict(r) for r in rows]
+        return [_shown(db.row_to_dict(r)) for r in rows]
 
 
-@router.get("/{run_id}", response_model=Run)
-def get_run(run_id: RunId):
+def get_run(run_id: int) -> dict:
+    """The stored run, unchanged: what the pipeline reads."""
     with db.connect() as c:
         return _get(c, run_id)
+
+
+@router.get("/{run_id}", response_model=Run, name="get_run", operation_id="get_run_api_runs__run_id__get")
+def read_run(run_id: RunId):
+    with db.connect() as c:
+        return _detail(c, _get(c, run_id))
 
 
 def apply_update(run_id: int, body: RunResultsUpdate,
@@ -292,6 +336,8 @@ def apply_update(run_id: int, body: RunResultsUpdate,
             cur) == ReviewDecision.approve.value
         _set(c, run_id, fields, origin="pipeline" if internal else "patch")
         if internal and fields.get("evidence") is not None:
+            c.execute("UPDATE runs SET evidence_generation = COALESCE(evidence_generation, 0) + 1 WHERE id = ?",
+                      (run_id,))
             stored = _get(c, run_id)  # failed publishes too: being genuine is not being approvable
             c.execute("UPDATE runs SET evidence_seal = ? WHERE id = ?", (governance.evidence_seal(stored), run_id))
         if edited:
@@ -317,7 +363,8 @@ def update_results(run_id: RunId, body: ResultsPatch, background: BackgroundTask
     result, edited = apply_update(run_id, body)
     if edited:
         pipeline_hooks.request_reverify(run_id, background)
-    return result
+    with db.connect() as c:
+        return _shown(result) | {"trust": governance.evidence_trust(result), "source_files": manifest(c, result)}
 
 
 @router.post("/{run_id}/candidate")
@@ -334,9 +381,43 @@ def edit_candidate(run_id: RunId, body: CandidateEdit, background: BackgroundTas
         _invalidate(c, run_id, f"Candidate edited by {body.editor}; reverification required")
         governance.add_review(c, run_id, body.editor, "needs_changes",
                               body.comment or "Edited Python candidate", "candidate")
-        run = _get(c, run_id)
+        run = _detail(c, _get(c, run_id))
     status = pipeline_hooks.request_reverify(run_id, background)
     return {"run": Run.model_validate(run).model_dump(mode="json"), "reverification": status}
+
+
+class ReverifyRequest(BaseModel):
+    expected_candidate_sha256: str = Field(..., min_length=64, max_length=64,
+                                           description="SHA-256 of the candidate to be verified again")
+
+
+@router.post("/{run_id}/reverify", status_code=202)
+def reverify_run(run_id: RunId, body: ReverifyRequest, background: BackgroundTasks):
+    """Run the current candidate against the current tests again, without any model. The old reports are
+    cleared while it runs; the candidate, its versions and the review history are left as they are."""
+    if not pipeline_hooks.can_verify():
+        raise api_error(503, "verification_unavailable", "no verification worker is running; nothing was changed")
+    with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        run = get_run_v2(c, run_id)
+        queued = run["status"] == RunStatus.pending.value and (run["progress"] or {}).get("stage") == "queued"
+        # an edit made while no model was configured is marked queued but has no job behind it
+        if run["status"] == RunStatus.running.value or queued and (
+                run["queued_action"] == "verify" or pipeline_hooks.can_reverify()):
+            raise api_error(409, "run_not_ready", "the run is already queued or running")
+        current = governance.sha(run["python_source"])
+        if not (run["python_source"] or "").strip():
+            raise api_error(409, "no_candidate", "the run has no Python candidate")
+        if current != body.expected_candidate_sha256:
+            raise api_error(409, "stale_candidate", "the candidate changed since it was read; reload the run")
+        if not run["test_cases"]:
+            raise api_error(409, "no_tests", "the run has no test cases")
+        if c.execute("SELECT 1 FROM repair_proposals WHERE run_id = ? AND status = 'generating'", (run_id,)).fetchone():
+            raise api_error(409, "repair_in_progress", "a repair is being generated for this run")
+        _invalidate(c, run_id, "Re-verification of the current candidate and tests requested")
+        c.execute("UPDATE runs SET queued_action = 'verify' WHERE id = ?", (run_id,))
+    pipeline_hooks.request_verify(run_id, background)
+    return {"run_id": run_id, "candidate_sha256": current, "reverification": "queued"}
 
 
 class CancelRequest(BaseModel):
@@ -377,8 +458,9 @@ def _evidence_view(r: dict) -> dict:
             stale.append(f"{k} was produced for a different candidate")
     modes = sorted({rep["execution_mode"] for k in REPORT_KEYS
                     if isinstance((rep := r.get(k)), dict) and "execution_mode" in rep})
+    shown = _shown(r)
     return {"run_id": r["id"], "status": r["status"], "candidate_sha256": cand,
-            "evidence": r["evidence"], "verification": r["verification"], "mutation": r["mutation"],
+            "evidence": shown["evidence"], "verification": shown["verification"], "mutation": r["mutation"],
             "execution_modes": modes, "execution": execution_summary(r), "trust": governance.evidence_trust(r),
             "stale": bool(stale), "stale_reasons": stale}
 
@@ -416,6 +498,7 @@ def export_run(run_id: RunId):
             "SELECT * FROM reviews WHERE run_id = ? ORDER BY id", (run_id,))]
         provenance = build_provenance(c, r)
         ai_usage = usage_store.listing(c, run_id)
+        detail = _detail(c, r)
     view = _evidence_view(r)
     # The saved file must keep this, and the published export schema has no field of its own for it.
     provenance["limitations"] = [*provenance["limitations"], f"AI usage status at export: {usage_status}. "
@@ -424,7 +507,7 @@ def export_run(run_id: RunId):
         "export_schema_version": "1",
         "exported_at": datetime.now(timezone.utc).isoformat(),
         "notice": _execution_notice(view),
-        "run": Run.model_validate(r).model_dump(mode="json"),
+        "run": Run.model_validate(detail).model_dump(mode="json"),
         "evidence_view": view,
         "reviews": reviews,
         # Only decisions made since the inputs last changed are current.
@@ -449,10 +532,16 @@ def add_review(run_id: RunId, body: ReviewInput):
             raise HTTPException(422, "cannot approve: expected_candidate_sha256 is required; send the SHA-256 "
                                      "of the candidate that was reviewed")
         _check_expected(r, body.expected_candidate_sha256)
+        if (body.expected_evidence_revision is not None
+                and body.expected_evidence_revision != governance.evidence_revision(r)):
+            raise HTTPException(409, "stale: the verification evidence changed since it was read; reload the run")
         if body.decision == ReviewDecision.approve:
             blockers = governance.approval_blockers(r)
             if blockers:
                 raise HTTPException(409, "cannot approve: the run is not ready for review (" + "; ".join(blockers) + ")")
+            if body.expected_evidence_revision is None:
+                raise HTTPException(422, "cannot approve: expected_evidence_revision is required; send "
+                                         "trust.evidence_revision of the evidence that was reviewed")
         review_id = governance.add_review(c, run_id, body.reviewer, body.decision.value, body.comment, body.target)
         return dict(c.execute("SELECT * FROM reviews WHERE id = ?", (review_id,)).fetchone())
 

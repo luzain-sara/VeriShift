@@ -37,6 +37,15 @@ AMENDMENTS = {"backend/app/schemas.py": (
         description='Containers tried for this result, counting a shared compile: 0 none, 1 first attempt, '
                     '2 retried after an infrastructure failure before the program started. null: not recorded.')
 """),
+),
+"backend/app/reports.py": (
+    # Phase 5, approved by Luzain: the unavailable verdict and mutation completeness.
+    (b'    verdict: Literal["match", "mismatch", "cobol_error", "python_error", "infra_error", "truncated"]\n',
+     b'    # unavailable: the text matches, but it lost bytes that were never recorded, so equality is unknown\n    verdict: Literal["match", "mismatch", "cobol_error", "python_error", "infra_error", "truncated", "unavailable"]\n'),
+    (b'class MutationReport(_Strict):\n',
+     b'class MutationCompleteness(_Strict):\n    """Everything that was planned, including what the report\'s mutant list does not hold."""\n    complete: bool            # false: the score does not describe every planned mutant\n    limit_reached: bool       # the mutant budget was used up, so planning itself may have been cut short\n    planned: int = Field(..., ge=0)\n    evaluated: int = Field(..., ge=0)\n    killed: int = Field(..., ge=0)\n    survived: int = Field(..., ge=0)\n    timeout: int = Field(..., ge=0)\n    invalid: int = Field(..., ge=0)\n    inconclusive: int = Field(..., ge=0)\n    untested: int = Field(..., ge=0)\n    not_rescored: int = Field(..., ge=0)  # part of evaluated: scored on the earlier tests only\n    score_denominator: int = Field(..., ge=0)\n\n\nclass MutationReport(_Strict):\n'),
+    (b'    mutants: list[Mutant]\n\n    @model_validator(mode="after")\n    def _counts(self):\n',
+     b'    mutants: list[Mutant]\n    completeness: Optional[MutationCompleteness] = None  # null: not recorded, never to be read as complete\n\n    @model_validator(mode="after")\n    def _completeness(self):\n        c = self.completeness\n        if c is None:\n            return self\n        if any(getattr(c, k) != getattr(self, k) for k in ("killed", "survived", "timeout", "invalid")) \\\n                or c.evaluated != self.total or c.score_denominator != self.total - self.invalid:\n            raise ValueError("completeness does not agree with the mutant statuses")\n        if c.planned != c.evaluated + c.inconclusive + c.untested or c.not_rescored > c.evaluated:\n            raise ValueError("completeness counts do not add up")\n        if c.complete == bool(c.inconclusive or c.untested or c.not_rescored or c.limit_reached):\n            raise ValueError("a partial analysis cannot be marked complete")\n        return self\n\n    @model_validator(mode="after")\n    def _counts(self):\n'),
 )}
 
 

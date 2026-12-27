@@ -22,7 +22,10 @@ def rid(client):
 
 def test_satisfies_the_protocol_and_matches_the_api(client, rid):
     assert isinstance(store, RunStore)
-    assert store.get(rid).model_dump(mode="json") == client.get(f"/api/runs/{rid}").json()
+    served = client.get(f"/api/runs/{rid}").json()
+    derived = {key: served.pop(key) for key in ("trust", "source_files")}  # added for API readers only
+    assert all(value is not None for value in derived.values())
+    assert store.get(rid).model_dump(mode="json") == served
 
 
 def test_missing_run_raises(client):

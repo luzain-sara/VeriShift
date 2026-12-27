@@ -52,9 +52,11 @@ def settled(monkeypatch):
 def approval(api, rid, **extra) -> dict:
     """An approve request naming the run's current candidate, as a reviewer's client sends it."""
     from app.governance import sha
-    source = api.get(f"/api/runs/{rid}").json()["python_source"]
+    run = api.get(f"/api/runs/{rid}").json()
+    source = run["python_source"]
     assert source is not None, "give the run a candidate, or the request tests a wrong hash instead"
-    return {"reviewer": "r", "decision": "approve", "expected_candidate_sha256": sha(source)} | extra
+    return {"reviewer": "r", "decision": "approve", "expected_candidate_sha256": sha(source),
+            "expected_evidence_revision": run["trust"]["evidence_revision"]} | extra
 
 
 # ---- execution-kind labels: every test is tagged so results can be reported by kind ----

@@ -213,14 +213,15 @@ def edit(api, rid):
 
 def test_an_edit_waits_for_an_approval_in_progress_and_then_retires_it(api, verified, monkeypatch):
     rid = verified["id"]
+    body = approval(api, rid)  # read first: reading a run also asks for its blockers, and must not be the call held
     entered, release = held(monkeypatch, governance, "approval_blockers")
-    approval, approved = in_thread(lambda: approve(api, rid))
+    approving, approved = in_thread(lambda: api.post(f"/api/runs/{rid}/reviews", json=body))
     assert entered.wait(10)
     editing, edited = in_thread(lambda: edit(api, rid))
     editing.join(0.5)
     assert editing.is_alive()  # blocked behind the approval's transaction
     release.set()
-    approval.join(10), editing.join(10)
+    approving.join(10), editing.join(10)
     assert (approved[0].status_code, edited[0].status_code) == (201, 200)
     assert approved[0].json()["candidate_sha256"] == sha256(verified["python_source"])
     wait(api, rid)
@@ -292,9 +293,17 @@ def evidence_view(api, rid):
     return api.get(f"/api/runs/{rid}/evidence").json()
 
 
+@pytest.mark.parametrize("extra", [{}, {"expected_evidence_revision": None}], ids=["absent", "null"])
+def test_approval_without_the_evidence_revision_is_refused(api, verified, extra):
+    response = raw_approve(api, verified["id"], expected_candidate_sha256=sha256(verified["python_source"]), **extra)
+    assert response.status_code == 422 and "expected_evidence_revision is required" in response.json()["detail"]
+    assert export(api, verified["id"])["latest_human_decision"] is None
+
+
 def test_genuine_eligible_evidence_is_trusted(api, verified):
     view = evidence_view(api, verified["id"])
-    assert view["trust"] == {"server_generated": True, "approval_eligible": True, "approval_blockers": []}
+    assert view["trust"] == {"server_generated": True, "approval_eligible": True, "approval_blockers": [],
+                             "evidence_revision": api.get(f"/api/runs/{verified['id']}").json()["trust"]["evidence_revision"]}
     assert view["execution"]["status"] == "real_sandbox"
     assert export(api, verified["id"])["evidence_view"]["trust"] == view["trust"]
 
