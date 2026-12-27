@@ -262,10 +262,10 @@ def test_real_batch_overrun(docker, language, source):
 
 
 def test_real_limit_that_ends_before_the_launch(docker):
-    """A fifth of a second is not enough to start a container and compile."""
-    result = sandbox.run_case(Language.cobol, _LOOP, CASE, timeout=0.2)
+    """Ten milliseconds is not enough to start a container. (A fast runner can start and compile in 0.2 s.)"""
+    result = sandbox.run_case(Language.cobol, _LOOP, CASE, timeout=0.01)
     assert result.status == ExecStatus.infra_error and "[verishift]" in result.stderr, result.stderr
-    batch = sandbox.run_batch(Language.cobol, _LOOP, [CASE], compile_timeout=0.2)
+    batch = sandbox.run_batch(Language.cobol, _LOOP, [CASE], compile_timeout=0.01)
     assert batch.compile.status == "infra_error" and "[verishift]" in batch.compile.stderr, batch.compile.stderr
     assert [r.status for r in batch.results] == [ExecStatus.infra_error]
 
