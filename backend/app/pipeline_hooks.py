@@ -39,6 +39,10 @@ def can_reverify() -> bool:
     return bool(_handlers)
 
 
+def can_translate() -> bool:
+    return bool(_initial_handlers)
+
+
 def request_verify(run_id: int, background: BackgroundTasks) -> str:
     return _request(_verify_handlers, run_id, background)
 

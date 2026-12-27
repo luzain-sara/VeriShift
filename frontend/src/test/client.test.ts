@@ -3,11 +3,14 @@ import { api, ApiError } from "../api/client";
 import { mockFetch } from "./fetchMock";
 
 describe("api client (mocked fetch)", () => {
-  it("sends execute requests in the backend contract shape", async () => {
-    const calls = mockFetch({ "POST /api/execute": { language: "cobol", results: [], mode: "batch", compile: null } });
-    await api.execute({ language: "cobol", source: "X", test_cases: [{ id: "a" }], mode: "batch" });
-    expect(calls[0]).toEqual({ method: "POST", path: "/api/execute",
-      body: { language: "cobol", source: "X", test_cases: [{ id: "a" }], mode: "batch" } });
+  it("never reads a missing AI usage status as recorded", async () => {
+    mockFetch({ "GET /api/runs/3/ai-usage": { run_id: 3, calls: [] } });
+    expect((await api.aiUsage(3)).status).toBe("unavailable");
+  });
+
+  it("keeps the code of a structured error and lists its issues", async () => {
+    mockFetch({ "POST /api/runs/3/reverify": () => ({ status: 409, json: { detail: { code: "stale_candidate", message: "reload the run" } } }) });
+    await expect(api.reverify(3, "a")).rejects.toMatchObject({ status: 409, code: "stale_candidate", message: "reload the run" });
   });
 
   it("posts candidate edits and reviews to the right endpoints", async () => {

@@ -60,15 +60,18 @@ class PipelineWorker:
             log.info("run %s skipped: it is %s, not waiting", run_id, run.status.value)
             return
         reason = "unfinished"
-        verify_only = self._service.gemini is None or self._store.queued_action(run_id) == "verify"
+        action = self._store.queued_action(run_id)
+        verify_only = self._service.gemini is None or action == "verify"
+        translate_only = action == "translate" and self._service.gemini is not None and run.python_source is None
         if verify_only and run.python_source is None:
             self._reject(run_id, "This run has no Python candidate, and translating it needs Gemini.")
-        elif not run.test_cases:
+        elif not run.test_cases and not translate_only:
             self._reject(run_id, "This run has no test cases. Add at least one, then save the candidate again.")
         elif run.python_source is not None and not run.python_source.strip():
             self._reject(run_id, "The Python candidate is empty, so there is nothing to verify.")
         else:
-            job = (self._service.on_verify_only if verify_only else
+            job = (self._service.on_translate if translate_only else
+                   self._service.on_verify_only if verify_only else
                    self._service.on_initial_run if run.python_source is None else self._service.on_candidate_edit)
             try:
                 with usage.collect() as calls:

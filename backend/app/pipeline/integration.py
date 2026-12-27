@@ -3,7 +3,7 @@ from collections.abc import Callable
 
 from app.reports import EvidenceReport
 from .contracts import Budget, Executor, GeminiGateway, RunStore
-from .orchestration import initial_modernization, reverify_candidate, verify_candidate
+from .orchestration import initial_modernization, reverify_candidate, translate_candidate, verify_candidate
 
 
 class PipelineService:
@@ -25,6 +25,9 @@ class PipelineService:
 
     def on_verify_only(self, run_id: int) -> None:
         verify_candidate(run_id, store=self.store, execute=self.execute, budget=self.budget_factory())
+
+    def on_translate(self, run_id: int) -> None:
+        translate_candidate(run_id, store=self.store, gemini=self.gemini, budget=self.budget_factory())
 
     def on_initial_run(self, run_id: int) -> None:
         """Sync background callback: evidence is persisted, not returned to HTTP callers."""

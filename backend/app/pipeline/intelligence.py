@@ -46,11 +46,14 @@ def _transport_failure(error: Exception) -> bool:
 class GoogleGeminiGateway:
     """Official SDK adapter with bounded in-memory cache and explicitly budgeted retries."""
     def __init__(self, *, model: str | None = None, client: Any = None,
-                 attempts: int = 2, request_seconds: float = 30.0,
-                 cache_size: int = 32, sleep: Callable[[float], None] = time.sleep):
+                 attempts: int = 2, request_seconds: float = 60.0,
+                 cache_size: int = 32, sleep: Callable[[float], None] = time.sleep,
+                 fallback: str | None = None):
         self.model = model or os.environ.get("GEMINI_MODEL", "")
         if not self.model.strip():
             raise IntelligenceError("configuration", "Set GEMINI_MODEL to an available Gemini model.")
+        # opt-in: retries go to this model when the first one is overloaded or too slow
+        self.fallback = (fallback or os.environ.get("GEMINI_FALLBACK_MODEL", "")).strip() or None
         if type(attempts) is not int or not 1 <= attempts <= 3:
             raise ValueError("attempts must be 1..3")
         if not math.isfinite(request_seconds) or not 0 < request_seconds <= 60:
@@ -97,8 +100,10 @@ class GoogleGeminiGateway:
             raise IntelligenceError("input_budget", "Prompt and schema exceed the combined token allowance; increase it or reduce context.")
         started = time.monotonic()
 
+        model = self.model
+
         def used(attempt, outcome, response=None):
-            usage.record(schema.__name__, self.model, duration_ms=int((time.monotonic() - started) * 1000),
+            usage.record(schema.__name__, model, duration_ms=int((time.monotonic() - started) * 1000),
                          retries=attempt, outcome=outcome, response=response)
 
         for attempt in range(self.attempts):
@@ -106,10 +111,13 @@ class GoogleGeminiGateway:
             timeout_ms = max(1, int(min(self.request_seconds, budget.remaining_seconds()) * 1000))
             try:
                 response = self.client.models.generate_content(
-                    model=self.model, contents=prompt,
+                    model=model, contents=prompt,
                     config={"system_instruction": SYSTEM_INSTRUCTION, "temperature": 0,
                             "response_mime_type": "application/json", "response_json_schema": schema_json,
                             "max_output_tokens": output_allowance,
+                            # thoughts are slow and spent from the same output allowance as the translation
+                            **({"thinking_config": {"thinking_level": "low"}}
+                               if model.startswith("gemini-3") else {}),
                             "http_options": {"timeout": timeout_ms, "retry_options": {"attempts": 1}}},
                 )
                 try:
@@ -123,13 +131,24 @@ class GoogleGeminiGateway:
                 code = getattr(error, "code", None)
                 transient = _transport_failure(error) or code in {408, 429, 500, 502, 503, 504}
                 if transient and attempt + 1 < self.attempts:
-                    delay = min(0.25 * (2 ** attempt), budget.remaining_seconds())
+                    if self.fallback and (code in {503, 504} or "timeout" in type(error).__name__.lower()):
+                        model = self.fallback
+                    delay = min(2.0 * (2 ** attempt), budget.remaining_seconds())
                     self.sleep(delay)
                     budget.remaining_seconds()
                     continue
                 label = "quota" if code == 429 else "transient" if transient else "api_failure"
                 used(attempt, label)
-                raise IntelligenceError(label, "Gemini request failed; check model access, quota and backend connectivity.") from None
+                failure = IntelligenceError(label, "Gemini request failed; check model access, quota and backend connectivity.")
+                # safe to store and show: the HTTP status and its name, never the provider's message
+                status = str(getattr(error, "status", ""))
+                if isinstance(code, int):
+                    failure.detail = f"Gemini answered HTTP {code}{' ' + status if status.replace('_', '').isalpha() else ''}."
+                elif "timeout" in type(error).__name__.lower():
+                    failure.detail = f"Gemini sent no answer within {self.request_seconds:.0f} seconds."
+                else:
+                    failure.detail = "The connection to Gemini failed."
+                raise failure from None
             reported = getattr(getattr(response, "usage_metadata", None), "total_token_count", None)
             if isinstance(reported, int) and reported > max_tokens:
                 used(attempt, "token_overrun", response)

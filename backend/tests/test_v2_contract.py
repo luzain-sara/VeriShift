@@ -187,7 +187,8 @@ def test_every_route_matches_its_published_contract(api, gemini, github, server,
     call("post", R + "/reverify", {"expected_candidate_sha256": now}, run_id=rid, expect=202)
     wait(api, rid)
 
-    assert every - call.succeeded == {("post", R + "/contract-proposals"), ("post", R + "/cancel")}  # covered elsewhere
+    assert every - call.succeeded == {("post", R + "/contract-proposals"), ("post", R + "/cancel"),
+                                      ("post", R + "/translate")}  # covered elsewhere
 
 
 def test_contract_proposals_shape(api, monkeypatch):

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 from collections import Counter
+from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 import io
@@ -517,9 +518,16 @@ def _mutant(plan, status, killed_by) -> Mutant:
                   status=status, killed_by=killed_by)
 
 
+# Set by the pipeline to hear how far scoring is: (finished, planned, mutants scored so far).
+ON_MUTANT: ContextVar = ContextVar('on_mutant', default=None)
+
+
 def _score_plans(candidate, plans, cases, *, baseline, execute, policy, budget, unresolved):
     mutants, sources, inconclusive, untested, crashed = [], {}, [], [], {}
+    heard = ON_MUTANT.get()
     for index, plan in enumerate(plans):
+        if heard:  # outside the try: a failure to report must not count against the mutant
+            heard(index, len(plans), mutants)
         if not plan.rule_ids:
             unresolved.append(f"{plan.id}: source-linked business-rule association unavailable")
         try:

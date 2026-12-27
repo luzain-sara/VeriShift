@@ -729,6 +729,145 @@
         }
       }
     },
+    "/api/runs/{run_id}/translate": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Translate Run",
+        "description": "Queue translation of this same run: one that was never started, or whose translation failed.\nThe source, the test cases, the review history and the recorded AI usage are left as they are.",
+        "operationId": "translate_run_api_runs__run_id__translate_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TranslateRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: invalid_body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: forbidden_client, forbidden_host, forbidden_origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: run_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code: run_not_ready, has_candidate, no_tests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "code: request_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "code: rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "code: translation_unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/runs/{run_id}/cancel": {
       "post": {
         "tags": [
@@ -5697,6 +5836,22 @@
             "minLength": 64,
             "title": "Expected Candidate Sha256",
             "description": "SHA-256 of the candidate to be verified again"
+          },
+          "test_cases": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TestCase"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Cases",
+            "description": "replaces the stored tests in the same request; no model is used"
           }
         },
         "type": "object",
@@ -6258,6 +6413,18 @@
           "id"
         ],
         "title": "TestCase"
+      },
+      "TranslateRequest": {
+        "properties": {
+          "verify": {
+            "type": "boolean",
+            "title": "Verify",
+            "description": "false: stop after translating; nothing is executed and no tests are needed",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "TranslateRequest"
       },
       "ValidationError": {
         "properties": {
@@ -7782,11 +7949,15 @@
           },
           "docker": {
             "$ref": "#/components/schemas/DockerStatus"
+          },
+          "translation": {
+            "$ref": "#/components/schemas/TranslationStatus"
           }
         },
         "required": [
           "status",
-          "docker"
+          "docker",
+          "translation"
         ],
         "title": "Health",
         "type": "object"
@@ -9406,6 +9577,50 @@
           "surviving_mutants_without_reviewed_contract"
         ],
         "title": "TestProposals",
+        "type": "object"
+      },
+      "TranslateResponse": {
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "translation": {
+            "const": "queued",
+            "title": "Translation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "translation"
+        ],
+        "title": "TranslateResponse",
+        "type": "object"
+      },
+      "TranslationStatus": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "title": "TranslationStatus",
         "type": "object"
       },
       "UnsupportedLine": {

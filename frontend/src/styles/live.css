@@ -1,0 +1,31 @@
+/* States the prototype did not need: real loading, errors, forms and long values. Uses the design tokens. */
+.banner { margin: 0; padding: 6px 16px; font-size: 12px; border-bottom: 1px solid var(--color-line); }
+.banner.bad { color: var(--color-bad); }
+.banner.warn { color: var(--color-warn); }
+.banner.ok { color: var(--color-ok); }
+.live-form { display: grid; gap: 10px; }
+.live-form textarea, .live-form select, .live-form input:not([type="file"]):not([type="checkbox"]), .menu input:not([type="checkbox"]) {
+  width: 100%; box-sizing: border-box; font: inherit; color: inherit; background: transparent; border: 1px solid var(--color-line); padding: 6px 8px;
+}
+.live-form textarea { font-family: "JetBrains Mono Variable", monospace; font-size: 12px; min-height: 96px; resize: vertical; }
+.live-form option { color: #111; }
+.live-form label { display: grid; gap: 4px; font-size: 12px; }
+.mono { font-family: "JetBrains Mono Variable", monospace; font-size: 11px; word-break: break-all; }
+.output { margin: 4px 0; padding: 6px 8px; max-height: 180px; overflow: auto; border: 1px solid var(--color-line); font: 11px/1.5 "JetBrains Mono Variable", monospace; white-space: pre-wrap; }
+.scroll-pad { overflow: auto; height: 100%; }
+.stack { display: grid; gap: 24px; max-width: 980px; margin: 0 auto; padding: 24px; }
+.earlier { margin-top: 40px; color: var(--color-text-2); }
+.earlier > * { margin-top: 12px; }
+.new-project .drop { width: 100%; cursor: pointer; }
+.new-project .picked { max-height: 180px; overflow: auto; }
+
+/* what the live app knows beyond the design's file list, folded away under it */
+.overview .earlier { margin-top: 32px; }
+.overview .earlier > summary { cursor: pointer; color: var(--color-text-2); margin-bottom: 14px; }
+.as-side pre { overflow: auto; margin: 2px 0 0; }
+.live-form > .as-btn { align-self: flex-start; }
+.side .plain li { overflow-wrap: anywhere; }
+.wf details.cases > summary { cursor: pointer; margin: 8px 0; color: var(--color-text-2); font-size: 11.5px; }
+.wf .spin { display: inline; vertical-align: -2px; animation: vs-spin 1s linear infinite; }
+@keyframes vs-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .wf .spin { animation: none; } }

@@ -1,0 +1,74 @@
+/* Hallmark · theme: custom · idea: "one program on both sides of a seam" · vibe: exact, quiet, evidential, technical · paper: white · accent: signal red, only for differences · faces: Manrope (public pages), Geist, JetBrains Mono · hero: halftone spiral off the right edge */
+/* critique: reviewed at 1440x900 and 1366x768 */
+:root {
+  --color-paper: oklch(0.99 0.002 100);
+  --color-paper-2: oklch(0.955 0.004 100);
+  --color-ink: oklch(0.17 0.006 240);
+  --color-ink-2: oklch(0.42 0.008 240);
+  --color-rule: oklch(0.87 0.005 240);
+
+  --color-bg: oklch(0.17 0.003 240);
+  --color-bg-2: oklch(0.205 0.004 240);
+  --color-bg-3: oklch(0.255 0.006 240);
+  --color-line: oklch(0.29 0.006 240);
+  --color-text: oklch(0.93 0.004 100);
+  --color-text-2: oklch(0.74 0.006 240);
+  --color-text-3: oklch(0.6 0.008 240);
+
+  --color-bad: oklch(0.68 0.19 30);
+  --color-bad-ink: oklch(0.52 0.2 29);
+  --color-warn: oklch(0.82 0.12 82);
+  --color-ok: oklch(0.79 0.11 155);
+  --color-bad-wash: oklch(0.68 0.19 30 / 0.16);
+  --color-warn-wash: oklch(0.82 0.12 82 / 0.13);
+  --color-rule-wash: oklch(0.93 0.004 100 / 0.055);
+  --color-rule-wash-on: oklch(0.93 0.004 100 / 0.14);
+
+  --font-body: "Geist Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+:root { color-scheme: light; --color-pill: oklch(0.14 0.003 240); --color-pill-ink: oklch(0.97 0.003 100); --color-label: oklch(0.55 0.2 258); }
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: oklch(0.17 0.003 240);
+  --color-paper-2: oklch(0.225 0.005 240);
+  --color-ink: oklch(0.95 0.004 100);
+  --color-ink-2: oklch(0.74 0.006 240);
+  --color-rule: oklch(0.3 0.006 240);
+  --color-bad-ink: oklch(0.7 0.18 30);
+  --color-pill: oklch(0.235 0.005 240);
+  --color-label: oklch(0.74 0.13 255);
+}
+[data-theme="light"] {
+  --color-bg: oklch(0.995 0.001 100);
+  --color-bg-2: oklch(0.966 0.003 240);
+  --color-bg-3: oklch(0.928 0.005 240);
+  --color-line: oklch(0.875 0.005 240);
+  --color-text: oklch(0.2 0.006 240);
+  --color-text-2: oklch(0.38 0.008 240);
+  --color-text-3: oklch(0.52 0.01 240);
+  --color-bad: oklch(0.54 0.2 29);
+  --color-warn: oklch(0.55 0.12 70);
+  --color-ok: oklch(0.51 0.12 155);
+  --color-bad-wash: oklch(0.62 0.2 29 / 0.14);
+  --color-warn-wash: oklch(0.75 0.14 82 / 0.2);
+  --color-rule-wash: oklch(0.2 0.006 240 / 0.045);
+  --color-rule-wash-on: oklch(0.2 0.006 240 / 0.11);
+}
+@layer reset {
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { overflow-x: clip; }
+body { font-family: var(--font-body); font-size: 16px; line-height: 1.5; background: var(--color-paper); color: var(--color-ink); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+button { background: none; border: 0; cursor: pointer; }
+button:disabled { cursor: default; opacity: 0.45; }
+a { color: inherit; text-decoration: none; }
+code, pre { font-family: var(--font-mono); font-variant-ligatures: none; }
+h1, h2, h3 { overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+ul, ol { list-style: none; }
+table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

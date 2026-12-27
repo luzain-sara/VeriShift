@@ -140,10 +140,13 @@ def test_python_replaced_during_a_run_is_verified_instead_of_the_old_code(api, g
     mine = candidate_source(30) + "# patched during the run\n"
     ids, patched = [], []
 
+    once = threading.Lock()  # cases run side by side: only one of them may patch
+
     def patch_once():
-        if not patched:
-            patched.append(api.patch(f"/api/runs/{ids[0]}", json={"python_source": mine}).status_code)
-            bypass(ids[0], "python_source", mine)  # the safety net is for writes that get past the API
+        with once:
+            if not patched:
+                patched.append(api.patch(f"/api/runs/{ids[0]}", json={"python_source": mine}).status_code)
+                bypass(ids[0], "python_source", mine)  # the safety net is for writes that get past the API
 
     if moment == "translating":
         generate = gemini.models.generate_content
@@ -177,11 +180,14 @@ def test_test_cases_replaced_during_a_run_are_verified_not_overwritten(api, gemi
     ids, patched = [], []
     extra = {"id": "I-extra", "stdin": "L009|500.00|1.00|31\nEND\n", "origin": "manual"}
 
+    once = threading.Lock()  # cases run side by side: only one of them may patch
+
     def docker(cmd, **kw):
-        if cmd[1] == "run" and not patched:
-            ready.wait(10)
-            patched.append(api.patch(f"/api/runs/{ids[0]}", json={"test_cases": CASES + [extra]}).status_code)
-            bypass(ids[0], "test_cases", json.dumps(CASES + [extra]))
+        with once:
+            if cmd[1] == "run" and not patched:
+                ready.wait(10)
+                patched.append(api.patch(f"/api/runs/{ids[0]}", json={"test_cases": CASES + [extra]}).status_code)
+                bypass(ids[0], "test_cases", json.dumps(CASES + [extra]))
         return fake_docker(cmd, **kw)
     monkeypatch.setattr(sandbox, "DEFAULT_RUNNER", docker)
     ready = threading.Event()

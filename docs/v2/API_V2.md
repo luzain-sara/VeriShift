@@ -395,6 +395,22 @@ A repair generation and a queued or running run can each be cancelled.
 
 ## Re-verification and evidence revisions
 
+### `POST /api/runs/{id}/translate`
+
+Optional body `{"verify": false}` translates and stops: nothing is executed, no tests are needed, and the run ends
+`pending` with `progress.stage: "translated"`; call `/reverify` with `test_cases` to verify it. Without a body (or with
+`verify: true`) the full pipeline runs as before.
+
+`POST /api/runs/{id}/reverify` also accepts `test_cases`, which replace the stored tests in the same request.
+
+Queues translation of the same run: one that was never started, or whose translation failed. The source,
+test cases, reviews and recorded AI usage are not changed. `202 {"run_id": 3, "translation": "queued"}`.
+`404 run_not_found`; `409 run_not_ready` (already queued or running), `has_candidate`, `no_tests`;
+`503 translation_unavailable` (no model is configured; nothing changes).
+
+`GET /api/health` now also returns `translation: {available, model}`, so a client can block a modernization that
+could not be translated. `available` says a translator is configured, not that the provider is answering.
+
 ### `POST /api/runs/{id}/reverify`
 
 Body: `{"expected_candidate_sha256": "<sha256 of the candidate as read>"}`.
@@ -479,3 +495,6 @@ other than `match` as not confirmed.
 **Mainframe:** the connector stays direct z/OSMF REST. No Zowe adapter: the CLI would need a subprocess outside
 the sandbox, which the backend's security rule forbids, and the SDK is not installed or testable here.
 
+
+For a run left translated and unverified with no test cases, saving or restoring a candidate returns
+`"reverification": "no_tests"`: nothing is queued, and `reverify` with `test_cases` verifies it.

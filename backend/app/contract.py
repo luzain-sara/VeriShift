@@ -80,9 +80,15 @@ class DockerStatus(BaseModel):
     detail: str
 
 
+class TranslationStatus(BaseModel):
+    available: bool
+    model: Optional[str] = None
+
+
 class Health(BaseModel):
     status: str
     docker: DockerStatus
+    translation: TranslationStatus
 
 
 class ProgressResponse(BaseModel):
@@ -100,6 +106,11 @@ class ReverifyResponse(BaseModel):
     run_id: int
     candidate_sha256: str
     reverification: Literal["queued"]
+
+
+class TranslateResponse(BaseModel):
+    run_id: int
+    translation: Literal["queued"]
 
 
 class EvidenceView(BaseModel):
@@ -628,6 +639,7 @@ RESPONSES: dict[tuple[str, str], Any] = {
     ("get", "/api/runs/{run_id}/export"): Export,
     ("post", "/api/runs/{run_id}/candidate"): CandidateResponse,
     ("post", "/api/runs/{run_id}/reverify"): ReverifyResponse,
+    ("post", "/api/runs/{run_id}/translate"): TranslateResponse,
     ("get", "/api/runs/{run_id}/versions"): VersionList,
     ("get", "/api/runs/{run_id}/ai-usage"): AiUsage,
     ("post", "/api/runs/{run_id}/cancel"): RunCancel,
@@ -713,6 +725,8 @@ CODES: dict[tuple[str, str], dict[int, list[str]]] = {
     ("post", "/api/runs/{run_id}/reverify"): {
         404: _RUN, 409: ["run_not_ready", "no_candidate", "stale_candidate", "no_tests", "repair_in_progress"],
         503: ["verification_unavailable"]},
+    ("post", "/api/runs/{run_id}/translate"): {
+        404: _RUN, 409: ["run_not_ready", "has_candidate", "no_tests"], 503: ["translation_unavailable"]},
     ("post", "/api/runs/{run_id}/versions/{version}/restore"): {
         404: [*_RUN, "version_not_found"], 409: ["run_not_ready", "stale_candidate", "already_current"]},
     ("get", "/api/runs/{run_id}/rules"): {404: _RUN},

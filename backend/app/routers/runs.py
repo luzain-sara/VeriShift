@@ -203,6 +203,21 @@ def _invalidate(conn, run_id: int, message: str) -> None:
                         "status": RunStatus.pending.value, "progress": _queued(message)})
 
 
+def awaiting_tests(run: dict) -> bool:
+    """Translated without being verified and still without tests. Read this before the run is changed."""
+    return not run["test_cases"] and (run["progress"] or {}).get("stage") == "translated"
+
+
+def keep_translated(run_id: int) -> str:
+    """A changed candidate of such a run stays translated and unverified, rather than being queued for a
+    verification it cannot have and then marked failed."""
+    with db.connect() as c:
+        _set(c, run_id, {"progress": {"stage": "translated", "completed": None, "total": None,
+                                      "message": "Candidate changed. Add test cases and run verification.",
+                                      "updated_at": db.now()}})
+    return "no_tests"
+
+
 def _mark_inputs_changed(conn, run_id: int, message: str) -> None:
     """Earlier decisions were made about other inputs. Recorded as a review row so the history
     shows where they stopped applying; the export's latest_human_decision starts again after it."""
@@ -316,7 +331,9 @@ def apply_update(run_id: int, body: RunResultsUpdate,
         old = RunStatus(cur["status"])
         if "status" in fields:
             new = RunStatus(fields["status"])
-            if new != old and new not in ALLOWED[old]:
+            # the pipeline's translate-only job ends where it began: translated, not yet verified
+            handed_back = internal and old == RunStatus.running and new == RunStatus.pending
+            if new != old and new not in ALLOWED[old] and not handed_back:
                 raise HTTPException(409, f"invalid status transition {old.value} -> {new.value}")
         changed = [k for k in INPUT_KEYS if k in fields and (
             _suite(fields[k]) != _suite(cur[k]) if k == "test_cases" else fields[k] != cur[k])]
@@ -377,18 +394,22 @@ def edit_candidate(run_id: RunId, body: CandidateEdit, background: BackgroundTas
         if cur["status"] == RunStatus.running.value:
             raise HTTPException(409, "cannot edit the candidate while the run is running")
         _check_expected(cur, body.expected_candidate_sha256)
+        untested = awaiting_tests(cur)
         _set(c, run_id, {"python_source": body.python_source}, origin="edit")
         _invalidate(c, run_id, f"Candidate edited by {body.editor}; reverification required")
         governance.add_review(c, run_id, body.editor, "needs_changes",
                               body.comment or "Edited Python candidate", "candidate")
+    status = keep_translated(run_id) if untested else pipeline_hooks.request_reverify(run_id, background)
+    with db.connect() as c:
         run = _detail(c, _get(c, run_id))
-    status = pipeline_hooks.request_reverify(run_id, background)
     return {"run": Run.model_validate(run).model_dump(mode="json"), "reverification": status}
 
 
 class ReverifyRequest(BaseModel):
     expected_candidate_sha256: str = Field(..., min_length=64, max_length=64,
                                            description="SHA-256 of the candidate to be verified again")
+    test_cases: Optional[list[TestCase]] = Field(
+        None, min_length=1, description="replaces the stored tests in the same request; no model is used")
 
 
 @router.post("/{run_id}/reverify", status_code=202)
@@ -410,14 +431,56 @@ def reverify_run(run_id: RunId, body: ReverifyRequest, background: BackgroundTas
             raise api_error(409, "no_candidate", "the run has no Python candidate")
         if current != body.expected_candidate_sha256:
             raise api_error(409, "stale_candidate", "the candidate changed since it was read; reload the run")
-        if not run["test_cases"]:
+        tests = None
+        if body.test_cases is not None:
+            try:  # the same rules as PATCH
+                tests = RunResultsUpdate(test_cases=body.test_cases).model_dump(mode="json")["test_cases"]
+            except ValidationError as e:
+                raise HTTPException(422, f"invalid test cases: {e}")
+            if has_unencodable(tests):
+                raise HTTPException(422, "the test cases contain an unpaired surrogate or a non-finite number")
+        if not (tests or run["test_cases"]):
             raise api_error(409, "no_tests", "the run has no test cases")
         if c.execute("SELECT 1 FROM repair_proposals WHERE run_id = ? AND status = 'generating'", (run_id,)).fetchone():
             raise api_error(409, "repair_in_progress", "a repair is being generated for this run")
+        if tests is not None and _suite(tests) != _suite(run["test_cases"]):
+            decided = c.execute("SELECT 1 FROM reviews WHERE run_id = ?", (run_id,)).fetchone()
+            _set(c, run_id, {"test_cases": tests}, origin="patch")
+            if decided:
+                _mark_inputs_changed(c, run_id, "Test cases changed; earlier decisions no longer apply")
         _invalidate(c, run_id, "Re-verification of the current candidate and tests requested")
         c.execute("UPDATE runs SET queued_action = 'verify' WHERE id = ?", (run_id,))
     pipeline_hooks.request_verify(run_id, background)
     return {"run_id": run_id, "candidate_sha256": current, "reverification": "queued"}
+
+
+class TranslateRequest(BaseModel):
+    verify: bool = Field(True, description="false: stop after translating; nothing is executed and no tests are needed")
+
+
+@router.post("/{run_id}/translate", status_code=202)
+def translate_run(run_id: RunId, background: BackgroundTasks, body: Optional[TranslateRequest] = None):
+    """Queue translation of this same run: one that was never started, or whose translation failed.
+    The source, the test cases, the review history and the recorded AI usage are left as they are."""
+    verify = body is None or body.verify
+    if not pipeline_hooks.can_translate():
+        raise api_error(503, "translation_unavailable",
+                        "no translator is configured (GEMINI_MODEL, GEMINI_API_KEY); nothing was changed")
+    with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")  # two requests at once must queue one job
+        run = get_run_v2(c, run_id)
+        queued = run["status"] == RunStatus.pending.value and (run["progress"] or {}).get("stage") == "queued"
+        if run["status"] == RunStatus.running.value or queued:
+            raise api_error(409, "run_not_ready", "the run is already queued or running")
+        if (run["python_source"] or "").strip():
+            raise api_error(409, "has_candidate", "the run already has a Python candidate; re-verify it instead")
+        if verify and not run["test_cases"]:
+            raise api_error(409, "no_tests", "the run has no test cases")
+        _invalidate(c, run_id, "Translation requested")
+        if not verify:
+            c.execute("UPDATE runs SET queued_action = 'translate' WHERE id = ?", (run_id,))
+    pipeline_hooks.request_initial(run_id, background)
+    return {"run_id": run_id, "translation": "queued"}
 
 
 class CancelRequest(BaseModel):

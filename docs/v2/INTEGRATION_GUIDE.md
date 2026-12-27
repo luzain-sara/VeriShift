@@ -97,6 +97,7 @@ The OpenAPI entry of each route lists the codes it can answer.
 | `GET /api/runs/{run_id}/ai-usage` | what each Gemini request used |
 | `POST /api/runs/{run_id}/cancel` | stop a queued or running modernization |
 | `POST /api/runs/{run_id}/reverify` | run the current candidate and tests again, without Gemini |
+| `POST /api/runs/{run_id}/translate` | translate a run that has no candidate yet, or retry a failed translation |
 | `POST /api/runs/{run_id}/versions/{version}/restore` | make an earlier one current |
 | `POST /api/projects/{project_id}/checkpoints` | record each run's candidate |
 | `GET /api/projects/{project_id}/checkpoints` | list checkpoints |

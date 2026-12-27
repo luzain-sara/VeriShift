@@ -180,6 +180,10 @@ Effects:
 - Schedules the registered reverification hooks.
 - Returns 409 while the run is `running`.
 
+### `POST /api/runs/{id}/translate` → 202 | 404 | 409 | 503
+
+Retries or starts translation of a run without a candidate. See [v2/API_V2.md](v2/API_V2.md).
+
 ### `POST /api/runs/{id}/reverify` → 202 | 404 | 409 | 422 | 503
 Body `{"expected_candidate_sha256"}`. Runs the current candidate and stored tests again; no model is used.
 See `docs/v2/API_V2.md`, "Re-verification and evidence revisions".

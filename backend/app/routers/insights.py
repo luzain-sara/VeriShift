@@ -66,8 +66,9 @@ def restore_version(run_id: RunId, version: ProposalId, body: RestoreRequest, ba
     """Make an earlier candidate current again, unverified, as a new version."""
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
+        untested = runs.awaiting_tests(runs._get(c, run_id))
         run = checkpoints.restore_in(c, run_id, version, body.editor, body.expected_candidate_sha256, body.comment)
-    status = pipeline_hooks.request_reverify(run_id, background)
+    status = runs.keep_translated(run_id) if untested else pipeline_hooks.request_reverify(run_id, background)
     return {"run_id": run_id, "candidate_version": run["candidate_version"],
             "candidate_sha256": governance.sha(run["python_source"]), "reverification": status}
 

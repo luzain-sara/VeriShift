@@ -75,6 +75,10 @@ stay "Not started" and the backend log says the pipeline is disabled.
 
 ### Windows (PowerShell)
 
+Once installed, put `GEMINI_API_KEY` and `GEMINI_MODEL` in a `.env` file at the repository root and start both
+servers with `powershell -ExecutionPolicy Bypass -File tools\start.ps1`. `GEMINI_FALLBACK_MODEL` (default there:
+`gemini-3.1-flash-lite`) is tried when the main model is overloaded or too slow.
+
 ```powershell
 # 1. Sandbox images (Docker Desktop must be running).
 docker build -t verishift-cobol:latest sandbox/cobol
@@ -133,7 +137,7 @@ default; an invalid value stops the backend at startup with a message naming the
 | `VERISHIFT_WALL_SECONDS` | 600 | | Wall time |
 | `VERISHIFT_CASE_TIMEOUT` | 10 | | Seconds per test case, at most 60 |
 | `VERISHIFT_ATTEMPTS` | 2 | | Tries per Gemini request, 1 to 3 |
-| `VERISHIFT_REQUEST_SECONDS` | 30 | 60 | Timeout per Gemini try, at most 60 |
+| `VERISHIFT_REQUEST_SECONDS` | 60 | 60 | Timeout per Gemini try, at most 60 |
 | `VERISHIFT_CACHE_SIZE` | 32 | | Cached Gemini replies (whole process), 0 to 128 |
 
 **The demo values have not been tried against live Gemini.** They follow from the reservations: each translation try

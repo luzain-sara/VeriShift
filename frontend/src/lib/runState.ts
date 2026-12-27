@@ -14,6 +14,7 @@ const STAGES: Record<string, string> = {
   queued: "Waiting to start",
   starting: "Starting",
   translating: "Translating COBOL to Python",
+  translated: "Translated, not verified",
   comparing: "Comparing COBOL and Python outputs",
   mutation_testing: "Testing how strong the test cases are",
   generating_tests: "Generating extra test cases",
@@ -94,33 +95,46 @@ const ERRORS: Record<string, string> = {
   IntelligenceError: "Gemini did not return a usable answer.",
 };
 
+/** No Python, and nothing is working on it: translation can be asked for. */
+export const needsTranslation = (run: Run) =>
+  !run.python_source?.trim() && (run.status === "failed" || (run.status === "pending" && run.progress?.stage !== "queued"));
+
+/** How to give the backend a translator. */
+export const SETUP = "restart the backend with tools/start.ps1, which loads GEMINI_MODEL and GEMINI_API_KEY";
+
 /** Explains where a run is, in plain words, and what the user can do next. */
-export function situation(run: Run, noPipeline: boolean): Situation {
-  const p = run.progress, hasCases = !!run.test_cases?.length, retry = run.python_source?.trim() && hasCases ? "edit" : "copy";
+export function situation(run: Run): Situation {
+  const p = run.progress, hasCases = !!run.test_cases?.length, hasPython = !!run.python_source?.trim();
+  const retry = hasPython && hasCases ? "edit" : "copy";
   if (run.status === "running")
     return { title: p ? stageLabel(p.stage) : "Running", explain: p?.message ?? "", next: null };
   if (run.status === "failed") {
-    const message = p?.message ?? "", error = /^Pipeline stopped \((\w+)(?:: \w+)?\)/.exec(message)?.[1];
+    const failed = hasPython ? "Run failed" : "Translation failed";
+    const message = p?.message ?? "", error = /^Pipeline stopped \((\w+)(?:: (\w+))?\)/.exec(message);
+    if (message.includes("pipeline is not configured") || error?.[2] === "configuration")
+      return { title: "Gemini is not configured", next: retry, technical: message,
+        explain: `Nothing was translated. To fix it, ${SETUP}.` };
     const during = p && p.stage !== "incomplete" ? ` while: ${stageLabel(p.stage)}` : "";
-    if (error) return { title: `Run failed${during}`, next: retry, technical: message,
-      explain: ERRORS[error] ?? "Something unexpected stopped the pipeline." };
+    if (error) return { title: `${failed}${during}`, next: retry, technical: message,
+      explain: ERRORS[error[1]] ?? "Something unexpected stopped the pipeline." };
     if (p?.stage === "incomplete") {
       const infra = verificationOf(run)?.cases.some((c) => c.verdict === "infra_error");
-      return { title: "Run failed", next: retry, explain: infra
+      return { title: failed, next: retry, explain: infra
         ? "The sandbox could not run some programs. Check that Docker is running on the backend."
         : "Some checks did not finish. The verification and evidence tabs show what is available." };
     }
-    return { title: "Run failed", explain: message || "No reason was recorded.", next: retry };
+    return { title: failed, explain: message || "No reason was recorded.", next: retry };
   }
   if (run.status === "completed")
     return p ? { title: stageLabel(p.stage), explain: "", next: null }
       : { title: "Finished", explain: "No pipeline progress was recorded for this run.", next: null };
-  if (p?.stage === "queued") return noPipeline
-    ? { title: "Not started", explain: "This backend has no verification pipeline configured, so nothing will run.", next: null }
-    : { title: stageLabel("queued"), next: null,
-        explain: "It starts by itself. If this never changes, the backend may be running without a verification pipeline." };
+  if (p?.stage === "queued") return { title: hasPython ? "Waiting for verification" : "Waiting for translation", next: null,
+    explain: hasPython ? "It starts by itself when the worker is free."
+      : `It starts by itself when the worker is free. If this does not change, the backend has no translator: ${SETUP}. Restarting translates waiting runs.` };
   if (p) return { title: stageLabel(p.stage), explain: p.message, next: null };
+  if (!hasCases && hasPython) return { title: "Verification not started", explain: "Add test cases, then run verification.", next: retry };
   if (!hasCases) return { title: "Not started", explain: "This run has no test cases, so there is nothing to verify.", next: "copy" };
-  return { title: "Not started", next: retry,
-           explain: "Nothing queued it. The backend may have no verification pipeline configured. Saving a candidate or a test case queues it again." };
+  if (hasPython) return { title: "Verification not started", explain: "The Python candidate has not been run. Use Run Verification.", next: retry };
+  return { title: "Translation not started", next: retry,
+    explain: `The backend did not queue this run, so there is no Python yet. The usual cause is that Gemini was not configured. Choose Start translation.` };
 }

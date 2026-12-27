@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from decimal import Decimal
 import hashlib
@@ -273,6 +274,11 @@ ResponseT = TypeVar("ResponseT", bound=BaseModel)
 class GeminiGateway(Protocol):
     def generate(self, prompt: str, schema: type[ResponseT], *, budget: Budget,
                  max_tokens: int) -> ResponseT: ...
+
+
+# Set by the pipeline to hear of each program result as soon as it exists: (language, result).
+# Called in the thread that called the executor, never from a pool thread.
+ON_RESULT: ContextVar = ContextVar('on_result', default=None)
 
 
 @runtime_checkable

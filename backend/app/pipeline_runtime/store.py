@@ -96,8 +96,10 @@ class SqliteRunStore:
             c.execute("BEGIN IMMEDIATE")
             row = runs._get(c, run_id)
             changed = row["python_source"] != self._source or row["test_cases"] != self._suite
-            reset = self._claimed and row["status"] == RunStatus.pending.value  # edited again
-            unfinished = row["status"] in (RunStatus.pending.value, RunStatus.running.value)
+            stage = (row["progress"] or {}).get("stage")
+            translated = row["status"] == RunStatus.pending.value and stage == "translated"  # done, by request
+            reset = self._claimed and row["status"] == RunStatus.pending.value and not translated  # edited again
+            unfinished = row["status"] in (RunStatus.pending.value, RunStatus.running.value) and not translated
             if changed or reset:
                 runs._invalidate(c, run_id, "Inputs changed during verification; verifying them again")
         self._job = None

@@ -6,7 +6,7 @@ from threading import Lock
 
 from app.reports import ComparisonPolicy, EvidenceReport
 from app.schemas import RunResultsUpdate
-from .contracts import Budget, BudgetExceeded, Executor, GeminiGateway, ProtocolSpec, RuleContract, RunStore, protocol_for, source_sha256
+from .contracts import ON_RESULT, Budget, BudgetExceeded, Executor, GeminiGateway, ProtocolSpec, RuleContract, RunStore, protocol_for, source_sha256
 from .cobol_syntax import parse
 from .gaps import strengthen
 from .line_gaps import strengthen_lines
@@ -15,8 +15,8 @@ from .. import bundle
 from ..projects.dependencies import linked_programs
 from .extraction import extract
 from .multifile import correspondence_note
-from .mutation import accounting, completeness, is_partial, mutate, retest_mutations
-from .verification import BatchExecutor, missing_outputs, verify
+from .mutation import ON_MUTANT, accounting, completeness, is_partial, mutate, retest_mutations
+from .verification import BatchExecutor, missing_outputs, report_from_results, verify
 from .review import NOTHING_EXECUTED, SUITE_BINDING, observed_execution, test_suite_sha256
 from .semantics import refine_mappings
 
@@ -107,7 +107,50 @@ def verify_candidate(run_id: int, *, store: RunStore, execute: Executor, budget:
     return _run_pipeline(run_id, store=store, gemini=None, execute=execute, budget=budget, mode='verify')
 
 
-def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
+def translate_candidate(run_id: int, *, store: RunStore, gemini: GeminiGateway, budget: Budget) -> None:
+    """Translate a persisted run and stop. Nothing is executed, so no evidence is produced."""
+    if not _PIPELINE_LOCK.acquire(blocking=False):
+        raise PipelineConflict('another pipeline is running in this process')
+    claimed = False
+    try:
+        original = store.get(run_id).model_copy(deep=True)
+        if original.status == 'running' or original.python_source is not None:
+            raise PipelineConflict('translation requires a run that has no Python candidate')
+        cobol = original.cobol_source
+        store.update(run_id, RunResultsUpdate(status='running', progress={'stage': 'translating'}))
+        claimed = True
+        result = modernize(cobol, protocol_for(cobol), _rules(original.business_rules, cobol, ''),
+                           gemini=gemini, budget=budget)
+        requested = getattr(store, 'cancel_requested', None)
+        if requested and requested(run_id):
+            raise RunCancelled('cancelled')
+        digest = source_sha256(result.candidate)
+        store.update(run_id, RunResultsUpdate(
+            status='pending', python_source=result.candidate,
+            business_rules=[r.model_dump(mode='json') | {'candidate_sha256': digest} for r in result.rules],
+            unsupported_constructs=[item.model_dump(mode='json') for item in result.unsupported_constructs],
+            progress={'stage': 'translated', 'message': 'Translated. Nothing has been executed or verified yet.'}))
+    except PipelineConflict:
+        raise
+    except Exception as error:
+        if claimed:  # class names and allowlisted codes only, as in the full pipeline
+            detail = getattr(error, 'detail', None) if isinstance(error, IntelligenceError) else None
+            message = f'Pipeline stopped ({_failure_label(error)}).' + (f' {detail}' if detail else '')
+            store.update(run_id, RunResultsUpdate(status='failed', progress={'stage': 'translating', 'message': message}))
+        raise PipelineFailure(f"Pipeline stopped ({_failure_label(error)}).") from None
+    finally:
+        _PIPELINE_LOCK.release()
+
+
+def _run_pipeline(*args, **kwargs):
+    token = ON_MUTANT.set(None)
+    try:
+        return _pipeline(*args, **kwargs)
+    finally:
+        ON_MUTANT.reset(token)
+
+
+def _pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
                   execute: Executor, budget: Budget, mode: str) -> EvidenceReport:
     """Modernize if needed, verify, challenge, strengthen, rescore and publish v1 evidence.
 
@@ -171,6 +214,49 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
             check_cancelled()
             budget.remaining_seconds()
             write(progress={'stage': name})
+
+        def say(completed, total, message):
+            check_cancelled()
+            write(progress={'stage': stage, 'completed': completed, 'total': total, 'message': message[:500]})
+
+        def checked(current_cases):
+            """verify(), saying which cases are compared as their results arrive."""
+            originals, verdicts, by_id = {}, {}, {case.id: case for case in current_cases}
+            total, original_count = len(current_cases), 0
+
+            def heard(language, result):
+                nonlocal original_count
+                case = by_id.get(result.test_case_id)
+                if case is None:
+                    return
+                if language == 'cobol':
+                    originals[case.id] = result
+                    original_count += 1
+                    say(0, total, f'COBOL {original_count}/{total}')
+                    return
+                if case.id not in originals:
+                    return
+                # the same comparison the report is built with; nothing partial is stored as evidence
+                verdicts[case.id] = report_from_results(cobol, candidate, [case], cobol_results=[originals[case.id]],
+                                                        python_results=[result], policy=policy).cases[0].verdict
+                line = ''
+                for name, verdict in reversed(list(verdicts.items())):  # newest first if they do not all fit
+                    item = f'{name}: {getattr(verdict, "value", verdict)}'
+                    if len(line) + len(item) > 480:
+                        break
+                    line = f'{item}; {line}' if line else item
+                say(len(verdicts), total, line)
+
+            token = ON_RESULT.set(heard)
+            try:
+                return verify(cobol, candidate, current_cases, execute=checked_execute, policy=policy, budget=budget)
+            finally:
+                ON_RESULT.reset(token)
+
+        def mutants_heard(done, planned, scored):
+            survived = sum(1 for m in scored if getattr(m.status, 'value', m.status) == 'survived')
+            killed = sum(1 for m in scored if getattr(m.status, 'value', m.status) == 'killed')
+            say(done, planned, f'{done} of {planned} mutants: {killed} killed, {survived} survived')
 
         def publish(status, report_cases):
             if baseline is None:
@@ -241,7 +327,7 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
         limitations.extend(note for rule in rules for note in rule.uncertainties)
         limitations.extend(protocol.uncertainties)
         progress('comparing')
-        baseline = verify(cobol, candidate, cases, execute=checked_execute, policy=policy, budget=budget)
+        baseline = checked(cases)
         if baseline.execution_mode == 'mock':
             limitations.append('MOCK execution evidence; no real COBOL or Python sandbox execution is established.')
         for case, compared in zip(cases, baseline.cases):
@@ -255,7 +341,11 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
         if baseline.mismatched:
             limitations.append('Actual candidate differs from COBOL; mutation scoring requires a matching baseline.')
             return publish('completed', cases)
+        # the finished comparison is shown while mutants are still being scored; a run that is not
+        # completed cannot be approved, and publish() replaces this with the full report
+        write(verification=baseline.model_dump(mode='json'))
         progress('mutation_testing')
+        ON_MUTANT.set(mutants_heard)
         extended = extended_mutations_enabled()
         mutations = mutate(candidate, rules, cases, baseline=baseline, execute=checked_execute, policy=policy, budget=budget,
                            extended=extended)
@@ -279,10 +369,10 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
             if list(gap.cases) != cases:
                 progress('reverifying')
                 previous_cases, previous_baseline = cases, baseline
-                checked = verify(cobol, candidate, list(gap.cases), execute=checked_execute, policy=policy, budget=budget)
-                if checked.execution_mode != baseline.execution_mode:
+                rechecked = checked(list(gap.cases))
+                if rechecked.execution_mode != baseline.execution_mode:
                     raise ValueError('final verification provenance differs')
-                baseline = checked
+                baseline = rechecked
                 cases = list(gap.cases)
                 if not baseline.errored and not baseline.mismatched:
                     previous_mutations, mutations = mutations, None
@@ -303,7 +393,9 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
             limitations.append(f'Pipeline stopped at {stage} ({_failure_label(error)}); analysis incomplete.')
             if baseline is not None:
                 return publish('failed', cases)
-            write(status='failed', progress={'stage': stage, 'message': f'Pipeline stopped ({_failure_label(error)}).'})
+            detail = getattr(error, 'detail', None) if isinstance(error, IntelligenceError) else None
+            message = f'Pipeline stopped ({_failure_label(error)}).' + (f' {detail}' if detail else '')
+            write(status='failed', progress={'stage': stage, 'message': message})
         if isinstance(error, BudgetExceeded):
             raise BudgetExceeded("Pipeline budget exhausted before verifiable results.") from None
         raise PipelineFailure(f"Pipeline stopped ({_failure_label(error)}).") from None
