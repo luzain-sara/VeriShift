@@ -4432,6 +4432,125 @@
         }
       }
     },
+    "/api/mainframe/datasets/{dataset}/members/{member}": {
+      "get": {
+        "tags": [
+          "mainframe"
+        ],
+        "summary": "Member Content",
+        "description": "One member's text. Read only; nothing is stored.",
+        "operationId": "member_content_api_mainframe_datasets__dataset__members__member__get",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset"
+            }
+          },
+          {
+            "name": "member",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Member"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberContent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: invalid_dataset, invalid_member, not_text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: dataset_not_allowed, forbidden_client, forbidden_host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: mainframe_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "code: mainframe_auth_failed, mainframe_tls_failed, mainframe_unreachable, mainframe_error, mainframe_response_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "code: mainframe_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "code: mainframe_timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}/import-zosmf": {
       "post": {
         "tags": [
@@ -4667,6 +4786,117 @@
           },
           "422": {
             "description": "code: invalid_dataset",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: path_not_allowed, jcl_not_allowed, forbidden_client, forbidden_host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: mainframe_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "code: mainframe_auth_failed, mainframe_tls_failed, mainframe_unreachable, mainframe_error, mainframe_response_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "code: mainframe_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "code: mainframe_timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mainframe/uss/file": {
+      "get": {
+        "tags": [
+          "deployments"
+        ],
+        "summary": "Read Uss File",
+        "operationId": "read_uss_file_api_mainframe_uss_file_get",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "title": "Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UssFileContent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: not_text",
             "content": {
               "application/json": {
                 "schema": {
@@ -7320,6 +7550,17 @@
               }
             ],
             "title": "Evidence Revision"
+          },
+          "verification_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification State"
           }
         },
         "type": "object",
@@ -7831,6 +8072,39 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Acceptance": {
+        "properties": {
+          "verification_state": {
+            "description": "unverified, unavailable, mock, unattested, failed, inconclusive or verified",
+            "title": "Verification State",
+            "type": "string"
+          },
+          "human_decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The current review decision, if any",
+            "title": "Human Decision"
+          },
+          "verified_acceptance": {
+            "description": "True only for a current approve of verified evidence. The server refuses to approve evidence that is not verified.",
+            "title": "Verified Acceptance",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "verification_state",
+          "human_decision",
+          "verified_acceptance"
+        ],
+        "title": "Acceptance",
+        "type": "object"
       },
       "AiCall": {
         "properties": {
@@ -9021,6 +9295,17 @@
             },
             "title": "Stale Reasons",
             "type": "array"
+          },
+          "acceptance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Acceptance"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           }
         },
         "required": [
@@ -9916,6 +10201,29 @@
           "truncated"
         ],
         "title": "MainframeTest",
+        "type": "object"
+      },
+      "MemberContent": {
+        "properties": {
+          "dataset": {
+            "title": "Dataset",
+            "type": "string"
+          },
+          "member": {
+            "title": "Member",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset",
+          "member",
+          "content"
+        ],
+        "title": "MemberContent",
         "type": "object"
       },
       "MemberList": {
@@ -11583,6 +11891,24 @@
           "size"
         ],
         "title": "UssEntry",
+        "type": "object"
+      },
+      "UssFileContent": {
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ],
+        "title": "UssFileContent",
         "type": "object"
       },
       "UssListing": {

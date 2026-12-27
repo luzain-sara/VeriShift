@@ -57,6 +57,8 @@ class Review(schemas.Review):
     candidate_version: Optional[int] = None
     snapshot_id: Optional[int] = None
     evidence_revision: Optional[str] = None
+    # what the evidence showed when the decision was made
+    verification_state: Optional[str] = None
 
 
 class CandidateEdit(schemas.CandidateEdit):

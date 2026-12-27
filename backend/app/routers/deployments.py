@@ -55,6 +55,11 @@ def browse_uss(path: Optional[str] = Query(None, max_length=255, description="de
     return _call(deployments.uss_listing, path)
 
 
+@router.get("/mainframe/uss/file")
+def read_uss_file(path: str = Query(..., min_length=1, max_length=255)):
+    return _call(deployments.uss_content, path)
+
+
 @router.post("/runs/{run_id}/deployments", status_code=201)
 def plan_deployment(run_id: RecordId, body: DeploymentRequest):
     """Plan only: nothing reaches the mainframe until the deployment is approved."""

@@ -15,7 +15,7 @@ from ..projects.dependencies import resolve_module
 from ..pipeline.verification import without_ambiguous_matches
 from ..reports import VerificationReport
 from ..source_files import manifest
-from ..provenance import build_provenance, execution_summary
+from ..provenance import build_provenance, execution_summary, verification_state
 from ..reports import validate_versioned
 from ..schemas import ReviewCreate, ReviewDecision, RunCreate, RunResultsUpdate, RunStatus, TestCase
 from ..schemas_v2 import CandidateEdit, Review, Run
@@ -512,7 +512,11 @@ def get_progress(run_id: RunId):
     return {"run_id": run_id, "status": r["status"], "progress": r["progress"]}
 
 
-def _evidence_view(r: dict) -> dict:
+def _reviews(conn, run_id: int) -> list[dict]:
+    return [dict(x) for x in conn.execute("SELECT * FROM reviews WHERE run_id = ? ORDER BY id", (run_id,))]
+
+
+def _evidence_view(r: dict, reviews: list[dict]) -> dict:
     cand = governance.sha(r["python_source"])
     stale = []
     for k in REPORT_KEYS:
@@ -522,7 +526,10 @@ def _evidence_view(r: dict) -> dict:
     modes = sorted({rep["execution_mode"] for k in REPORT_KEYS
                     if isinstance((rep := r.get(k)), dict) and "execution_mode" in rep})
     shown = _shown(r)
-    return {"run_id": r["id"], "status": r["status"], "candidate_sha256": cand,
+    state, decision = verification_state(r), governance.current_decision(reviews, r)
+    return {"acceptance": {"verification_state": state, "human_decision": decision,
+                           "verified_acceptance": state == "verified" and decision == "approve"},
+            "run_id": r["id"], "status": r["status"], "candidate_sha256": cand,
             "evidence": shown["evidence"], "verification": shown["verification"], "mutation": r["mutation"],
             "execution_modes": modes, "execution": execution_summary(r), "trust": governance.evidence_trust(r),
             "stale": bool(stale), "stale_reasons": stale}
@@ -547,7 +554,7 @@ def _execution_notice(view: dict) -> str | None:
 @router.get("/{run_id}/evidence")
 def get_evidence(run_id: RunId):
     with db.connect() as c:
-        return _evidence_view(_get(c, run_id))
+        return _evidence_view(_get(c, run_id), _reviews(c, run_id))
 
 
 @router.get("/{run_id}/export")
@@ -557,12 +564,11 @@ def export_run(run_id: RunId):
     usage_status = usage_store.status(run_id)  # before the read: a concurrent replay cannot overclaim
     with db.connect() as c:
         r = _get(c, run_id)
-        reviews = [dict(x) for x in c.execute(
-            "SELECT * FROM reviews WHERE run_id = ? ORDER BY id", (run_id,))]
+        reviews = _reviews(c, run_id)
         provenance = build_provenance(c, r)
         ai_usage = usage_store.listing(c, run_id)
         detail = _detail(c, r)
-    view = _evidence_view(r)
+    view = _evidence_view(r, reviews)
     # The saved file must keep this, and the published export schema has no field of its own for it.
     provenance["limitations"] = [*provenance["limitations"], f"AI usage status at export: {usage_status}. "
                                  "Missing usage does not mean zero tokens or zero cost."]

@@ -126,6 +126,15 @@ class EvidenceView(BaseModel):
     trust: EvidenceTrust
     stale: bool
     stale_reasons: list[str]
+    acceptance: Optional["Acceptance"] = None  # absent in files saved by earlier versions
+
+
+class Acceptance(BaseModel):
+    verification_state: str = Field(..., description="unverified, unavailable, mock, unattested, failed, "
+                                    "inconclusive or verified")
+    human_decision: Optional[str] = Field(..., description="The current review decision, if any")
+    verified_acceptance: bool = Field(..., description="True only for a current approve of verified evidence. "
+                                      "The server refuses to approve evidence that is not verified.")
 
 
 # ---------- projects ----------
@@ -623,6 +632,17 @@ class MemberList(BaseModel):
     truncated: bool
 
 
+class MemberContent(BaseModel):
+    dataset: str
+    member: str
+    content: str
+
+
+class UssFileContent(BaseModel):
+    path: str
+    content: str
+
+
 AI_USAGE_HEADER = {
     "description": "recorded: no AI usage is known to be missing. pending: some still waits to be stored. "
                    "unavailable: some could not be kept. Missing usage does not mean zero tokens or cost.",
@@ -735,6 +755,8 @@ _JOB = "/api/mainframe/jobs/{job_id}"
 RESPONSES: dict[tuple[str, str], Any] = {
     ("get", "/api/mainframe/capabilities"): Capabilities,
     ("get", "/api/mainframe/uss"): UssListing,
+    ("get", "/api/mainframe/uss/file"): UssFileContent,
+    ("get", "/api/mainframe/datasets/{dataset}/members/{member}"): MemberContent,
     ("post", "/api/runs/{run_id}/deployments"): Deployment,
     ("get", "/api/runs/{run_id}/deployments"): [Deployment],
     ("get", _DEPLOYMENT): Deployment,
@@ -860,6 +882,10 @@ CODES: dict[tuple[str, str], dict[int, list[str]]] = {
     ("post", "/api/runs/{run_id}/repair-proposals/{proposal_id}/reject"): {404: _OPEN, 409: ["proposal_not_open"]},
     ("post", "/api/runs/{run_id}/repair-proposals/{proposal_id}/cancel"): {404: _OPEN, 409: ["proposal_not_open"]},
     ("get", "/api/mainframe/uss"): {**_MAINFRAME, **_REMOTE},
+    ("get", "/api/mainframe/uss/file"): {**_MAINFRAME, **_REMOTE, 422: ["not_text"]},
+    ("get", "/api/mainframe/datasets/{dataset}/members/{member}"): {
+        **_MAINFRAME, 403: ["dataset_not_allowed"], 404: ["mainframe_not_found"],
+        422: ["invalid_dataset", "invalid_member", "not_text"]},
     ("post", "/api/runs/{run_id}/deployments"): {
         **_MAINFRAME, 404: _RUN, 409: ["stale_candidate", "not_deployable"]},
     ("get", "/api/runs/{run_id}/deployments"): {404: _RUN},

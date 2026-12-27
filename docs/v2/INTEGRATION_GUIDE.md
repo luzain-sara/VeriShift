@@ -112,6 +112,7 @@ The OpenAPI entry of each route lists the codes it can answer.
 | `POST /api/mainframe/test` | connect and authenticate |
 | `GET /api/mainframe/datasets` | allowed datasets |
 | `GET /api/mainframe/datasets/{dataset}/members` | members of one |
+| `GET /api/mainframe/datasets/{dataset}/members/{member}` | text of one member; stores nothing |
 
 These four are reads; the default provider calls z/OSMF REST directly and `zowe` goes through the adapter ([ZOWE.md](ZOWE.md)).
 
@@ -123,6 +124,7 @@ Workflow and payloads: [MAINFRAME_ROUNDTRIP.md](MAINFRAME_ROUNDTRIP.md).
 |---|---|
 | `GET /api/mainframe/capabilities` | is deployment, remote Python or JCL submission configured |
 | `GET /api/mainframe/uss` | list a folder under the USS root |
+| `GET /api/mainframe/uss/file` | text of one file under the USS root |
 | `POST /api/runs/{run_id}/deployments` | plan a deployment (uploads nothing) |
 | `GET /api/runs/{run_id}/deployments` | a run's deployment records |
 | `GET /api/deployments/{deployment_id}` | one record |

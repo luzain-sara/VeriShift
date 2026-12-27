@@ -189,7 +189,8 @@ def test_every_route_matches_its_published_contract(api, gemini, github, server,
 
     # covered elsewhere: translate; the deployment and job routes by test_v2_deployments.py, which needs Node
     remote = {(m, p) for m, p in every if "deployments" in p or "/mainframe/jobs" in p
-              or p in ("/api/mainframe/uss", "/api/mainframe/capabilities")}
+              or p in ("/api/mainframe/uss", "/api/mainframe/capabilities", "/api/mainframe/uss/file",
+                    "/api/mainframe/datasets/{dataset}/members/{member}")}
     assert every - call.succeeded == {("post", R + "/contract-proposals"), ("post", R + "/cancel"),
                                       ("post", R + "/translate")} | remote
 

@@ -10,6 +10,7 @@ from pydantic import SecretStr
 import pytest
 
 from app.config import settings
+from app.projects import zosmf
 from tests.test_pipeline_runtime import api, gemini  # noqa: F401  (fixtures)
 
 ADAPTER = Path(__file__).resolve().parents[2] / "zowe-adapter"
@@ -90,3 +91,61 @@ def test_the_token_is_only_sent_to_a_complete_local_configuration(api, monkeypat
     configure(monkeypatch, 8765, **changes)
     assert api.get("/api/mainframe/status").json()["configured"] is False
     assert code(api.post("/api/mainframe/test")) == "mainframe_not_configured"
+
+
+
+# ---------- read-only member and USS file routes ----------
+
+MEMBERS = "/api/mainframe/datasets/{}/members/{}"
+
+
+def test_one_member_is_read_without_storing_anything(api, monkeypatch, stack):
+    configure(monkeypatch, stack)
+    listing = api.get("/api/mainframe/datasets").json()["datasets"]
+    dataset, member = next((d, m) for d in listing
+                           for m in api.get(f"/api/mainframe/datasets/{d}/members").json()["members"][:1])
+    before = api.get("/api/projects").json()
+    body = api.get(MEMBERS.format(dataset.lower(), member.lower()))
+    assert body.status_code == 200, body.text
+    assert body.json()["dataset"] == dataset and body.json()["member"] == member and body.json()["content"]
+    assert api.get("/api/projects").json() == before
+    missing = api.get(MEMBERS.format(dataset, "NOSUCH"))
+    assert missing.status_code == 404 and code(missing) == "mainframe_not_found"
+    gone = api.get(MEMBERS.format("IBMUSER.DEMO.NOSUCH", member))
+    assert gone.status_code == 404 and code(gone) == "mainframe_not_found"
+    assert code(api.get(MEMBERS.format("OTHER.DATA", member))) == "dataset_not_allowed"
+    assert code(api.get(MEMBERS.format(dataset, "bad.name"))) == "invalid_member"
+    assert code(api.get(MEMBERS.format("1BAD..NAME", member))) == "invalid_dataset"
+
+
+def test_member_and_uss_reads_report_connection_failures(api, monkeypatch):
+    configure(monkeypatch, 9)  # nothing listens there
+    for url in (MEMBERS.format("IBMUSER.DEMO.CBL", "MAIN"), "/api/mainframe/uss/file?path=/u/veri/a"):
+        refused = api.get(url)
+        assert refused.status_code == 502 and code(refused) == "mainframe_unreachable", refused.text
+
+
+def test_reads_need_the_service_token(api, monkeypatch):
+    monkeypatch.setattr(settings, "api_token", "service-token-for-this-test")
+    for url in (MEMBERS.format("IBMUSER.DEMO.CBL", "MAIN"), "/api/mainframe/uss/file?path=/u/veri/a"):
+        assert api.get(url).status_code == 401
+
+
+def test_uss_file_read(api, monkeypatch, stack):
+    configure(monkeypatch, stack)
+    from app.projects import zowe
+    connection = zosmf.profile()
+    zowe.uss_create(connection, "readtest", {"a.py": "print('é')\n".encode("utf-8"), "bin": b"\x00\x01",
+                                             "latin": b"\xff\xfe"}, 60)
+    root = api.get("/api/mainframe/uss").json()["path"]
+    ok = api.get("/api/mainframe/uss/file", params={"path": f"{root}/readtest/a.py"})
+    assert ok.status_code == 200, ok.text
+    assert ok.json() == {"path": f"{root}/readtest/a.py", "content": "print('é')\n"}
+    for name in ("bin", "latin"):
+        assert code(api.get("/api/mainframe/uss/file", params={"path": f"{root}/readtest/{name}"})) == "not_text"
+    missing = api.get("/api/mainframe/uss/file", params={"path": f"{root}/readtest/none"})
+    assert missing.status_code == 404 and code(missing) == "mainframe_not_found"
+    for bad in ("/etc/passwd", f"{root}/../etc/passwd", f"{root}/readtest/.."):
+        refused = api.get("/api/mainframe/uss/file", params={"path": bad})
+        assert refused.status_code == 403 and code(refused) == "path_not_allowed", bad
+    assert api.get("/api/mainframe/uss/file").status_code == 422

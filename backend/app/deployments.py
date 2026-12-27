@@ -60,6 +60,8 @@ def _blockers(conn, run: dict) -> list[str]:
         reasons.append("no current human approval of this candidate")
     if current_evidence(run) is None:
         return [*reasons, "no current evidence for this source, candidate and test suite"]
+    if not governance.server_generated(run):
+        reasons.append("the evidence was not produced by this server's verification pipeline")
     execution = execution_summary(run)
     if execution["status"] != "real_sandbox":
         reasons.append("the evidence is not from real sandbox execution")
@@ -343,6 +345,16 @@ def uss_listing(path: str | None) -> dict:
             raise zosmf.MainframeError(503, "mainframe_not_configured", "the adapter has no USS root")
     entries, truncated = zowe.uss_list(profile, path)
     return {"path": path, "entries": entries, "truncated": truncated}
+
+
+def uss_content(path: str) -> dict:
+    """One text file under the adapter's USS root (the adapter enforces the root). Read only."""
+    data = zowe.uss_file(connection(), path)
+    try:
+        content = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise zosmf.MainframeError(422, "not_text", "the file is not UTF-8 text") from None
+    return {"path": path, "content": zosmf.as_text(content)}
 
 
 def capabilities() -> dict:

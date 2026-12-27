@@ -66,6 +66,13 @@ def members(dataset: str):
     return {"dataset": dataset.upper(), "members": names, "truncated": truncated}
 
 
+@router.get("/mainframe/datasets/{dataset}/members/{member}")
+def member_content(dataset: str, member: str):
+    """One member's text. Read only; nothing is stored."""
+    name, member, content = _call(zosmf.read_member, _call(zosmf.profile), dataset, member)
+    return {"dataset": name, "member": member, "content": content}
+
+
 @router.post("/projects/{project_id}/import-zosmf", response_model=ImportResponse, status_code=201,
              responses={200: {"model": ImportResponse, "description": "identical snapshot already exists"}})
 def import_members(project_id: ProjectId, body: MainframeImport, response: Response):

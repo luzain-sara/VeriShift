@@ -203,7 +203,8 @@ V2_COLUMNS = {
              "evidence_generation": "INTEGER",  # counts evidence publications
              "queued_action": "TEXT"},  # "verify": the queued job only re-runs what is stored
     "reviews": {"candidate_sha256": "TEXT", "suite_sha256": "TEXT", "candidate_version": "INTEGER",
-                "snapshot_id": "INTEGER", "evidence_revision": "TEXT"},
+                "snapshot_id": "INTEGER", "evidence_revision": "TEXT",
+                "verification_state": "TEXT"},  # what the evidence showed at the decision; a record only
 }
 
 

@@ -34,6 +34,28 @@ def observed_mode(run: dict, evidence: Optional[EvidenceReport]) -> Optional[str
     return evidence.execution_mode
 
 
+def verification_state(run: dict) -> str:
+    """What the current evidence shows about this candidate, whatever anyone decided about it:
+    unverified, unavailable (nothing ran), mock, unattested, failed (mismatch), inconclusive or verified."""
+    # The seal is checked first: unsealed results are not counted as execution, which would read as "unavailable".
+    if run.get("evidence") is not None and not governance.server_generated(run):
+        return "unattested"  # uploaded or changed outside the pipeline, or stored before evidence was sealed
+    execution = execution_summary(run)
+    results = execution["verification"]
+    if results is None:
+        return "unverified"
+    if execution["status"] == "not_run":
+        return "unavailable"
+    if execution["status"] == "mock":
+        return "mock"
+    if results["mismatched"]:
+        return "failed"
+    if (run["status"] != "completed" or execution["coverage"] != "complete" or results["errored"]
+            or not results["total"]):
+        return "inconclusive"
+    return "verified"
+
+
 def reviewed_contracts(conn, run: dict) -> dict[str, dict]:
     """Newest human-reviewed contract per rule, only for this exact COBOL source."""
     rows = conn.execute("SELECT * FROM rule_contracts WHERE run_id = ? AND cobol_sha256 = ? "

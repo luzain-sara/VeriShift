@@ -395,8 +395,10 @@ Behaviour, bodies and error codes: [v2/API_V2.md](v2/API_V2.md).
 - `POST /api/mainframe/test`
 - `GET /api/mainframe/datasets`
 - `GET /api/mainframe/datasets/{dataset}/members`
+- `GET /api/mainframe/datasets/{dataset}/members/{member}`
 - `GET /api/mainframe/capabilities`
 - `GET /api/mainframe/uss`
+- `GET /api/mainframe/uss/file`
 - `POST /api/runs/{run_id}/deployments`
 - `GET /api/runs/{run_id}/deployments`
 - `GET /api/deployments/{deployment_id}`

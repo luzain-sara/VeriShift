@@ -105,12 +105,16 @@ def record_version(conn, run_id: int, source: str, origin: str) -> None:
 
 def add_review(conn, run_id: int, reviewer: str, decision: str, comment: str, target: Optional[str]) -> int:
     """Insert a decision bound to the candidate, suite and snapshot it was made about."""
+    from .provenance import verification_state  # provenance imports this module
+
     run = db.row_to_dict(conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone())
     cur = conn.execute(
         "INSERT INTO reviews (run_id, reviewer, decision, comment, target, created_at, candidate_sha256, "
-        "suite_sha256, candidate_version, snapshot_id, evidence_revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "suite_sha256, candidate_version, snapshot_id, evidence_revision, "
+        "verification_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (run_id, reviewer, decision, comment, target, db.now(), sha(run["python_source"]),
-         suite_sha(run["test_cases"]), run["candidate_version"], run["snapshot_id"], evidence_revision(run)))
+         suite_sha(run["test_cases"]), run["candidate_version"], run["snapshot_id"], evidence_revision(run),
+         verification_state(run)))
     return cur.lastrowid
 
 
