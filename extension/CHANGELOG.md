@@ -11,6 +11,7 @@
 - Key findings and rules with source references.
 - Deploy an accepted run to USS, check it, run test cases and JCL members, and
   read job output (tested with mocks only).
-- Mainframe view: connection state, datasets, members and USS folders (tested with mocks only).
+- Mainframe side bar: Data Sets, USS and Jobs; open a member or a job output
+  file; COBOL colouring. Connection state is shown (tested with mocks only).
 - Mainframe connection test and dataset import (tested with mocks only).
 - Open a run in Studio; optional access token.

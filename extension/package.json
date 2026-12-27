@@ -14,7 +14,9 @@
   "activationEvents": [
     "onView:verishift.runs",
     "onView:verishift.projects",
-    "onView:verishift.mainframe"
+    "onView:verishift.datasets",
+    "onView:verishift.uss",
+    "onView:verishift.jobs"
   ],
   "scripts": {
     "compile": "tsc -p ./",
@@ -183,6 +185,16 @@
         "command": "verishift.showJob",
         "title": "Show Job",
         "category": "VeriShift"
+      },
+      {
+        "command": "verishift.openMember",
+        "title": "Open Member",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.openSpool",
+        "title": "Open Output",
+        "category": "VeriShift"
       }
     ],
     "menus": {
@@ -203,13 +215,18 @@
           "group": "navigation@2"
         },
         {
+          "command": "verishift.submitJcl",
+          "when": "view == verishift.jobs",
+          "group": "navigation@0"
+        },
+        {
           "command": "verishift.testMainframe",
-          "when": "view == verishift.mainframe",
+          "when": "view =~ /^verishift\\.(datasets|uss|jobs)$/",
           "group": "navigation@1"
         },
         {
           "command": "verishift.refreshMainframe",
-          "when": "view == verishift.mainframe",
+          "when": "view =~ /^verishift\\.(datasets|uss|jobs)$/",
           "group": "navigation@2"
         }
       ],
@@ -319,11 +336,6 @@
           "command": "verishift.deployments",
           "when": "view == verishift.runs && viewItem == verishift.run",
           "group": "3_deploy@2"
-        },
-        {
-          "command": "verishift.submitJcl",
-          "when": "view == verishift.mainframe && viewItem == verishift.jobs",
-          "group": "inline"
         }
       ],
       "commandPalette": [
@@ -346,6 +358,14 @@
         {
           "command": "verishift.showJob",
           "when": "false"
+        },
+        {
+          "command": "verishift.openMember",
+          "when": "false"
+        },
+        {
+          "command": "verishift.openSpool",
+          "when": "false"
         }
       ]
     },
@@ -355,6 +375,11 @@
           "id": "verishift",
           "title": "VeriShift",
           "icon": "./resources/verishift-icon.svg"
+        },
+        {
+          "id": "verishiftMainframe",
+          "title": "VeriShift Mainframe",
+          "icon": "./resources/mainframe-icon.svg"
         }
       ]
     },
@@ -367,13 +392,44 @@
         {
           "id": "verishift.projects",
           "name": "Projects"
+        }
+      ],
+      "verishiftMainframe": [
+        {
+          "id": "verishift.datasets",
+          "name": "Data Sets"
         },
         {
-          "id": "verishift.mainframe",
-          "name": "Mainframe"
+          "id": "verishift.uss",
+          "name": "Unix System Services (USS)"
+        },
+        {
+          "id": "verishift.jobs",
+          "name": "Jobs"
         }
       ]
-    }
+    },
+    "languages": [
+      {
+        "id": "cobol",
+        "aliases": [
+          "COBOL"
+        ],
+        "extensions": [
+          ".cbl",
+          ".cob",
+          ".cobol",
+          ".cpy"
+        ]
+      }
+    ],
+    "grammars": [
+      {
+        "language": "cobol",
+        "scopeName": "source.cobol",
+        "path": "./syntaxes/cobol.tmLanguage.json"
+      }
+    ]
   },
   "allowScripts": {
     "esbuild@0.28.2": true

@@ -31,6 +31,18 @@ export class RunSourceProvider implements vscode.TextDocumentContentProvider {
                 : deploymentText(await deployments.get(Number(record[2])));
         }
 
+        const spool = /^\/spool-(\d+)-(\d+)\.txt$/.exec(uri.path);
+        if (spool) {
+            const job = await this.apiClient.deployments.job(Number(spool[1]));
+            const output = job.spool[Number(spool[2])];
+            if (!output) {
+                throw new Error(`Job ${job.id} has no such output file.`);
+            }
+            return output.truncated
+                ? `${output.content}\n(cut off by the backend)\n`
+                : output.content;
+        }
+
         const match = /^\/run-(\d+)(\.cbl|\.py|-evidence\.md)$/.exec(uri.path);
         if (!match) {
             throw new Error(`Unknown VeriShift document: ${uri.path}`);
@@ -90,6 +102,11 @@ export class RunSourceProvider implements vscode.TextDocumentContentProvider {
     async openJob(id: number): Promise<void> {
         await vscode.window.showTextDocument(
             await this.load(this.uri(`job-${id}.txt`)));
+    }
+
+    async openSpool(jobId: number, index: number): Promise<void> {
+        await vscode.window.showTextDocument(
+            await this.load(this.uri(`spool-${jobId}-${index}.txt`)));
     }
 
     async openProjectFile(

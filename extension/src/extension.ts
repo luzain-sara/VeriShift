@@ -11,7 +11,7 @@ import { registerDeployment } from './commands/deployment';
 import { registerMainframe } from './commands/mainframe';
 import { registerProjects } from './commands/projects';
 import { registerReview } from './commands/review';
-import { MainframeProvider } from './views/MainframeProvider';
+import { MainframeViews } from './views/MainframeProvider';
 import { ProjectsProvider } from './views/ProjectsProvider';
 import { RunPage } from './views/runDetails';
 import { RunSourceProvider } from './views/RunSourceProvider';
@@ -27,7 +27,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
     const projects = new ProjectsProvider(apiClient.projects);
 
-    const mainframe = new MainframeProvider(
+    const mainframe = new MainframeViews(
         apiClient.projects, apiClient.deployments);
 
     const helloCommand = vscode.commands.registerCommand(
@@ -105,7 +105,11 @@ export function activate(context: vscode.ExtensionContext): void {
         ...registerMainframe(commands, projects, mainframe),
         ...registerDeployment(commands, mainframe),
         vscode.window.createTreeView(
-            'verishift.mainframe', { treeDataProvider: mainframe }),
+            'verishift.datasets', { treeDataProvider: mainframe.datasets }),
+        vscode.window.createTreeView(
+            'verishift.uss', { treeDataProvider: mainframe.uss }),
+        vscode.window.createTreeView(
+            'verishift.jobs', { treeDataProvider: mainframe.jobs }),
         vscode.commands.registerCommand(
             'verishift.refreshMainframe', () => mainframe.refresh()),
         vscode.window.createTreeView(

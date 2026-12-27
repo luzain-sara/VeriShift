@@ -1,8 +1,12 @@
 import * as vscode from 'vscode';
 import { MainframeSource } from '../models/project';
-import { MainframeProvider } from '../views/MainframeProvider';
+import { MainframeViews } from '../views/MainframeProvider';
 import { ProjectItem, ProjectsProvider } from '../views/ProjectsProvider';
 import { CommandContext } from './context';
+
+// Members opened from the side bar are kept here, so that opening one does
+// not replace the files of a real project.
+const PREVIEW_PROJECT = 'Mainframe preview';
 
 // The backend's limit for one import (routers/mainframe.py).
 const MAX_SOURCES = 20;
@@ -10,7 +14,7 @@ const MAX_SOURCES = 20;
 export function registerMainframe(
     context: CommandContext,
     projects: ProjectsProvider,
-    mainframe: MainframeProvider
+    mainframe: MainframeViews
 ): vscode.Disposable[] {
     const api = context.api.projects;
 
@@ -65,7 +69,35 @@ export function registerMainframe(
                 : 'These members were already imported. Nothing changed.');
         });
 
-    return [test, importMembers];
+    // The backend has no route that only reads a member, so the member is
+    // imported into a project of its own and shown from there.
+    const openMember = context.register(
+        'verishift.openMember', async (dataset: string, member: string) => {
+            const copybook = /(CPY|COPY|COPYLIB)$/i.test(dataset);
+            await vscode.window.withProgress(
+                {
+                    location: vscode.ProgressLocation.Notification,
+                    title: `Opening ${dataset}(${member})`
+                },
+                async () => {
+                    const project =
+                        (await api.list()).find(
+                            (item) => item.name === PREVIEW_PROJECT) ??
+                        await api.create(PREVIEW_PROJECT);
+                    const { snapshot } = await api.importMainframe(project.id, [{
+                        dataset,
+                        members: [member],
+                        kind: copybook ? 'copybook' : 'program'
+                    }]);
+                    projects.refresh();
+                    await context.documents.openProjectFile(
+                        project.id, snapshot.id,
+                        `${dataset.toUpperCase()}/${member.toUpperCase()}` +
+                        (copybook ? '.cpy' : '.cbl'));
+                });
+        });
+
+    return [test, importMembers, openMember];
 }
 
 /** Dataset, members and kind, repeated until done. Undefined if cancelled. */

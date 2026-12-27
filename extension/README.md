@@ -17,8 +17,9 @@ Use VeriShift's COBOL-to-Python modernization from inside VS Code.
 3. Expand a run to see its progress, sources and results.
 4. Right-click a run to compare, view evidence, accept, edit, reject or open
    it in Studio. Re-running verification is not available yet.
-5. The **Mainframe** view shows the backend's connection, the allowed datasets
-   and their members, the USS folder and submitted jobs. USS, jobs and
+5. The **VeriShift Mainframe** side bar has **Data Sets**, **USS** and **Jobs**.
+   Clicking a member opens it and keeps a copy in the "Mainframe preview"
+   project. A job expands to its output files. USS, jobs and
    deployment need a backend with the Zowe adapter's deployment routes.
 6. Right-click an accepted run and choose **Deploy to USS...**. You confirm
    twice: to plan, then to upload. **Deployment History...** checks the file

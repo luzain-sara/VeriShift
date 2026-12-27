@@ -3,7 +3,7 @@ import { ApiError } from '../api/request';
 import { Deployment, Job } from '../models/deployment';
 import { candidateSha } from '../services/candidate';
 import { deploymentStatus, isRunning } from '../services/deploymentReport';
-import { MainframeProvider } from '../views/MainframeProvider';
+import { MainframeViews } from '../views/MainframeProvider';
 import { CommandContext } from './context';
 
 const POLL_INTERVAL_MS = 3000;
@@ -14,7 +14,7 @@ const POLL_INTERVAL_MS = 3000;
  */
 export function registerDeployment(
     context: CommandContext,
-    mainframe: MainframeProvider,
+    mainframe: MainframeViews,
     wait = () => new Promise<void>(
         (done) => setTimeout(done, POLL_INTERVAL_MS))
 ): vscode.Disposable[] {
@@ -248,5 +248,9 @@ export function registerDeployment(
         }
     });
 
-    return [deploy, history, submitJcl, showJob];
+    const openSpool = context.register(
+        'verishift.openSpool', (jobId: number, index: number) =>
+            context.documents.openSpool(jobId, index));
+
+    return [deploy, history, submitJcl, showJob, openSpool];
 }

@@ -1,20 +1,20 @@
 import * as vscode from 'vscode';
-import { ProjectsApi } from '../api/projects';
 import { DeploymentsApi } from '../api/deployments';
+import { ProjectsApi } from '../api/projects';
 import { ApiError, errorMessage, errorTitle } from '../api/request';
+import { Job } from '../models/deployment';
 import { UssEntry } from '../models/project';
 
-type Folding = 'leaf' | 'folder';
+export type Section = 'datasets' | 'uss' | 'jobs';
 
 export class MainframeItem extends vscode.TreeItem {
     constructor(
         label: string,
-        folding: Folding,
         icon?: string,
-        /** Loads the rows under this one. */
+        /** Loads the rows under this one; a row with it can be opened. */
         readonly load?: () => Promise<vscode.TreeItem[]>
     ) {
-        super(label, folding === 'folder'
+        super(label, load
             ? vscode.TreeItemCollapsibleState.Collapsed
             : vscode.TreeItemCollapsibleState.None);
         if (icon) {
@@ -23,9 +23,14 @@ export class MainframeItem extends vscode.TreeItem {
     }
 }
 
+/** What the three views share: set only by a sign-in test that succeeded. */
+interface Session {
+    signedIn?: { host: string; at: string };
+}
+
 /**
- * What the backend can reach on the mainframe, and the jobs it submitted.
- * Everything goes through the backend: the extension holds no credentials.
+ * One section of the mainframe side bar. Everything goes through the backend:
+ * the extension holds no mainframe credentials.
  */
 export class MainframeProvider
     implements vscode.TreeDataProvider<vscode.TreeItem> {
@@ -33,36 +38,25 @@ export class MainframeProvider
     private readonly changed = new vscode.EventEmitter<void>();
     readonly onDidChangeTreeData = this.changed.event;
 
-    /** Set only by a sign-in test that succeeded. */
-    private signedIn?: { host: string; at: string };
-
     constructor(
+        private readonly section: Section,
         private readonly api: ProjectsApi,
-        private readonly deployments?: DeploymentsApi
+        private readonly deployments: DeploymentsApi,
+        private readonly session: Session
     ) {}
-
-    changedJobs(): void {
-        this.changed.fire();
-    }
 
     getTreeItem(element: vscode.TreeItem): vscode.TreeItem {
         return element;
     }
 
     refresh(): void {
-        this.signedIn = undefined;
-        this.changed.fire();
-    }
-
-    showSignedIn(host: string): void {
-        this.signedIn = { host, at: new Date().toLocaleTimeString() };
         this.changed.fire();
     }
 
     async getChildren(element?: vscode.TreeItem): Promise<vscode.TreeItem[]> {
         try {
             if (!element) {
-                return await this.roots();
+                return await this.profile();
             }
             return element instanceof MainframeItem && element.load
                 ? await element.load()
@@ -72,7 +66,8 @@ export class MainframeProvider
         }
     }
 
-    private async roots(): Promise<vscode.TreeItem[]> {
+    /** The top row: which mainframe the backend is set up for. */
+    private async profile(): Promise<vscode.TreeItem[]> {
         let status;
         try {
             status = await this.api.mainframeStatus();
@@ -91,53 +86,54 @@ export class MainframeProvider
             return [item];
         }
 
-        const connection = new MainframeItem(
-            status.host ?? 'mainframe', 'leaf',
-            this.signedIn ? 'pass' : 'plug');
-        connection.description = this.signedIn
-            ? `signed in at ${this.signedIn.at}`
+        const item = new MainframeItem(
+            status.host ?? 'mainframe', 'home', () => this.contents());
+        item.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
+        const { signedIn } = this.session;
+        item.description = signedIn
+            ? `signed in at ${signedIn.at}`
             : 'configured, not tested';
-        connection.tooltip = this.signedIn
-            ? `The backend signed in to ${this.signedIn.host}.`
+        item.tooltip = signedIn
+            ? `The backend signed in to ${signedIn.host}.`
             : 'The backend has a profile but has not signed in yet. ' +
-              'Click to test the connection.';
-        connection.command = {
-            command: 'verishift.testMainframe',
-            title: 'Test Mainframe Connection'
-        };
+              'Use the plug button to test it.';
+        return [item];
+    }
 
-        const jobs = new MainframeItem('Jobs', 'folder', 'server-process',
-            () => this.jobs());
-        jobs.contextValue = 'verishift.jobs';
-
-        return [
-            connection,
-            new MainframeItem('Datasets', 'folder', 'database',
-                () => this.datasets()),
-            new MainframeItem('USS files', 'folder', 'folder-library',
-                () => this.ussRoot()),
-            ...(this.deployments ? [jobs] : [])
-        ];
+    private contents(): Promise<vscode.TreeItem[]> {
+        switch (this.section) {
+            case 'datasets': return this.datasets();
+            case 'uss': return this.ussRoot();
+            case 'jobs': return this.jobs();
+        }
     }
 
     private async datasets(): Promise<vscode.TreeItem[]> {
         const { names, truncated } = await this.api.datasets();
         return listing(names.map((name) => new MainframeItem(
-            name, 'folder', 'library', () => this.members(name))),
+            name, 'folder', () => this.members(name))),
             truncated, 'No allowed datasets are visible');
     }
 
     private async members(dataset: string): Promise<vscode.TreeItem[]> {
         const { names, truncated } = await this.api.members(dataset);
-        return listing(
-            names.map((name) => new MainframeItem(name, 'leaf', 'file-code')),
-            truncated, 'No members');
+        return listing(names.map((name) => {
+            const item = new MainframeItem(name, 'file-code');
+            item.tooltip = `Open ${dataset}(${name}). A copy is kept in the ` +
+                '"Mainframe preview" project.';
+            item.command = {
+                command: 'verishift.openMember',
+                title: 'Open Member',
+                arguments: [dataset, name]
+            };
+            return item;
+        }), truncated, 'No members');
     }
 
     private async jobs(): Promise<vscode.TreeItem[]> {
         let jobs;
         try {
-            jobs = await this.deployments!.jobs();
+            jobs = await this.deployments.jobs();
         } catch (error) {
             if (error instanceof ApiError && error.status === 404) {
                 return [warning('Jobs not available',
@@ -145,19 +141,8 @@ export class MainframeProvider
             }
             throw error;
         }
-        return listing(jobs.map((job) => {
-            const item = new MainframeItem(
-                `${job.jobname ?? 'Job'} ${job.jobid ?? job.id}`, 'leaf',
-                job.status === 'failed' ? 'error' : 'output');
-            item.description = [job.status, job.retcode, job.parity?.verdict]
-                .filter(Boolean).join(', ');
-            item.command = {
-                command: 'verishift.showJob',
-                title: 'Show Job',
-                arguments: [job.id]
-            };
-            return item;
-        }), false, 'No jobs submitted yet');
+        return listing(jobs.map((job) => jobRow(job)),
+            false, 'No jobs submitted yet');
     }
 
     private async ussRoot(): Promise<vscode.TreeItem[]> {
@@ -173,9 +158,8 @@ export class MainframeProvider
         }
         const root = capabilities.uss_root;
         if (!root) {
-            const why = capabilities.problem ??
-                'No USS folder is configured on the Zowe adapter.';
-            return [warning('USS browsing not available', why)];
+            return [warning('USS browsing not available', capabilities.problem ??
+                'No USS folder is configured on the Zowe adapter.')];
         }
         return this.folder(root);
     }
@@ -191,15 +175,81 @@ export class MainframeProvider
         const path = `${parent.replace(/\/+$/, '')}/${entry.name}`;
         const directory = entry.type === 'directory';
         const item = directory
-            ? new MainframeItem(entry.name, 'folder', 'folder',
-                () => this.folder(path))
-            : new MainframeItem(entry.name, 'leaf', 'file');
+            ? new MainframeItem(entry.name, 'folder', () => this.folder(path))
+            : new MainframeItem(entry.name, 'file');
         item.tooltip = path;
         if (!directory) {
             item.description = `${entry.size} bytes`;
         }
         return item;
     }
+}
+
+/** The three views, refreshed together. */
+export class MainframeViews {
+    private readonly session: Session = {};
+    readonly datasets: MainframeProvider;
+    readonly uss: MainframeProvider;
+    readonly jobs: MainframeProvider;
+
+    constructor(api: ProjectsApi, deployments: DeploymentsApi) {
+        const view = (section: Section) =>
+            new MainframeProvider(section, api, deployments, this.session);
+        this.datasets = view('datasets');
+        this.uss = view('uss');
+        this.jobs = view('jobs');
+    }
+
+    refresh(): void {
+        this.session.signedIn = undefined;
+        this.fire();
+    }
+
+    showSignedIn(host: string): void {
+        this.session.signedIn = { host, at: new Date().toLocaleTimeString() };
+        this.fire();
+    }
+
+    changedJobs(): void {
+        this.jobs.refresh();
+    }
+
+    private fire(): void {
+        this.datasets.refresh();
+        this.uss.refresh();
+        this.jobs.refresh();
+    }
+}
+
+/** A job and its output files. */
+function jobRow(job: Job): MainframeItem {
+    const children = async () => {
+        const report = new MainframeItem('Job report', 'info');
+        report.command = {
+            command: 'verishift.showJob',
+            title: 'Show Job',
+            arguments: [job.id]
+        };
+        const output = job.spool.map((file, index) => {
+            const row = new MainframeItem(
+                `${file.stepname}:${file.ddname}`, 'file');
+            row.command = {
+                command: 'verishift.openSpool',
+                title: 'Open Output',
+                arguments: [job.id, index]
+            };
+            return row;
+        });
+        return [report, ...(output.length
+            ? output
+            : [new MainframeItem('No output yet: open the job report')])];
+    };
+    const item = new MainframeItem(
+        `${job.jobname ?? 'Job'}(${job.jobid ?? job.id}) - ${job.status.toUpperCase()}`,
+        job.status === 'failed' ? 'error' : 'folder', children);
+    item.description =
+        [job.retcode, job.parity?.verdict].filter(Boolean).join(', ');
+    return item;
 }
 
 /** The rows, or a line that says why there are none, or that some are missing. */
@@ -209,14 +259,14 @@ function listing(
     empty: string
 ): vscode.TreeItem[] {
     if (truncated) {
-        return [...items, new MainframeItem(
-            'List cut off, there may be more', 'leaf', 'info')];
+        return [...items,
+            new MainframeItem('List cut off, there may be more', 'info')];
     }
-    return items.length ? items : [new MainframeItem(empty, 'leaf')];
+    return items.length ? items : [new MainframeItem(empty)];
 }
 
 function warning(label: string, tooltip: string): MainframeItem {
-    const item = new MainframeItem(label, 'leaf', 'warning');
+    const item = new MainframeItem(label, 'warning');
     item.tooltip = tooltip;
     return item;
 }

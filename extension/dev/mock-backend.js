@@ -163,7 +163,8 @@ function mockDeployments(method, path, body) {
             job.status = 'active';
         } else if (m[2] && job.status === 'active') {
             Object.assign(job, { status: 'finished', retcode: 'CC 0000',
-                spool: [{ stepname: 'MOCK', ddname: 'SYSOUT', content: 'MOCK OUTPUT: no job ran', truncated: false }],
+                spool: ['JESMSGLG', 'JESJCL', 'JESYSMSG', 'SYSOUT'].map((ddname) => ({ stepname: ddname === 'SYSOUT' ? 'RUN' : 'JES2',
+                    ddname, content: `MOCK ${ddname}: no job ran\n`, truncated: false })),
                 parity: job.kind === 'python' ? { verdict: 'match', channels: ['stdout'], diffs: [] } : null });
         }
         return job;
@@ -176,6 +177,20 @@ function addJob(fields) {
         retcode: null, spool: [], parity: null, error_code: null, created_at: now(), ...fields };
     jobs.push(job);
     return job;
+}
+
+// MOCK source, only so that there is something to read on screen.
+function mockMember(name, kind) {
+    const lines = kind === 'copybook'
+        ? [`      * MOCK copybook ${name}`, '       01  LOAN-RECORD.',
+            '           05  LOAN-ID         PIC 9(6).', '           05  LOAN-BALANCE    PIC 9(7)V99.']
+        : [`      * MOCK member ${name}`, '       IDENTIFICATION DIVISION.', `       PROGRAM-ID. ${name}.`,
+            '       DATA DIVISION.', '       WORKING-STORAGE SECTION.',
+            '       01  WS-BALANCE      PIC 9(7)V99 VALUE 1500.00.', '       01  WS-FEE          PIC 9(5)V99 VALUE 0.',
+            '       PROCEDURE DIVISION.', '           IF WS-BALANCE > 1000',
+            '               COMPUTE WS-FEE ROUNDED = WS-BALANCE * 0.02', '           END-IF',
+            "           DISPLAY 'FEE: ' WS-FEE", '           STOP RUN.'];
+    return lines.join('\n') + '\n';
 }
 
 function route(method, url, body) {
@@ -264,7 +279,7 @@ function route(method, url, body) {
         if (m[2] === 'import-zosmf') {
             return addSnapshot(project, body.sources.flatMap((s) => s.members.map((name) => ({
                 path: `${s.dataset}/${name}.${s.kind === 'program' ? 'cbl' : 'cpy'}`,
-                content: `      * MOCK member ${name}\n${COBOL}`
+                content: mockMember(name, s.kind)
             }))));
         }
         const snapshot = project.snapshots.find((s) => s.id === Number(url.searchParams.get('snapshot_id')));
