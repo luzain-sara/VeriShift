@@ -129,7 +129,7 @@ function mockDeployments(method, path, body) {
             return fail(409, { code: 'not_deployable', message: 'MOCK: the candidate cannot be deployed: no current human approval' });
         }
         const deployment = { id: deployments.length + 1, run_id: run.id, status: 'planned',
-            candidate_sha256: sha(run.python_source), host: 'mock-mainframe.invalid', directory: null,
+            candidate_sha256: sha(run.python_source), host: 'mock-mainframe.invalid', environment: 'mock', directory: null,
             files: [], integrity: null, requested_by: body.requested_by, approved_by: null,
             error_code: null, created_at: now(), current: true };
         deployments.push(deployment);
@@ -172,7 +172,7 @@ function mockDeployments(method, path, body) {
 }
 
 function addJob(fields) {
-    const job = { id: jobs.length + 1, deployment_id: null, test_case_id: null, member: null,
+    const job = { id: jobs.length + 1, environment: 'mock', deployment_id: null, test_case_id: null, member: null,
         jobname: `MOCKJOB${jobs.length + 1}`, jobid: `MOCK${jobs.length + 1}`, status: 'submitted',
         retcode: null, spool: [], parity: null, error_code: null, created_at: now(), ...fields };
     jobs.push(job);
@@ -243,7 +243,7 @@ function route(method, url, body) {
         return { ok: true, host: 'mock-mainframe.invalid', datasets_visible: 2, truncated: false };
     }
     if (path === '/api/mainframe/capabilities') {
-        return { provider: 'zowe', deploy: true, run_python: true, uss_root: '/u/mock', jcl_members: ['MOCK.APP.JCL(HELLO)'], problem: null };
+        return { provider: 'zowe', environment: 'mock', deploy: true, run_python: true, uss_root: '/u/mock', jcl_members: ['MOCK.APP.JCL(HELLO)'], problem: null };
     }
     const deployed = mockDeployments(method, path, body);
     if (deployed) { return deployed; }

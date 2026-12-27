@@ -2,6 +2,14 @@
 // so that nothing from the mainframe is ever rendered as markup.
 import { Deployment, Job } from '../models/deployment';
 
+/** What the backend says it is talking to, with a warning when it is pretend. */
+export function environmentLabel(environment: string | null | undefined): string {
+    const label = environment || 'unlabelled';
+    return label === 'stand-in' || label === 'mock'
+        ? `${label} (NOT a real mainframe)`
+        : label;
+}
+
 export function isRunning(job: Job): boolean {
     return job.status === 'submitted' || job.status === 'active';
 }
@@ -19,6 +27,7 @@ export function deploymentText(deployment: Deployment): string {
         '',
         `Status:        ${deploymentStatus(deployment)}`,
         `Mainframe:     ${deployment.host}`,
+        `Environment:   ${environmentLabel(deployment.environment)}`,
         `USS folder:    ${deployment.directory ?? '(not created yet)'}`,
         `Candidate:     sha256 ${deployment.candidate_sha256}`,
         `Requested by:  ${deployment.requested_by}`,
@@ -49,6 +58,7 @@ export function jobText(job: Job): string {
         `Job ${job.id}: ${what}`,
         '',
         `Status:        ${job.status}`,
+        `Environment:   ${environmentLabel(job.environment)}`,
         `z/OS job:      ${job.jobname ?? '?'} ${job.jobid ?? ''}`.trimEnd(),
         `Return code:   ${job.retcode ?? '(none yet)'}`,
         `Requested by:  ${job.requested_by}`,

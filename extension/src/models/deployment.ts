@@ -6,6 +6,8 @@ export interface Capabilities {
     deploy: boolean;
     run_python: boolean;
     jcl_members: string[];
+    /** A label set on the Zowe adapter; "stand-in" means no mainframe. */
+    environment?: string | null;
     problem: string | null;
 }
 
@@ -15,6 +17,7 @@ export interface Deployment {
     status: 'planned' | 'deploying' | 'deployed' | 'integrity_failed' | 'failed';
     candidate_sha256: string;
     host: string;
+    environment?: string | null;
     directory: string | null;
     files: { name: string; sha256: string; size: number }[];
     integrity: { result: 'match' | 'mismatch'; checked_at: string } | null;
@@ -32,6 +35,7 @@ export interface Job {
     deployment_id: number | null;
     test_case_id: string | null;
     member: string | null;
+    environment?: string | null;
     jobname: string | null;
     jobid: string | null;
     status: 'submitting' | 'submitted' | 'active' | 'finished' | 'failed';

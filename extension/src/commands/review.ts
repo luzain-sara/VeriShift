@@ -1,22 +1,35 @@
 import * as vscode from 'vscode';
 import { ApiError } from '../api/request';
 import { candidateSha } from '../services/candidate';
+import { EditSession, restoreEdits } from '../services/editSessions';
 import { describeRun } from '../views/runDetails';
 import { CommandContext } from './context';
 
-interface EditSession {
-    runId: number;
-    /** The candidate the user started from, to notice someone else's edit. */
-    base: string;
-}
+const EDITS_KEY = 'editSessions';
 
 const lf = (text: string) => text.replace(/\r\n/g, '\n');
 
-export function registerReview(context: CommandContext): vscode.Disposable[] {
-    const edits = new Map<string, EditSession>();
+export function registerReview(
+    context: CommandContext,
+    /** Belongs to this workspace, as the unsaved documents do. */
+    memory: vscode.Memento
+): vscode.Disposable[] {
+    const open = new Set(vscode.window.tabGroups.all
+        .flatMap((group) => group.tabs)
+        .map((tab) => tab.input instanceof vscode.TabInputText
+            ? tab.input.uri.toString() : ''));
+    for (const document of vscode.workspace.textDocuments) {
+        open.add(document.uri.toString());
+    }
+    const edits = restoreEdits(memory.get(EDITS_KEY, []), open);
+
     // package.json shows the submit button only for these documents.
-    const publishEdits = () => vscode.commands.executeCommand(
-        'setContext', 'verishift.editedDocuments', [...edits.keys()]);
+    const publishEdits = async () => {
+        await memory.update(EDITS_KEY, [...edits]);
+        await vscode.commands.executeCommand(
+            'setContext', 'verishift.editedDocuments', [...edits.keys()]);
+    };
+    void publishEdits();
 
     const accept = context.register('verishift.accept', async (item) => {
         const id = await context.pickRunId(item);
@@ -137,8 +150,11 @@ export function registerReview(context: CommandContext): vscode.Disposable[] {
             language: 'python',
             content: run.python_source
         });
-        edits.set(document.uri.toString(),
-            { runId: id, base: run.python_source });
+        edits.set(document.uri.toString(), {
+            runId: id,
+            base: run.python_source,
+            backend: context.api.baseUrl
+        });
         await publishEdits();
         await vscode.window.showTextDocument(document, { preview: false });
         vscode.window.showInformationMessage(
@@ -155,6 +171,11 @@ export function registerReview(context: CommandContext): vscode.Disposable[] {
                 'This file is not linked to a run. ' +
                 'Use "Edit Python" on a run first.'
             );
+        }
+        if (session.backend !== context.api.baseUrl) {
+            throw new Error(
+                `This edit belongs to ${session.backend}. Set ` +
+                'verishift.apiBaseUrl back to submit it.');
         }
         const source = lf(document.getText());
         if (source === lf(session.base)) {
@@ -196,6 +217,7 @@ export function registerReview(context: CommandContext): vscode.Disposable[] {
             expected_candidate_sha256: candidateSha(session.base)
         });
         session.base = source;
+        await publishEdits();
         await context.refresh();
 
         if (result.reverification === 'queued') {

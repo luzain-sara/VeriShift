@@ -8,6 +8,19 @@ Use VeriShift's COBOL-to-Python modernization from inside VS Code.
 - For translation and verification: a backend with a Gemini key and Docker.
   Without them you can still save, view, compare and reject runs.
 
+## Install
+
+```powershell
+code --install-extension verishift-connect-0.2.0.vsix --force
+```
+
+Then run **Developer: Reload Window**.
+
+## Try it without a backend
+
+`npm.cmd run mock-backend` starts a pretend backend on port 8000. Nothing it
+shows is real. In PowerShell use `npm.cmd`, not `npm`, if scripts are disabled.
+
 ## Using it
 
 1. Open the **VeriShift** view in the Activity Bar.
@@ -30,6 +43,21 @@ Use VeriShift's COBOL-to-Python modernization from inside VS Code.
 After **Edit Python**, change the copy and click the upload button at the top
 right of the editor. The old results are cleared and the new version has to be
 verified again.
+
+## What is kept between restarts
+
+Your reviewer name, the access token and unsubmitted **Edit Python** copies.
+Runs, projects, deployments and jobs are kept by the backend. A mainframe
+sign-in test is not kept: run it again.
+
+## If something does not work
+
+| You see | Do this |
+|---|---|
+| Backend not reachable | Start the backend; check `verishift.apiBaseUrl` |
+| Access token needed | **VeriShift: Set Access Token** |
+| This backend has no deployment support | The backend lacks the deployment routes |
+| Not deployed | Read the reasons: usually the run is not accepted, or was not really executed |
 
 ## Settings
 

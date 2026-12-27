@@ -2,7 +2,7 @@
   "name": "verishift-connect",
   "displayName": "VeriShift Connect",
   "description": "VS Code extension for VeriShift code verification and review workflows.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "team-nova",
   "engines": {
     "vscode": "^1.85.0"

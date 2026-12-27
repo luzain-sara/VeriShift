@@ -128,4 +128,6 @@ test('failed and out-of-date results are not shown as success', () => {
     assert.match(text, /results: MISMATCH/);
     assert.match(text, /expected "10.00", got "1.00"/);
     assert.match(text, /cut off by the backend/);
+    assert.match(jobText({ ...job, environment: 'stand-in' }),
+        /stand-in \(NOT a real mainframe\)/);
 });

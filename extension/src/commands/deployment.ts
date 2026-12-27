@@ -2,7 +2,11 @@ import * as vscode from 'vscode';
 import { ApiError } from '../api/request';
 import { Deployment, Job } from '../models/deployment';
 import { candidateSha } from '../services/candidate';
-import { deploymentStatus, isRunning } from '../services/deploymentReport';
+import {
+    deploymentStatus,
+    environmentLabel,
+    isRunning
+} from '../services/deploymentReport';
 import { MainframeViews } from '../views/MainframeProvider';
 import { CommandContext } from './context';
 
@@ -44,6 +48,7 @@ export function registerDeployment(
             `Upload run ${planned.run_id} to ${planned.host}?`,
             [
                 `Deployment ${planned.id}, requested by ${planned.requested_by}`,
+                `Environment: ${environmentLabel(planned.environment)}`,
                 'Contents: candidate.py (the approved Python)',
                 `Candidate sha256: ${planned.candidate_sha256}`,
                 `Destination: a new folder under ${uss_root ?? '(unknown)'}. ` +
@@ -149,7 +154,8 @@ export function registerDeployment(
         if (!testCaseId || !await confirm(
             `Run ${testCaseId} on ${deployment.host}?`,
             `A job runs ${deployment.directory}/candidate.py. Its output is ` +
-            'compared with the COBOL results from the sandbox.',
+            'compared with the COBOL results from the sandbox.\n' +
+            `Environment: ${environmentLabel(deployment.environment)}`,
             'Submit job')) {
             return;
         }
@@ -227,7 +233,8 @@ export function registerDeployment(
             { title: 'Submit which JCL member?', ignoreFocusOut: true });
         if (!member || !await confirm(
             `Submit ${member}?`,
-            'The job does whatever this member says on the mainframe.',
+            'The job does whatever this member says on the mainframe.\n' +
+            `Environment: ${environmentLabel(capabilities.environment)}`,
             'Submit job')) {
             return;
         }

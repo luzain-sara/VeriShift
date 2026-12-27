@@ -114,7 +114,15 @@ export function activate(context: vscode.ExtensionContext): void {
             'verishift.refreshMainframe', () => mainframe.refresh()),
         vscode.window.createTreeView(
             'verishift.projects', { treeDataProvider: projects }),
-        ...registerReview(commands),
+        ...registerReview(commands, context.workspaceState),
+        // A different backend has different runs, projects and mainframe.
+        vscode.workspace.onDidChangeConfiguration((event) => {
+            if (event.affectsConfiguration('verishift.apiBaseUrl')) {
+                void runsProvider.refresh();
+                projects.refresh();
+                mainframe.refresh();
+            }
+        }),
         ...registerConnection(commands, context.secrets),
         vscode.workspace.registerTextDocumentContentProvider(
             RunSourceProvider.scheme, documents),
