@@ -169,7 +169,13 @@ def main() -> int:
                     time.sleep(0.5)
                 assert run["status"] == "completed", run["status"]
                 assert len(posts) == 1, f"a double click sent {len(posts)} requests: {posts}"
-                return done.inner_text()
+                view = api(f"/api/runs/{state['run']}/evidence")
+                execution = view["execution"]
+                assert execution["status"] == "real_sandbox" and execution["coverage"] == "complete", execution
+                cases = view["verification"]["cases"]
+                assert cases and all(c["cobol"]["stdout"] and c["python"]["stdout"] for c in cases), "no program output"
+                return (f"{done.inner_text()}; execution={execution['status']} "
+                        f"{execution['cases_executed']}/{execution['cases_total']}")
 
             def first_verification():
                 state["run"] = create_run("acctpost")
@@ -270,6 +276,9 @@ def main() -> int:
                 open_review()
                 expect(accept()).to_be_disabled()
                 expect(page.get_by_text("Accept is unavailable:")).to_be_visible()
+                page.goto(f"{base}/assurance?run={state['run']}")
+                expect(page.get_by_text("COBOL Execution")).to_be_visible()
+                expect(page.get_by_text("Python Execution")).to_be_visible()
                 page.screenshot(path=str(shots / "4-defect.png"))
                 return text
 

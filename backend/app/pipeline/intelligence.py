@@ -43,6 +43,9 @@ def _transport_failure(error: Exception) -> bool:
     return isinstance(error, (TimeoutError, ConnectionError, TransportError))
 
 
+GEMINI_API_URL = "https://generativelanguage.googleapis.com/"
+
+
 class GoogleGeminiGateway:
     """Official SDK adapter with bounded in-memory cache and explicitly budgeted retries."""
     def __init__(self, *, model: str | None = None, client: Any = None,
@@ -70,7 +73,10 @@ class GoogleGeminiGateway:
                 raise IntelligenceError("configuration", "Set GEMINI_API_KEY in the trusted backend environment.")
             try:
                 from google import genai
-                client = genai.Client(api_key=key, http_options={"retry_options": {"attempts": 1}})
+                # the address is fixed: the SDK would otherwise let GOOGLE_GEMINI_BASE_URL (or the Vertex
+                # switch) choose where the key is sent
+                client = genai.Client(api_key=key, vertexai=False,
+                                      http_options={"base_url": GEMINI_API_URL, "retry_options": {"attempts": 1}})
             except ImportError:
                 raise IntelligenceError("dependency", "Install google-genai==1.55.0 for live Gemini access.") from None
             except Exception:
