@@ -113,7 +113,26 @@ The OpenAPI entry of each route lists the codes it can answer.
 | `GET /api/mainframe/datasets` | allowed datasets |
 | `GET /api/mainframe/datasets/{dataset}/members` | members of one |
 
-This is a direct z/OSMF REST integration. Zowe CLI and the Zowe SDKs are not used.
+These four are reads; the default provider calls z/OSMF REST directly and `zowe` goes through the adapter ([ZOWE.md](ZOWE.md)).
+
+### Deployment, remote runs and jobs (Zowe provider only)
+
+Workflow and payloads: [MAINFRAME_ROUNDTRIP.md](MAINFRAME_ROUNDTRIP.md).
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/mainframe/capabilities` | is deployment, remote Python or JCL submission configured |
+| `GET /api/mainframe/uss` | list a folder under the USS root |
+| `POST /api/runs/{run_id}/deployments` | plan a deployment (uploads nothing) |
+| `GET /api/runs/{run_id}/deployments` | a run's deployment records |
+| `GET /api/deployments/{deployment_id}` | one record |
+| `POST /api/deployments/{deployment_id}/approve` | explicit approval: upload and read back |
+| `POST /api/deployments/{deployment_id}/verify` | check the deployed file again |
+| `POST /api/deployments/{deployment_id}/executions` | run one verified test case on z/OS |
+| `POST /api/mainframe/jobs` | submit an allowlisted JCL member |
+| `GET /api/mainframe/jobs` | job records, newest first |
+| `GET /api/mainframe/jobs/{job_id}` | one job |
+| `POST /api/mainframe/jobs/{job_id}/refresh` | poll; collect spool and parity when ended |
 
 ## 4. Workflows
 

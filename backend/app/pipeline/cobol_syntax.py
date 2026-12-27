@@ -74,8 +74,15 @@ class Program:
     has_redefines: bool = False
 
 
+MAX_PICTURE = 1_000
+
+
 def _picture(text: str) -> tuple[str, bool, int, int]:
-    expanded = re.sub(r"(.)\((\d{1,4})\)", lambda m: m.group(1) * min(int(m.group(2)), 1000), text.upper())
+    # Uploaded source is untrusted: bound the expanded size before building it.
+    repeat = r"(.)\((\d{1,4})\)"
+    if len(text) > MAX_PICTURE or sum(int(n) for _, n in re.findall(repeat, text)) > MAX_PICTURE:
+        return "other", False, 0, 0
+    expanded = re.sub(repeat, lambda m: m.group(1) * int(m.group(2)), text.upper())
     if re.fullmatch(r"S?9*(V9*)?", expanded) and "9" in expanded:
         whole, _, fraction = expanded.lstrip("S").partition("V")
         return "numeric", expanded.startswith("S"), len(whole), len(fraction)
@@ -84,8 +91,8 @@ def _picture(text: str) -> tuple[str, bool, int, int]:
     if expanded.count("+") > 1 or expanded.count("-") > 1:
         # Floating sign: the first symbol holds the sign, each further one a digit. Floating past the
         # decimal point, or mixed with other editing, is not modelled.
-        floating = re.fullmatch(r"(([+-])(?:\2|,)*\2(?:\2|,)*)(9*)(\.9*)?", expanded)
-        if not floating:
+        floating = re.fullmatch(r"(([+-])(?:\2|,)*)(9*)(\.9*)?", expanded)  # linear: no backtracking
+        if not floating or floating.group(1).count(floating.group(2)) < 2:
             return "other", False, 0, 0
         run, sign, nines, fraction = floating.groups()
         return "edited", True, run.count(sign) - 1 + len(nines), len((fraction or "")[1:])

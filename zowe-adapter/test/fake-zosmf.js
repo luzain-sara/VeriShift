@@ -21,6 +21,12 @@ function handler(state) {
     const expected = `Basic ${Buffer.from(`${USER}:${PASSWORD}`).toString("base64")}`;
     if (path === "/zosmf/info") return send(200, { zosmf_version: "27" });
     if (request.headers.authorization !== expected) return send(401, {});
+    if (path.startsWith("/zosmf/restfiles/fs") || path.startsWith("/zosmf/restjobs/")) {
+      const chunks = [];
+      request.on("data", (chunk) => chunks.push(chunk));
+      request.on("end", () => roundtrip(state, request, url, path, Buffer.concat(chunks), send));
+      return;
+    }
     const names = Object.keys(MEMBERS);
     let items;
     if (path === "/zosmf/restfiles/ds") {
@@ -34,6 +40,60 @@ function handler(state) {
     }
     return send(200, { items, returnedRows: items.length, moreRows: state.moreRows ?? false });
   };
+}
+
+/* USS files and jobs, in memory. A submitted BPXBATCH job runs nothing: it "writes" state.stdout. */
+function roundtrip(state, request, url, path, body, send) {
+  state.folders ??= new Set(["/u/veri"]);
+  state.files ??= new Map();
+  state.jobs ??= [];
+  if (path.startsWith("/zosmf/restfiles/fs")) {
+    const listed = url.searchParams.get("path");
+    if (listed !== null) {
+      if (!state.folders.has(listed)) return send(404, {});
+      const items = [...state.folders, ...state.files.keys()]
+        .filter((p) => p !== listed && p.slice(0, p.lastIndexOf("/")) === listed)
+        .map((p) => ({
+          name: p.slice(listed.length + 1), mode: state.folders.has(p) ? "drwxr-x---" : "-rw-r-----",
+          size: state.files.get(p)?.length ?? 0,
+        }));
+      return send(200, { items, returnedRows: items.length, totalRows: items.length });
+    }
+    const target = "/" + path.slice("/zosmf/restfiles/fs".length).replace(/^\/+/, "");
+    if (request.method === "POST") {
+      if (state.folders.has(target) || !state.folders.has(target.slice(0, target.lastIndexOf("/")))) return send(400, {});
+      state.folders.add(target);
+      return send(201, "");
+    }
+    if (request.method === "PUT") {
+      // A JSON body is a utility request (the SDK tags uploads with chtag), not file content.
+      if (request.headers["content-type"] === "application/json") return send(200, {});
+      state.files.set(target, body);
+      return send(201, "");
+    }
+    const data = state.files.get(target);
+    if (data === undefined) return send(404, {});
+    return send(200, state.corrupt ? Buffer.concat([data, Buffer.from("x")]) : data);
+  }
+  if (request.method === "PUT") {
+    const text = body.toString("utf8");
+    const jobname = /^\/\/(\S+) +JOB /.exec(text)?.[1] ?? "MEMBERJB";
+    const job = { jobname, jobid: `JOB${String(state.jobs.length + 1).padStart(5, "0")}`, jcl: text };
+    state.jobs.push(job);
+    const work = /\nSH (\S+)\/run\.sh\n/.exec(text)?.[1];
+    if (work) state.files.set(`${work}/stdout.txt`, Buffer.from(state.stdout ?? ""))
+      .set(`${work}/stderr.txt`, Buffer.alloc(0));
+    return send(201, { jobname: job.jobname, jobid: job.jobid, status: "INPUT", retcode: null });
+  }
+  const [, , , , jobname, jobid, files, id, records] = path.split("/");
+  const job = state.jobs.find((j) => j.jobname === jobname && j.jobid === jobid);
+  if (!job) return send(404, {});
+  if (records) return send(200, "IEF403I STARTED\n");
+  if (files && !id) return send(200, [{ id: 2, jobname, jobid, ddname: "JESMSGLG", stepname: "JES2" }]);
+  return send(200, {
+    jobname, jobid, status: state.jobStatus ?? "OUTPUT",
+    retcode: state.jobStatus ? null : state.retcode ?? "CC 0000",
+  });
 }
 
 module.exports = { handler, MEMBERS, USER, PASSWORD };

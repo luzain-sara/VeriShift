@@ -135,6 +135,9 @@ def input_model(program: Program) -> tuple[dict, int]:
     return found, len(order)
 
 
+MAX_NODES = 5_000
+
+
 class _Line:
     def __init__(self, program: Program):
         if program.unreliable or program.has_redefines or program.problems:
@@ -142,6 +145,7 @@ class _Line:
         if len(program.paragraphs) != 1:
             raise _Unsupported("only single-paragraph, single-record programs are supported")
         self.program = program
+        self.spent = 0
         self.top: list[Statement] = program.paragraphs[0][1]
         self.every = list(_nested(self.top))
         if any(t.kind == "word" and t.upper in ("ADVANCING", "UPON")
@@ -184,7 +188,14 @@ class _Line:
         return {"integer_digits": item.digits, "scale": item.decimals, "signed": item.signed,
                 "rounding": "ROUND_HALF_UP" if rounded else "ROUND_DOWN"}
 
+    def spend(self) -> None:
+        """Items that reuse each other expand exponentially, so the whole program has one budget."""
+        self.spent += 1
+        if self.spent > MAX_NODES:
+            raise _Unsupported("the arithmetic is too large to derive a contract from")
+
     def operand(self, node, at: int, used: dict, depth: int) -> dict:
+        self.spend()
         name = node.get("var")
         if name is None:
             constant = _constant(node)
@@ -236,10 +247,11 @@ class _Line:
             parts = [node["left"], node["right"]]
         else:
             parts, pending = [], [node]
-            while pending:
-                part = pending.pop(0)
+            while pending:  # linear, and charged: a long expression is untrusted input
+                self.spend()
+                part = pending.pop()
                 if part.get("op") == node["op"]:
-                    pending = [part["left"], part["right"], *pending]
+                    pending += [part["right"], part["left"]]
                 else:
                     parts.append(part)
         return {"operation": operation, "operands": [self.operand(p, at, used, depth) for p in parts],

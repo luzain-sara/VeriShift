@@ -632,7 +632,119 @@ AI_USAGE_HEADER = {
 # ---------- which route returns what ----------
 
 # Success bodies of routes that declare no response model. A tuple means "one of"; [X] a list of X.
+# ---------- deployment, remote runs and jobs ----------
+
+class Capabilities(BaseModel):
+    provider: Optional[str]
+    environment: Optional[str] = Field(..., description="the operator's label; 'stand-in' is not a mainframe")
+    deploy: bool
+    run_python: bool
+    uss_root: Optional[str]
+    jcl_members: list[str]
+    problem: Optional[str]
+
+
+class UssEntry(BaseModel):
+    name: str
+    type: str
+    size: int
+
+
+class UssListing(BaseModel):
+    path: str
+    entries: list[UssEntry]
+    truncated: bool
+
+
+class DeployedFile(BaseModel):
+    name: str
+    sha256: str
+    size: int
+
+
+class Integrity(BaseModel):
+    result: Literal["match", "mismatch"]
+    checked_at: str
+
+
+class Deployment(BaseModel):
+    id: int
+    run_id: int
+    snapshot_id: Optional[int]
+    status: Literal["planned", "deploying", "deployed", "integrity_failed", "failed"]
+    cobol_sha256: str
+    candidate_sha256: str
+    suite_sha256: str
+    evidence_sha256: str
+    host: str
+    environment: str
+    directory: Optional[str]
+    files: list[DeployedFile]
+    integrity: Optional[Integrity]
+    requested_by: str
+    approved_by: Optional[str]
+    error_code: Optional[str]
+    created_at: str
+    decided_at: Optional[str]
+    current: bool = Field(..., description="false: the run's candidate, suite or evidence changed since")
+
+
+class SpoolFile(BaseModel):
+    stepname: str
+    ddname: str
+    content: str
+    truncated: bool
+
+
+class ParityDiff(BaseModel):
+    channel: str
+    line: Optional[int]
+    expected: Optional[str]
+    actual: Optional[str]
+
+
+class Parity(BaseModel):
+    verdict: Literal["match", "mismatch", "error"]
+    channels: list[str]
+    diffs: list[ParityDiff]
+    diff_count: int
+
+
+class Job(BaseModel):
+    id: int
+    kind: Literal["python", "jcl_member"]
+    deployment_id: Optional[int]
+    test_case_id: Optional[str]
+    member: Optional[str]
+    environment: str
+    jobname: Optional[str]
+    jobid: Optional[str]
+    status: Literal["submitting", "submitted", "active", "finished", "failed"]
+    retcode: Optional[str]
+    spool: list[SpoolFile]
+    parity: Optional[Parity]
+    requested_by: str
+    error_code: Optional[str]
+    created_at: str
+    finished_at: Optional[str]
+
+
+_DEPLOYMENT = "/api/deployments/{deployment_id}"
+_JOB = "/api/mainframe/jobs/{job_id}"
+
 RESPONSES: dict[tuple[str, str], Any] = {
+    ("get", "/api/mainframe/capabilities"): Capabilities,
+    ("get", "/api/mainframe/uss"): UssListing,
+    ("post", "/api/runs/{run_id}/deployments"): Deployment,
+    ("get", "/api/runs/{run_id}/deployments"): [Deployment],
+    ("get", _DEPLOYMENT): Deployment,
+    ("post", _DEPLOYMENT + "/approve"): Deployment,
+    ("post", _DEPLOYMENT + "/verify"): Deployment,
+    ("post", _DEPLOYMENT + "/executions"): Job,
+    ("post", "/api/mainframe/jobs"): Job,
+    ("get", "/api/mainframe/jobs"): [Job],
+    ("get", _JOB): Job,
+    ("post", _JOB + "/refresh"): Job,
     ("get", "/api/health"): Health,
     ("get", "/api/runs/{run_id}/progress"): ProgressResponse,
     ("get", "/api/runs/{run_id}/evidence"): EvidenceView,
@@ -694,6 +806,8 @@ _FILE = [*_SNAPSHOT, "file_not_found"]
 _MAINFRAME = {502: ["mainframe_auth_failed", "mainframe_tls_failed", "mainframe_unreachable", "mainframe_error",
                     "mainframe_response_too_large"], 503: ["mainframe_not_configured"], 504: ["mainframe_timeout"]}
 _RUN = ["run_not_found"]
+# what the mainframe can refuse on the USS and job routes, besides _MAINFRAME
+_REMOTE = {403: ["path_not_allowed", "jcl_not_allowed"], 404: ["mainframe_not_found"], 422: ["invalid_dataset"]}
 _OPEN = [*_RUN, "proposal_not_found"]
 
 # v2 routes: {"detail": {"code": ...}}.
@@ -745,6 +859,24 @@ CODES: dict[tuple[str, str], dict[int, list[str]]] = {
         404: _OPEN, 409: ["proposal_not_open", "run_not_ready", "stale_candidate", "stale_proposal"]},
     ("post", "/api/runs/{run_id}/repair-proposals/{proposal_id}/reject"): {404: _OPEN, 409: ["proposal_not_open"]},
     ("post", "/api/runs/{run_id}/repair-proposals/{proposal_id}/cancel"): {404: _OPEN, 409: ["proposal_not_open"]},
+    ("get", "/api/mainframe/uss"): {**_MAINFRAME, **_REMOTE},
+    ("post", "/api/runs/{run_id}/deployments"): {
+        **_MAINFRAME, 404: _RUN, 409: ["stale_candidate", "not_deployable"]},
+    ("get", "/api/runs/{run_id}/deployments"): {404: _RUN},
+    ("get", "/api/deployments/{deployment_id}"): {404: ["deployment_not_found"]},
+    ("post", "/api/deployments/{deployment_id}/approve"): {
+        **_MAINFRAME, 404: ["deployment_not_found", "mainframe_not_found"],
+        409: ["deployment_not_planned", "stale_candidate", "not_deployable", "uss_folder_not_created"],
+        502: [*_MAINFRAME[502], "integrity_failed"]},
+    ("post", "/api/deployments/{deployment_id}/verify"): {
+        **_MAINFRAME, 404: ["deployment_not_found", "mainframe_not_found"], 409: ["deployment_not_deployed"]},
+    ("post", "/api/deployments/{deployment_id}/executions"): {
+        **_MAINFRAME, 404: ["deployment_not_found", "test_case_not_found", "mainframe_not_found"],
+        409: ["deployment_not_deployed", "not_deployable", "integrity_failed", "uss_folder_not_created"],
+        422: ["unsupported_test_case", "uss_path_too_long"], 502: [*_MAINFRAME[502], "integrity_failed"]},
+    ("post", "/api/mainframe/jobs"): {**_MAINFRAME, 403: ["jcl_not_allowed"], 404: ["mainframe_not_found"]},
+    ("get", "/api/mainframe/jobs/{job_id}"): {404: ["job_not_found"]},
+    ("post", "/api/mainframe/jobs/{job_id}/refresh"): {**_MAINFRAME, 404: ["job_not_found", "mainframe_not_found"]},
     ("post", "/api/mainframe/test"): _MAINFRAME,
     ("get", "/api/mainframe/datasets"): _MAINFRAME,
     ("get", "/api/mainframe/datasets/{dataset}/members"): {

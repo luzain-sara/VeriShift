@@ -1,12 +1,15 @@
 # Zowe SDK adapter
 
-VeriShift reaches a mainframe in one of two separate ways. Both are read-only and serve the same API routes
+VeriShift reaches a mainframe in one of two separate ways. Both serve the same read-only dataset routes
 (`/api/mainframe/*`, `POST /api/projects/{id}/import-zosmf`):
 
 | `VERISHIFT_MAINFRAME_PROVIDER` | Path | Credentials live in |
 |---|---|---|
 | `zosmf` (default) | backend → z/OSMF REST | backend environment (`API_V2.md`) |
 | `zowe` | backend → local adapter → official Zowe Node SDK → z/OSMF | the adapter only |
+
+Only the Zowe way can deploy to USS and submit jobs, and only when configured: see
+[MAINFRAME_ROUNDTRIP.md](MAINFRAME_ROUNDTRIP.md).
 
 **Status: tested with the real SDK against a local stand-in z/OSMF. It has never contacted a mainframe.**
 VeriShift Connect's mainframe screens are not implemented by this.

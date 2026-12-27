@@ -1,12 +1,15 @@
 "use strict";
-/* Read-only z/OSMF access through the Zowe SDK, for the VeriShift backend on the same machine.
- * Four fixed operations, all reads. The mainframe credentials stay in this process. Error answers
+/* z/OSMF access through the Zowe SDK, for the VeriShift backend on the same machine.
+ * Fixed operations only. Dataset operations are reads. USS writes and job submission (roundtrip.js) are
+ * off unless configured. The mainframe credentials stay in this process. Error answers
  * are a code only: SDK messages can name hosts, users and headers and are never passed on or logged. */
 const crypto = require("node:crypto");
 const http = require("node:http");
 const imperative = require("@zowe/imperative");
 const { List, Get } = require("@zowe/zos-files-for-zowe-sdk");
 const { CheckStatus } = require("@zowe/zosmf-for-zowe-sdk");
+const { Refusal } = require("./refusal");
+const { roundtrip } = require("./roundtrip");
 
 const QUALIFIER = "[A-Z#$@][A-Z0-9#$@-]{0,7}";
 const DATASET = new RegExp(`^${QUALIFIER}(\\.${QUALIFIER})*$`);
@@ -14,6 +17,8 @@ const MEMBER = /^[A-Z#$@][A-Z0-9#$@]{0,7}$/;
 const MAX_ITEMS = 500;
 const MAX_MEMBER_BYTES = 1_000_000;
 const MAX_REQUEST_BYTES = 4096;
+const MAX_UPLOAD_REQUEST_BYTES = 6_000_000;
+const UPLOADS = new Set(["/v1/uss/create", "/v1/jobs/run-python"]);
 const MAX_ACTIVE = 4;
 const TLS_CODES = /CERT|SSL|TLS|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_OSSL/i;
 // The SDK's own logger prints failed responses, including whatever the server echoed back. Keep it quiet.
@@ -21,14 +26,6 @@ const quiet = new Proxy({}, { get: () => () => "" });
 imperative.Logger.getLoggerCategory = () => quiet;
 const TIMEOUT_CODES = /ETIMEDOUT|ESOCKETTIMEDOUT|ECONNABORTED/;
 const NETWORK_CODES = /ECONNREFUSED|ENOTFOUND|ECONNRESET|EHOSTUNREACH|ENETUNREACH|EAI_AGAIN|EPIPE/;
-
-class Refusal extends Error {
-  constructor(status, code) {
-    super(code);
-    this.status = status;
-    this.code = code;
-  }
-}
 
 /** One code for an SDK failure, from its structured fields only. */
 function classify(error) {
@@ -159,12 +156,15 @@ function operations({ session, allowed, encoding }) {
   };
 }
 
-function createServer({ token, session, allowed, encoding, log = console.log }) {
+function createServer({ token, session, allowed, encoding, ussRoot, python, jobCard, jcl, environment, log = console.log }) {
   if (typeof token !== "string" || token.length < 16) throw new Error("the service token needs at least 16 characters");
   if (!allowed.length || !allowed.every((p) => DATASET.test(p.replace(/\.\*\*$/, "")))) {
     throw new Error("the dataset allowlist needs names, each optionally ending in .**");
   }
-  const routes = operations({ session, allowed, encoding });
+  const routes = {
+    ...operations({ session, allowed, encoding }),
+    ...roundtrip({ session, ussRoot, python, jobCard, jcl, environment }),
+  };
   const digest = (value) => crypto.createHash("sha256").update(value).digest();
   const expected = digest(`Bearer ${token}`);
   let active = 0;
@@ -190,7 +190,7 @@ function createServer({ token, session, allowed, encoding, log = console.log }) 
         const chunks = [];
         let size = 0;
         for await (const chunk of request) {
-          if ((size += chunk.length) > MAX_REQUEST_BYTES) throw new Refusal(413, "invalid_request");
+          if ((size += chunk.length) > (UPLOADS.has(request.url) ? MAX_UPLOAD_REQUEST_BYTES : MAX_REQUEST_BYTES)) throw new Refusal(413, "invalid_request");
           chunks.push(chunk);
         }
         let body;

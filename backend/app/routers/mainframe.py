@@ -22,6 +22,8 @@ class DatasetSelection(BaseModel):
 
 class MainframeImport(BaseModel):
     sources: list[DatasetSelection] = Field(..., min_length=1, max_length=20)
+    resolve_copybooks: bool = Field(default=False, description="fetch only the copybooks the programs COPY, "
+                                    "searching the copybook sources in order")
 
 
 def _call(function, *args):
@@ -71,7 +73,8 @@ def import_members(project_id: ProjectId, body: MainframeImport, response: Respo
     with db.connect() as c:
         store.get_project(c, project_id)
     connection = _call(zosmf.profile)
-    records = _call(zosmf.fetch_sources, connection, [(s.dataset, s.members, s.kind) for s in body.sources])
+    records = _call(zosmf.fetch_sources, connection, [(s.dataset, s.members, s.kind) for s in body.sources],
+                    body.resolve_copybooks)
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
         snapshot, created = store.add_snapshot(c, project_id, records)

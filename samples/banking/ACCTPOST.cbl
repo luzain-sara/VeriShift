@@ -1,0 +1,76 @@
+      >>SOURCE FORMAT FREE
+*> Account transaction posting. Original work written for the VeriShift repository.
+*> Input per line: TYPE|AMOUNT  (D deposit, W withdrawal, T transfer to savings), ending with END.
+IDENTIFICATION DIVISION.
+PROGRAM-ID. ACCTPOST.
+
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+COPY BANK-LIMITS.
+COPY TXN-RECORD.
+
+PROCEDURE DIVISION.
+MAIN-PARA.
+    MOVE WS-OPENING-BALANCE TO WS-BALANCE
+    PERFORM UNTIL WS-LINE = "END"
+        ACCEPT WS-LINE
+        IF WS-LINE NOT = "END"
+            PERFORM HANDLE-TXN
+        END-IF
+    END-PERFORM
+    DISPLAY "TRANSACTIONS|" WS-COUNT
+    STOP RUN.
+
+HANDLE-TXN.
+    MOVE SPACES TO WS-TYPE WS-AMT-TEXT
+    UNSTRING WS-LINE DELIMITED BY "|"
+        INTO WS-TYPE WS-AMT-TEXT
+    END-UNSTRING
+    MOVE ZERO TO WS-FEE
+    MOVE "OK" TO WS-STATUS
+    IF FUNCTION TEST-NUMVAL(WS-AMT-TEXT) NOT = ZERO
+        MOVE "BAD-AMOUNT" TO WS-STATUS
+    ELSE
+        COMPUTE WS-AMT = FUNCTION NUMVAL(WS-AMT-TEXT)
+        IF WS-AMT <= 0 OR WS-AMT > WS-MAX-AMOUNT
+            MOVE "BAD-AMOUNT" TO WS-STATUS
+        END-IF
+    END-IF
+    IF WS-STATUS = "OK"
+        PERFORM POST-TXN
+    END-IF
+    MOVE WS-FEE TO WS-FEE-OUT
+    MOVE WS-BALANCE TO WS-BAL-OUT
+    MOVE WS-SAVINGS TO WS-SAV-OUT
+    DISPLAY "RESULT|" WS-TYPE "|" FUNCTION TRIM(WS-STATUS) "|" FUNCTION TRIM(WS-FEE-OUT)
+        "|" FUNCTION TRIM(WS-BAL-OUT) "|" FUNCTION TRIM(WS-SAV-OUT)
+    ADD 1 TO WS-COUNT.
+
+POST-TXN.
+    IF WS-TYPE = "D"
+        ADD WS-AMT TO WS-BALANCE
+    ELSE
+        IF WS-TYPE = "W"
+            IF WS-AMT > WS-FEE-THRESHOLD
+                COMPUTE WS-FEE ROUNDED = WS-AMT * WS-FEE-PERCENT / 100
+            END-IF
+            COMPUTE WS-NEEDED = WS-AMT + WS-FEE
+            IF WS-NEEDED > WS-BALANCE
+                MOVE "NO-FUNDS" TO WS-STATUS
+                MOVE ZERO TO WS-FEE
+            ELSE
+                SUBTRACT WS-NEEDED FROM WS-BALANCE
+            END-IF
+        ELSE
+            IF WS-TYPE = "T"
+                IF WS-AMT > WS-BALANCE
+                    MOVE "NO-FUNDS" TO WS-STATUS
+                ELSE
+                    SUBTRACT WS-AMT FROM WS-BALANCE
+                    ADD WS-AMT TO WS-SAVINGS
+                END-IF
+            ELSE
+                MOVE "BAD-TYPE" TO WS-STATUS
+            END-IF
+        END-IF
+    END-IF.

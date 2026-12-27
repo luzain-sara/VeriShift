@@ -27,6 +27,13 @@ _ERRORS = {
     "timeout": (504, "mainframe_timeout", "z/OSMF did not answer in time"),
     "unreachable": (502, "mainframe_unreachable", "z/OSMF could not be reached"),
     "too_large": (502, "mainframe_response_too_large", "the response exceeds the size limit"),
+    "path_not_allowed": (403, "path_not_allowed", "the path is outside the adapter's USS folder"),
+    "jcl_not_allowed": (403, "jcl_not_allowed", "the JCL member is not on the adapter's allowlist"),
+    "uss_not_configured": (503, "mainframe_not_configured", "set ZOWE_ADAPTER_USS_ROOT on the adapter"),
+    "python_not_configured": (503, "mainframe_not_configured", "set ZOWE_ADAPTER_PYTHON on the adapter"),
+    "path_too_long": (422, "uss_path_too_long", "the USS folder path is too long for one JCL record"),
+    "folder_not_created": (409, "uss_folder_not_created", "the folder exists or its parent does not"),
+    "integrity_failed": (502, "integrity_failed", "an uploaded file did not read back unchanged"),
 }
 
 
@@ -77,7 +84,8 @@ def _call(connection, operation: str, body: dict, limit: int, deadline: float | 
         raise MainframeError(502, "mainframe_response_too_large", "the response exceeds the size limit")
     try:
         document = json.loads(raw)
-        connection.upstream[:] = [str(document["host"])]
+        if operation != "capabilities":
+            connection.upstream[:] = [str(document["host"])]
     except (ValueError, KeyError, TypeError, RecursionError):
         raise _unexpected() from None
     return document
@@ -131,3 +139,86 @@ def member_bytes(connection, dataset: str, member: str, limit: int, deadline: fl
     if len(content) > limit:
         raise MainframeError(502, "mainframe_response_too_large", "the response exceeds the size limit")
     return content
+
+
+# ---------- USS and jobs (adapter: roundtrip.js) ----------
+
+def _encoded(files: dict[str, bytes]) -> list[dict]:
+    return [{"name": name, "content_base64": base64.b64encode(data).decode("ascii")} for name, data in files.items()]
+
+
+def _operate(connection, operation: str, body: dict, limit: int = MAX_JSON_BYTES, seconds: float | None = None):
+    return _call(connection, operation, body, limit, time.monotonic() + seconds if seconds else None)
+
+
+def capabilities(connection) -> dict:
+    document = _operate(connection, "capabilities", {})
+    try:
+        return {"deploy": bool(document["deploy"]), "run_python": bool(document["run_python"]),
+                "environment": str(document["environment"]), "uss_root": document["uss_root"], "jcl_members": _names(document["jcl_members"])}
+    except KeyError:
+        raise _unexpected() from None
+
+
+def uss_list(connection, path: str) -> tuple[list[dict], bool]:
+    document = _operate(connection, "uss/list", {"path": path})
+    try:
+        entries = [{"name": str(e["name"]), "type": str(e["type"]), "size": int(e["size"])}
+                   for e in document["entries"]]
+        return entries, document["truncated"] is not False
+    except (KeyError, TypeError, ValueError):
+        raise _unexpected() from None
+
+
+def uss_file(connection, path: str) -> bytes:
+    document = _operate(connection, "uss/file", {"path": path}, MAX_JSON_BYTES)
+    try:
+        return base64.b64decode(document["content_base64"], validate=True)
+    except (ValueError, KeyError, TypeError):
+        raise _unexpected() from None
+
+
+def uss_create(connection, folder: str, files: dict[str, bytes], seconds: float) -> tuple[str, list[dict]]:
+    document = _operate(connection, "uss/create", {"folder": folder, "files": _encoded(files)}, seconds=seconds)
+    try:
+        stored = [{"name": str(f["name"]), "sha256": str(f["sha256"]), "size": int(f["size"]),
+                   "intact": f["intact"] is True} for f in document["files"]]
+        return str(document["directory"]), stored
+    except (KeyError, TypeError, ValueError):
+        raise _unexpected() from None
+
+
+def _job(document: dict) -> tuple[str, str]:
+    try:
+        return str(document["jobname"]), str(document["jobid"])
+    except KeyError:
+        raise _unexpected() from None
+
+
+def run_python(connection, folder: str, run: str, jobname: str, stdin: str, files: dict[str, str],
+               seconds: float) -> tuple[str, str]:
+    body = {"folder": folder, "run": run, "jobname": jobname,
+            "stdin_base64": base64.b64encode(stdin.encode("utf-8")).decode("ascii"),
+            "files": _encoded({name: text.encode("utf-8") for name, text in files.items()})}
+    return _job(_operate(connection, "jobs/run-python", body, seconds=seconds))
+
+
+def submit_member(connection, member: str) -> tuple[str, str]:
+    return _job(_operate(connection, "jobs/submit-member", {"member": member}))
+
+
+def job_status(connection, jobname: str, jobid: str) -> tuple[str, str | None]:
+    document = _operate(connection, "jobs/status", {"jobname": jobname, "jobid": jobid})
+    try:
+        return str(document["status"]), document["retcode"]
+    except KeyError:
+        raise _unexpected() from None
+
+
+def job_spool(connection, jobname: str, jobid: str) -> list[dict]:
+    document = _operate(connection, "jobs/spool", {"jobname": jobname, "jobid": jobid}, 13_000_000, 120)
+    try:
+        return [{"stepname": str(f["stepname"]), "ddname": str(f["ddname"]), "content": str(f["content"]),
+                 "truncated": f["truncated"] is True} for f in document["spool"]]
+    except (KeyError, TypeError):
+        raise _unexpected() from None

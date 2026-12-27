@@ -18,6 +18,7 @@ import urllib.parse
 import urllib.request
 
 from ..config import settings
+from .dependencies import copy_candidates, scan
 from .ingest import MAX_FILE_BYTES, MAX_FILES, MAX_TOTAL_BYTES, ImportRejected, validate_files
 from .net import read_limited
 
@@ -209,10 +210,17 @@ def list_members(connection: Profile, dataset: str, deadline: float | None = Non
     return _items(connection, f"/zosmf/restfiles/ds/{urllib.parse.quote(name, safe='.')}/member", "member", deadline)
 
 
-def fetch_sources(connection: Profile, sources: list[tuple[str, list[str] | None, str]]) -> list[dict]:
-    """sources: (dataset, members or None for all, "program" | "copybook"). Returns validated records."""
+def fetch_sources(connection: Profile, sources: list[tuple[str, list[str] | None, str]],
+                  resolve_copybooks: bool = False) -> list[dict]:
+    """sources: (dataset, members or None for all, "program" | "copybook"). Returns validated records.
+    With resolve_copybooks the copybook sources are libraries, searched in order for what is copied."""
     wanted = []
     deadline = time.monotonic() + IMPORT_SECONDS  # one limit for listing and retrieval together
+    libraries = [s for s in sources if s[2] == "copybook"] if resolve_copybooks else []
+    if libraries:
+        sources = [s for s in sources if s[2] != "copybook"]
+        if not sources:
+            raise ImportRejected([{"path": None, "reason": "resolving copybooks needs a program source"}])
     for dataset, members, kind in sources:
         name = _permitted(connection, dataset)
         names = members
@@ -224,7 +232,9 @@ def fetch_sources(connection: Profile, sources: list[tuple[str, list[str] | None
         if len(wanted) > MAX_FILES:
             raise ImportRejected([{"path": None, "reason": f"more than {MAX_FILES} members; name the ones needed"}])
     files, total = [], 0
-    for dataset, member, suffix in wanted:
+
+    def fetch(dataset: str, member: str, suffix: str) -> None:
+        nonlocal total
         if time.monotonic() > deadline:
             raise MainframeError(504, "mainframe_timeout", "the import did not finish in time")
         if connection.provider == "zowe":
@@ -242,4 +252,44 @@ def fetch_sources(connection: Profile, sources: list[tuple[str, list[str] | None
         except UnicodeDecodeError:
             content = body.decode("latin-1")  # z/OSMF text conversion defaults to ISO8859-1
         files.append((f"{dataset}/{member}{suffix}", content))
+
+    for item in wanted:
+        fetch(*item)
+    if libraries:
+        _fetch_copybooks(connection, libraries, files, fetch, deadline)
     return validate_files(files)
+
+
+def _fetch_copybooks(connection: Profile, libraries: list, files: list, fetch, deadline: float) -> None:
+    """Fetch what the files COPY, nested copies included. The first library holding a member wins,
+    as with a SYSLIB concatenation."""
+    listed: dict[str, list[str]] = {}
+
+    def members_of(dataset: str, named: list[str] | None) -> list[str]:
+        name = _permitted(connection, dataset)
+        if named is not None:
+            return [member_name(m) for m in named]
+        if name not in listed:
+            listed[name], truncated = list_members(connection, name, deadline)
+            if truncated:  # a member could be missed, and a later library would then win wrongly
+                raise ImportRejected([{"path": None, "reason": f"the member list of {name} was cut off"}])
+        return listed[name]
+
+    missing, position = set(), 0
+    while position < len(files):  # grows while copybooks bring in more
+        path, content = files[position]
+        position += 1
+        for name, _line, _problem in scan(content).copies:
+            member = name.upper()
+            if copy_candidates(name, [p for p, _ in files if p.endswith(".cpy")]) or not _MEMBER.fullmatch(member):
+                continue  # present, or not a member name: the dependency report explains the latter
+            found = next((d for d, named, _ in libraries if member in members_of(d, named)), None)
+            if found is None:
+                missing.add((member, path))
+                continue
+            fetch(_permitted(connection, found), member, ".cpy")
+            if len(files) > MAX_FILES:
+                raise ImportRejected([{"path": None, "reason": f"more than {MAX_FILES} members"}])
+    if missing:
+        raise ImportRejected([{"path": path, "reason": f"copybook {member} is in none of the libraries"}
+                              for member, path in sorted(missing)])

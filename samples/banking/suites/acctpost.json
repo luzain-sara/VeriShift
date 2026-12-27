@@ -1,0 +1,87 @@
+[
+ {
+  "id": "deposit",
+  "stdin": "D|250.00\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "withdraw",
+  "stdin": "W|200.00\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "fee-threshold",
+  "stdin": "W|500.00\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "fee-above",
+  "stdin": "W|500.01\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "fee-rounding",
+  "stdin": "W|500.40\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "exact-funds",
+  "stdin": "T|1000.00\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "one-cent-short",
+  "stdin": "T|1000.01\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "fee-pushes-over",
+  "stdin": "W|990.00\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "exact-with-fee",
+  "stdin": "D|12.50\nW|1000.00\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "zero",
+  "stdin": "D|0\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "negative",
+  "stdin": "W|-5.00\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "over-limit",
+  "stdin": "D|100000.01\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "at-limit",
+  "stdin": "D|100000.00\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "third-decimal",
+  "stdin": "D|1.239\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "bad-amount",
+  "stdin": "D|abc\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "bad-type",
+  "stdin": "X|10.00\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "repeated",
+  "stdin": "D|100.00\nW|600.00\nT|300.00\nW|300.00\nEND\n",
+  "origin": "initial"
+ }
+]

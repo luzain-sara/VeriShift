@@ -141,6 +141,47 @@ CREATE TABLE IF NOT EXISTS repair_proposals (
   decided_by TEXT,
   decided_at TEXT
 );
+CREATE TABLE IF NOT EXISTS deployments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  snapshot_id INTEGER,
+  status TEXT NOT NULL,
+  cobol_sha256 TEXT NOT NULL,
+  candidate_sha256 TEXT NOT NULL,
+  suite_sha256 TEXT NOT NULL,
+  evidence_sha256 TEXT NOT NULL,
+  host TEXT NOT NULL,
+  environment TEXT NOT NULL DEFAULT 'unlabelled',
+  folder TEXT NOT NULL,
+  directory TEXT,
+  files TEXT,
+  integrity TEXT,
+  requested_by TEXT NOT NULL,
+  approved_by TEXT,
+  error_code TEXT,
+  created_at TEXT NOT NULL,
+  decided_at TEXT
+);
+CREATE TABLE IF NOT EXISTS mainframe_jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  deployment_id INTEGER REFERENCES deployments(id) ON DELETE CASCADE,
+  test_case_id TEXT,
+  member TEXT,
+  environment TEXT NOT NULL DEFAULT 'unlabelled',
+  work TEXT,
+  jobname TEXT,
+  jobid TEXT,
+  status TEXT NOT NULL,
+  retcode TEXT,
+  spool TEXT,
+  expected TEXT,
+  parity TEXT,
+  requested_by TEXT NOT NULL,
+  error_code TEXT,
+  created_at TEXT NOT NULL,
+  finished_at TEXT
+);
 """
 JSON_COLS = ("business_rules", "verification", "mutation",
              "test_cases", "unsupported_constructs", "progress", "evidence", "source_map")
@@ -227,6 +268,10 @@ def init_db() -> None:
         # One backend process per database: a proposal still "generating" at startup was interrupted.
         c.execute("UPDATE repair_proposals SET status = 'failed', error_code = 'interrupted' "
                   "WHERE status = 'generating'")
+        # An interrupted upload or submission may or may not have reached the mainframe: never retried.
+        c.execute("UPDATE deployments SET status = 'failed', error_code = 'interrupted' WHERE status = 'deploying'")
+        c.execute("UPDATE mainframe_jobs SET status = 'failed', error_code = 'interrupted' "
+                  "WHERE status = 'submitting'")
 
 
 def row_to_dict(row: sqlite3.Row) -> dict:

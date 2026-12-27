@@ -1,0 +1,68 @@
+name: Engine validation (real Docker)
+
+on:
+  push:
+    branches: [feature/engine]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the pipeline tests read an earlier commit
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install dependencies and sandbox images
+        run: |
+          sudo apt-get update && sudo apt-get install -y acl
+          pip install -r backend/requirements.txt -r backend/requirements-core.txt
+          (cd zowe-adapter && npm ci --ignore-scripts)
+          sh sandbox/build.sh
+      - name: All backend tests, nothing skipped for Docker or Node
+        run: |
+          set +e
+          mkdir -p .integration
+          python -m pytest -q -rs backend/tests evaluation/test_independent_docker_evaluation.py --junitxml=tests.xml
+          code=$?
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          cases = list(ET.parse("tests.xml").getroot().iter("testcase"))
+          count = lambda tag: [c for c in cases if c.find(tag) is not None]
+          skipped, failed = count("skipped"), count("failure") + count("error")
+          why = "; ".join(f"{c.get('name')}: {c.find('skipped').get('message')}" for c in skipped)
+          print(f"::notice title=backend tests::ran={len(cases)} failed={len(failed)} skipped={len(skipped)} {why[:600]}")
+          for c in failed[:5]:
+              node = c.find("failure") if c.find("failure") is not None else c.find("error")
+              text = (node.get("message") or "") + " | " + (node.text or "")[-1500:]
+              print(f"::error title={c.get('classname')}.{c.get('name')}::" + text.replace("%", "%25").replace("\n", "%0A"))
+          bad = [c for c in skipped if not any(w in c.find("skipped").get("message", "") for w in ("dev database", "Windows"))]
+          raise SystemExit(1 if bad else 0)
+          PY
+          check=$?
+          exit $((code || check))
+      - name: Adapter tests
+        if: always()
+        run: cd zowe-adapter && npm test
+      - name: Compile the COBOL fixtures
+        if: always()
+        run: python tools/v2_compile_check.py
+      - name: Banking repository validation
+        if: always()
+        run: python tools/banking_validation.py --stand-in --report banking-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: engine-validation
+          path: |
+            banking-report.json
+            tests.xml
