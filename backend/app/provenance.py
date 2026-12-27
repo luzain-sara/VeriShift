@@ -37,6 +37,9 @@ def observed_mode(run: dict, evidence: Optional[EvidenceReport]) -> Optional[str
 def verification_state(run: dict) -> str:
     """What the current evidence shows about this candidate, whatever anyone decided about it:
     unverified, unavailable (nothing ran), mock, unattested, failed (mismatch), inconclusive or verified."""
+    # The seal is checked first: unsealed results are not counted as execution, which would read as "unavailable".
+    if run.get("evidence") is not None and not governance.server_generated(run):
+        return "unattested"  # uploaded or changed outside the pipeline, or stored before evidence was sealed
     execution = execution_summary(run)
     results = execution["verification"]
     if results is None:
@@ -45,8 +48,6 @@ def verification_state(run: dict) -> str:
         return "unavailable"
     if execution["status"] == "mock":
         return "mock"
-    if not governance.server_generated(run):
-        return "unattested"  # uploaded through the API, or stored before evidence was attested
     if results["mismatched"]:
         return "failed"
     if (run["status"] != "completed" or execution["coverage"] != "complete" or results["errored"]

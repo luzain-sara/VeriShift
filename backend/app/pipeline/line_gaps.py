@@ -14,7 +14,7 @@ from .contracts import (Budget, BudgetExceeded, Executor, GapResult, GeminiGatew
 from .gap_inputs import RecordInput, model, proposals, record_variants
 from .gap_inputs import read as read_inputs
 from .intelligence import IntelligenceError, TestProposals, _prompt
-from .turns import take_turns
+from .turns import keep_for_reverification, room_for_own_check, take_turns
 from .verification import compare, execute_checked, verify
 
 MAX_INPUTS = 60
@@ -69,6 +69,7 @@ def strengthen_lines(cobol_source: str, candidate: str, mutations: MutationArtif
         identifier = "G-" + hashlib.sha256(stdin.encode("utf-8")).hexdigest()[:16]
         if any(c.id == identifier for c in strengthened):
             return None  # already in the suite: not tried, and costs no proposal
+        keep_for_reverification(budget, mutations.report.mutants, len(cases), len(strengthened) - len(cases))
         budget.reserve(proposals=1)
         case = TestCase(id=identifier, stdin=stdin, origin="generated", rule_ids=mutant.rule_ids,
                         description=f"Target {mutant.id}: {why}"[:200])
@@ -137,11 +138,18 @@ def strengthen_lines(cobol_source: str, candidate: str, mutations: MutationArtif
         remaining.extend(f"{name}: proposal/execution/time budget exhausted; analysis incomplete"
                          for name in unfinished)
         remaining.append("Budget stopped analysis; surviving mutations named above were not fully examined")
+    added = len(strengthened) - len(cases)
     try:
-        checked = verify(cobol_source, candidate, strengthened, execute=execute, policy=policy, budget=budget)
-        if checked.mismatched:
+        checked = None  # with nothing added, the suite is the one the baseline already verified
+        if added and room_for_own_check(budget, mutations.report.mutants, len(strengthened), added):
+            checked = verify(cobol_source, candidate, strengthened, execute=execute, policy=policy, budget=budget)
+        elif added:
+            remaining.append("Strengthened-suite check left to the pipeline's re-verification (execution budget)")
+        if checked is None:
+            pass
+        elif checked.mismatched:
             remaining.append(f"candidate_defect: strengthened-suite reverification found {checked.mismatched} mismatch(es)")
-        if checked.errored:
+        if checked and checked.errored:
             remaining.append(f"Strengthened-suite reverification has {checked.errored} execution error(s)")
     except (BudgetExceeded, ValueError) as error:
         remaining.append(f"Strengthened-suite reverification incomplete ({type(error).__name__})")
