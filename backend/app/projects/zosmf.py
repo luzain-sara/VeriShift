@@ -210,6 +210,35 @@ def list_members(connection: Profile, dataset: str, deadline: float | None = Non
     return _items(connection, f"/zosmf/restfiles/ds/{urllib.parse.quote(name, safe='.')}/member", "member", deadline)
 
 
+def _member_raw(connection: Profile, dataset: str, member: str, deadline: float) -> bytes:
+    """Both names already validated and permitted."""
+    if connection.provider == "zowe":
+        from . import zowe
+        return zowe.member_bytes(connection, dataset, member, MAX_FILE_BYTES, deadline)
+    path = urllib.parse.quote(f"{dataset}({member})", safe=".()")
+    return _get(connection, f"/zosmf/restfiles/ds/{path}", MAX_FILE_BYTES, {"X-IBM-Data-Type": "text"}, deadline)
+
+
+def _member_text(body: bytes) -> str:
+    try:
+        return body.decode("utf-8")
+    except UnicodeDecodeError:
+        return body.decode("latin-1")  # z/OSMF text conversion defaults to ISO8859-1
+
+
+def as_text(content: str) -> str:
+    if "\x00" in content:
+        raise MainframeError(422, "not_text", "the content is not text")
+    return content
+
+
+def read_member(connection: Profile, dataset: str, member: str) -> tuple[str, str, str]:
+    """(dataset, member, content) of one allowlisted member, decoded as an import would. Nothing is stored."""
+    name, member = _permitted(connection, dataset), member_name(member)
+    body = _member_raw(connection, name, member, time.monotonic() + IMPORT_SECONDS)
+    return name, member, as_text(_member_text(body))
+
+
 def fetch_sources(connection: Profile, sources: list[tuple[str, list[str] | None, str]],
                   resolve_copybooks: bool = False) -> list[dict]:
     """sources: (dataset, members or None for all, "program" | "copybook"). Returns validated records.
@@ -237,21 +266,11 @@ def fetch_sources(connection: Profile, sources: list[tuple[str, list[str] | None
         nonlocal total
         if time.monotonic() > deadline:
             raise MainframeError(504, "mainframe_timeout", "the import did not finish in time")
-        if connection.provider == "zowe":
-            from . import zowe
-            body = zowe.member_bytes(connection, dataset, member, MAX_FILE_BYTES, deadline)
-        else:
-            path = urllib.parse.quote(f"{dataset}({member})", safe=".()")
-            body = _get(connection, f"/zosmf/restfiles/ds/{path}", MAX_FILE_BYTES, {"X-IBM-Data-Type": "text"},
-                        deadline)
+        body = _member_raw(connection, dataset, member, deadline)
         total += len(body)
         if total > MAX_TOTAL_BYTES:
             raise ImportRejected([{"path": None, "reason": f"import exceeds {MAX_TOTAL_BYTES} bytes in total"}])
-        try:
-            content = body.decode("utf-8")
-        except UnicodeDecodeError:
-            content = body.decode("latin-1")  # z/OSMF text conversion defaults to ISO8859-1
-        files.append((f"{dataset}/{member}{suffix}", content))
+        files.append((f"{dataset}/{member}{suffix}", _member_text(body)))
 
     for item in wanted:
         fetch(*item)

@@ -347,6 +347,16 @@ def uss_listing(path: str | None) -> dict:
     return {"path": path, "entries": entries, "truncated": truncated}
 
 
+def uss_content(path: str) -> dict:
+    """One text file under the adapter's USS root (the adapter enforces the root). Read only."""
+    data = zowe.uss_file(connection(), path)
+    try:
+        content = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise zosmf.MainframeError(422, "not_text", "the file is not UTF-8 text") from None
+    return {"path": path, "content": zosmf.as_text(content)}
+
+
 def capabilities() -> dict:
     off = {"provider": None, "environment": None, "deploy": False, "run_python": False, "uss_root": None, "jcl_members": []}
     try:

@@ -612,6 +612,17 @@ class MemberList(BaseModel):
     truncated: bool
 
 
+class MemberContent(BaseModel):
+    dataset: str
+    member: str
+    content: str
+
+
+class UssFileContent(BaseModel):
+    path: str
+    content: str
+
+
 # ---------- which route returns what ----------
 
 # Success bodies of routes that declare no response model. A tuple means "one of"; [X] a list of X.
@@ -718,6 +729,8 @@ _JOB = "/api/mainframe/jobs/{job_id}"
 RESPONSES: dict[tuple[str, str], Any] = {
     ("get", "/api/mainframe/capabilities"): Capabilities,
     ("get", "/api/mainframe/uss"): UssListing,
+    ("get", "/api/mainframe/uss/file"): UssFileContent,
+    ("get", "/api/mainframe/datasets/{dataset}/members/{member}"): MemberContent,
     ("post", "/api/runs/{run_id}/deployments"): Deployment,
     ("get", "/api/runs/{run_id}/deployments"): [Deployment],
     ("get", _DEPLOYMENT): Deployment,
@@ -834,6 +847,10 @@ CODES: dict[tuple[str, str], dict[int, list[str]]] = {
     ("post", "/api/runs/{run_id}/repair-proposals/{proposal_id}/reject"): {404: _OPEN, 409: ["proposal_not_open"]},
     ("post", "/api/runs/{run_id}/repair-proposals/{proposal_id}/cancel"): {404: _OPEN, 409: ["proposal_not_open"]},
     ("get", "/api/mainframe/uss"): {**_MAINFRAME, **_REMOTE},
+    ("get", "/api/mainframe/uss/file"): {**_MAINFRAME, **_REMOTE, 422: ["not_text"]},
+    ("get", "/api/mainframe/datasets/{dataset}/members/{member}"): {
+        **_MAINFRAME, 403: ["dataset_not_allowed"], 404: ["mainframe_not_found"],
+        422: ["invalid_dataset", "invalid_member", "not_text"]},
     ("post", "/api/runs/{run_id}/deployments"): {
         **_MAINFRAME, 404: _RUN, 409: ["stale_candidate", "not_deployable"]},
     ("get", "/api/runs/{run_id}/deployments"): {404: _RUN},

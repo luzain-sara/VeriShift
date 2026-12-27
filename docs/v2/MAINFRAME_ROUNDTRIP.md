@@ -37,6 +37,8 @@ the backend has one shared token and no user accounts.
 |---|---|---|
 | `GET /api/mainframe/capabilities` | | `{provider, environment, deploy, run_python, uss_root, jcl_members, problem}` |
 | `GET /api/mainframe/uss?path=` | | `{path, entries: [{name, type, size}], truncated}` |
+| `GET /api/mainframe/datasets/{dataset}/members/{member}` | | `{dataset, member, content}`; read only, at most 500,000 bytes |
+| `GET /api/mainframe/uss/file?path=` | | `{path, content}`; UTF-8 text under the USS root, at most 1,000,000 bytes |
 | `POST /api/runs/{run_id}/deployments` | `{expected_candidate_sha256, requested_by}` | 201 Deployment, `planned` |
 | `GET /api/runs/{run_id}/deployments` | | `[Deployment]` |
 | `GET /api/deployments/{id}` | | Deployment |
