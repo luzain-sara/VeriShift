@@ -41,3 +41,5 @@ Thumbs.db
 .integration/
 .venv-foundation/
 .python-foundation/
+banking-generated/
+banking-*report.json
