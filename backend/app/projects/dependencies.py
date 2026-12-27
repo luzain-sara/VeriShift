@@ -13,6 +13,7 @@ import re
 from .ingest import COPYBOOK_SUFFIXES, PROGRAM_SUFFIXES
 
 MAX_DEPTH = 10
+MAX_PROGRAMS = 20
 MAX_RESOLVED_CHARS = 500_000
 MAX_EXPANSIONS = 500  # copybooks that only COPY each other emit no text, so count them too
 MAX_VISITED_LINES = 100_000  # COPY lines emit no text either, so repeated visits are bounded as well
@@ -42,6 +43,9 @@ class Scan:
     unsupported: list = field(default_factory=list)   # [(construct, line, blocking)]
     has_procedure: bool = False
     has_loan_prompt: bool = False
+    names: list = field(default_factory=list)         # PROGRAM-IDs as written; CALL is case sensitive
+    ends: list = field(default_factory=list)          # names closed by END PROGRAM
+    unlinkable: list = field(default_factory=list)    # [(word, line)] ENTRY / CANCEL
 
 
 def detect_format(content: str) -> tuple[str, str | None]:
@@ -107,6 +111,11 @@ def scan(content: str, default_format: str | None = None) -> Scan:
                 j += 1
             if at(j):
                 result.program_ids.append((at(j).text.upper(), token.line))
+                result.names.append(at(j).text)
+        elif word == "END" and following and following.text.upper() == "PROGRAM" and at(i + 2):
+            result.ends.append(at(i + 2).text.upper())
+        elif word in ("ENTRY", "CANCEL"):
+            result.unlinkable.append((word, token.line))
         elif word == "PROCEDURE" and following and following.text.upper() == "DIVISION":
             result.has_procedure = True
         elif word == "COPY":
@@ -217,12 +226,13 @@ def inventory(files: dict[str, str]) -> dict:
                 found = targets[upper]
                 status = "missing" if not found else "ambiguous" if len(found) > 1 else "resolved"
                 message = (f"CALL {target}: no program in the snapshot" if not found
-                           else f"CALL {target}: matches " + _named(found) if len(found) > 1
-                           else f"CALL {target}: separate programs cannot be linked into the single-source sandbox")
+                           else f"CALL {target}: matches " + _named(found) if len(found) > 1 else "")
+                if status == "resolved" and target not in scans[found[0]].names:
+                    message = f"CALL {target}: the PROGRAM-ID differs in letter case, and CALL is case sensitive"
             edges.append({"kind": "call", "from": path, "line": line, "name": target, "status": status,
                           "to": found[:MAX_CANDIDATES]})
-            if status != "internal":
-                code = "external_call" if status == "resolved" else f"{status}_call"
+            if message:
+                code = "call_case_mismatch" if status == "resolved" else f"{status}_call"
                 issues.append(_issue(code, path, line, target, message))
         for construct, line, blocking in result.unsupported:
             issues.append(_issue("unsupported_construct", path, line, construct,
@@ -241,9 +251,12 @@ def inventory(files: dict[str, str]) -> dict:
 def _segments(line_refs: list[tuple[str, int]]) -> list[dict]:
     """Compress per-line origins into contiguous ranges."""
     segments: list[dict] = []
-    for number, (path, original) in enumerate(line_refs, 1):
+    for number, ref in enumerate(line_refs, 1):
+        if ref is None:  # a line the linker added; it comes from no file
+            continue
+        path, original = ref
         last = segments[-1] if segments else None
-        if last and last["path"] == path and last["path_end"] == original - 1:
+        if last and last["path"] == path and last["end"] == number - 1 and last["path_end"] == original - 1:
             last["end"], last["path_end"] = number, original
         else:
             segments.append({"start": number, "end": number, "path": path,
@@ -252,7 +265,7 @@ def _segments(line_refs: list[tuple[str, int]]) -> list[dict]:
 
 
 def resolve_module(files: dict[str, str], module_path: str, cache: dict | None = None) -> dict:
-    """Expand one program. Returns {source, source_map, used_files, issues, blocking_codes, supported,
+    """Expand one entry program, and after it every program it CALLs by literal name. Returns {source, source_map, used_files, issues, blocking_codes, supported,
     visited_lines};
     `source` is None when anything blocking was found, so partial context is never presented as the
     whole program. `cache` may be shared between modules of the same files."""
@@ -298,15 +311,11 @@ def resolve_module(files: dict[str, str], module_path: str, cache: dict | None =
                     if s.startswith("*") and not s.startswith("*>") or (line[:6].isdigit() and len(line) > 6):
                         add(_issue("format_mismatch", path, n, path, "fixed-format line in a free-format expansion"))
                         break
-        own = {name for name, _ in result.program_ids} | {name for name, _ in main.program_ids}
         for construct, line, blocking in result.unsupported:
             add(_issue("unsupported_construct", path, line, construct, f"{construct} is not supported", blocking))
         for target, line, kind in result.calls:
             if kind == "dynamic":
                 add(_issue("dynamic_call", path, line, target, f"CALL {target}: target is only known at run time"))
-            elif target.upper() not in own:
-                add(_issue("external_call", path, line, target,
-                           f"CALL {target}: cannot be linked into the single-source sandbox"))
 
     def expand(path: str, stack: tuple[str, ...]):
         nonlocal size, expansions, visited
@@ -314,6 +323,8 @@ def resolve_module(files: dict[str, str], module_path: str, cache: dict | None =
         if path not in scans:
             scans[path] = scanned(path, main.source_format)
         result = scans[path]
+        unit_calls.extend((path, target, line) for target, line, kind in result.calls if kind == "literal")
+        unit_unlinkable.extend((path, word, line) for word, line in result.unlinkable)
         lines = remembered(("\0lines", path), files[path].splitlines)
         if path != module_path:
             used.append(path)
@@ -351,7 +362,82 @@ def resolve_module(files: dict[str, str], module_path: str, cache: dict | None =
             out.append(text)
             refs.append((path, number))
 
-    expand(module_path, (module_path,))
+    def programs_by_name() -> dict[str, list[str]]:
+        found: dict[str, list[str]] = {}
+        for path in paths:
+            if not path.casefold().endswith(COPYBOOK_SUFFIXES):
+                for name, _ in scanned(path).program_ids:
+                    found.setdefault(name, []).append(path)
+        return found
+
+    def check_format(path: str) -> None:
+        own = scanned(path)
+        if own.declared_format:
+            same = own.declared_format == main.source_format
+        elif main.source_format == "free":
+            same = own.source_format == "free"
+        else:  # no fixed-format marks: it must still read as a program in fixed format
+            same = own.source_format == "fixed" or bool(scanned(path, "fixed").program_ids)
+        if not same:
+            add(_issue("format_mismatch", path, 1, path, "called program's source format differs from the entry's"))
+
+    def unit(path: str) -> dict[str, tuple[str, int]]:
+        """Expand one program; returns the programs it calls, {path: where the CALL is}."""
+        unit_calls.clear()
+        unit_unlinkable.clear()
+        start = len(out)
+        expand(path, (path,))
+        own = scans[path]
+        inside = {name for name, _ in own.program_ids}
+        targets: dict[str, tuple[str, int]] = {}
+        for caller, target, line in unit_calls:
+            if target.upper() in inside:
+                continue
+            found = remembered(("\0programs",), programs_by_name).get(target.upper(), [])
+            if target.upper() == "SYSTEM" or target.upper().startswith(("CBL_", "C$")):
+                add(_issue("external_call", caller, line, target, f"CALL {target}: system routines are not linked"))
+            elif len(found) != 1:
+                add(_issue("external_call", caller, line, target,
+                           f"CALL {target}: " + (f"matches {_named(found)}" if found else "no program in the snapshot")))
+            elif target not in scanned(found[0]).names:
+                add(_issue("call_case_mismatch", caller, line, target,
+                           f"CALL {target}: the PROGRAM-ID differs in letter case, and CALL is case sensitive"))
+            else:
+                targets.setdefault(found[0], (caller, line))
+        if path != module_path or targets:
+            if len(own.program_ids) != 1:
+                add(_issue("unsupported_call", path, 1, path, "a linked file must hold exactly one program"))
+            elif own.program_ids[0][0] not in own.ends and len(out) > start:
+                out.append(f"       END PROGRAM {own.names[0]}.")
+                refs.append(None)
+            for caller, word, line in unit_unlinkable:
+                add(_issue("unsupported_call", caller, line, word, f"{word} is not supported in linked programs"))
+        return targets
+
+    unit_calls: list[tuple[str, str, int]] = []
+    unit_unlinkable: list[tuple[str, str, int]] = []
+    graph: dict[str, dict] = {}
+    pending = [module_path]
+    for path in pending:  # grows while it is walked: breadth first, in CALL order, each program once
+        if path != module_path:
+            check_format(path)
+        graph[path] = unit(path)
+        pending.extend(target for target in graph[path] if target not in pending)
+        if len(pending) > MAX_PROGRAMS:
+            add(_issue("unsupported_call", module_path, 1, module_path, f"more than {MAX_PROGRAMS} linked programs"))
+            break
+    finished: set[str] = set()
+
+    def cycles(path: str, stack: tuple[str, ...]) -> None:
+        for target, (caller, line) in graph.get(path, {}).items():
+            if target in stack:
+                add(_issue("call_cycle", caller, line, target,
+                           "CALL cycle: " + " -> ".join((*stack[stack.index(target):], target))))
+            elif target not in finished:
+                cycles(target, (*stack, target))
+        finished.add(path)
+
+    cycles(module_path, (module_path,))
     if size > MAX_RESOLVED_CHARS or expansions > MAX_EXPANSIONS or visited > MAX_VISITED_LINES:
         add(_issue("context_budget", module_path, 1, module_path,
                    f"expansion exceeds {MAX_RESOLVED_CHARS} characters, {MAX_EXPANSIONS} copies or "

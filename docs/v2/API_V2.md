@@ -118,10 +118,12 @@ IBM references: [z/OSMF REST services](https://www.ibm.com/docs/SSLTBW_2.4.0/com
 
 ### Supported dependencies
 
-`COPY name.` alone on its line, matching exactly one file, nested allowed. `CALL` only to a program inside the
-same source file. A module with anything else is refused with `422 unsupported_dependency`; nothing is guessed
+`COPY name.` alone on its line, matching exactly one file, nested allowed. `CALL "NAME"` with a literal name, to
+a program inside the same source file or to exactly one other program file of the snapshot (see "Multi-program
+applications"). A module with anything else is refused with `422 unsupported_dependency`; nothing is guessed
 or truncated. Issue codes: `missing_copybook`, `ambiguous_copybook`, `unsupported_copybook`, `copy_cycle`,
-`copy_depth`, `format_mismatch`, `not_a_program`, `dynamic_call`, `external_call`, `missing_call` and
+`copy_depth`, `format_mismatch`, `not_a_program`, `dynamic_call`, `external_call`, `call_cycle`,
+`call_case_mismatch`, `unsupported_call`, `missing_call` and
 `ambiguous_call` (inventory only), `unsupported_construct`, `context_budget`, and the non-blocking
 `protocol_unsupported`: the source does not use the `loan-processing-v1` prompt. It is still translated (see
 "Translation protocol"); automated gap tests and the loan contract types do not apply to it.
@@ -130,11 +132,39 @@ or truncated. Issue codes: `missing_copybook`, `ambiguous_copybook`, `unsupporte
 `PROCEDURE DIVISION` is translated as `stdin-stdout-v1`: one input line per `ACCEPT`, the same `DISPLAY` output.
 For it there are no required output markers, no loan-specific rule remapping and no automated gap tests (a
 limitation says to add cases for surviving mutants by hand), and constructs the parser does not understand are
-listed in `limitations`. Behaviour is checked only on the supplied test cases. File I/O, `EXEC` and calls outside
-the source file remain unsupported.
+listed in `limitations`. Behaviour is checked only on the supplied test cases. File I/O and `EXEC` remain unsupported.
 
 A project run's `cobol_source` is the module with its copybooks expanded. `source_map` maps its line ranges
 back to snapshot files.
+
+### Multi-program applications
+
+`module_path` is the entry point. `cobol_source` holds it first, then each statically called program once
+(breadth first, in `CALL` order), each with its copybooks and closed by `END PROGRAM`. Added `END PROGRAM` lines
+are in no `source_map` range. At most 20 programs, within the size limits above. Refused: dynamic `CALL`; a target
+that is missing or matches several files, or is a system routine (`SYSTEM`, `CBL_*`, `C$*`); a `CALL` whose letter case differs from the
+`PROGRAM-ID`; call cycles; `ENTRY` or `CANCEL` in linked programs; a linked file holding several programs; and
+mixed source formats. Rules and data flow are not derived from a source with several programs, so outside
+`loan-processing-v1` there are no line-based gap tests either, and a limitation says so.
+
+A Python candidate with several modules is one `python_source` text:
+
+```python
+# verishift: python-bundle entry=main.py
+# verishift: file=main.py
+from fees.penalty import fee
+print(fee(int(input())))
+# verishift: file=fees/penalty.py
+def fee(days):
+    return 500 if days > 30 else 0
+```
+
+The first line makes it a bundle; without it the text is a single file, as before. Paths are relative identifier
+names ending in `.py` (at most 120 characters, no Windows device names), at most 50, none shadowing a standard library module; `from __future__` only in the first
+module. A bundle that breaks these rules, or has a module that does not parse, runs none of its code and counts
+as not executed. Line numbers in rules and mutants count from the start of the whole text; a traceback counts
+from the start of its module. Automatic translation produces single-file candidates only, so a bundle is supplied
+with `python_source`. A repair suggestion that changes the module list or entry is refused.
 
 ## Dependency graph
 
@@ -154,8 +184,8 @@ beyond the graph's total budget are `supported: false` with `analysis_budget` an
 - `unresolved` references and `order_complete`, false when a `CALL` or `COPY` could not be resolved (the graph
   may then be missing edges).
 
-This is static analysis of the text. A program that calls another program is reported as unsupported for
-translation (`external_call`), because the sandbox builds one source file; the order is planning information.
+This is static analysis of the text. A program whose calls can all be linked is `supported`; one with a `CALL`
+that cannot is refused with the codes above. The order is planning information.
 
 ## Candidate versions and stale writes
 

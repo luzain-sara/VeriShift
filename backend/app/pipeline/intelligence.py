@@ -13,6 +13,7 @@ from typing import Any, Callable
 
 from pydantic import Field
 
+from .. import bundle
 from . import usage
 from .contracts import (Budget, BudgetExceeded, Contract, GeminiGateway, Modernization,
                         GenericProtocol, ProtocolSpec, ResponseT, RuleContract)
@@ -194,12 +195,18 @@ def validate_candidate(candidate: str, protocol: ProtocolSpec) -> None:
                 else (protocol.prompt, "END", "BATCH_COMPLETE", "RECORDS_PROCESSED|"))
     if any(not any(marker in literal for literal in literals) for marker in required):
         raise IntelligenceError("candidate_protocol", "Candidate omits required literal protocol markers; regenerate or review it.")
+    try:
+        parsed = bundle.parse(candidate)
+    except bundle.BundleError:
+        raise IntelligenceError("candidate_syntax", "Candidate is not a well-formed Python bundle.") from None
+    # a bundle's own modules are not dependencies; parse() refuses names that shadow the standard library
+    local = {path.split("/")[0].removesuffix(".py") for path in parsed[1]} if parsed else set()
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""]
             if isinstance(node, ast.ImportFrom) and node.level:
                 raise IntelligenceError("candidate_dependency", "Relative imports are unsupported in standalone candidates.")
-            if any(name.split(".")[0] not in sys.stdlib_module_names for name in names):
+            if any(name.split(".")[0] not in sys.stdlib_module_names | local for name in names):
                 raise IntelligenceError("candidate_dependency", "Generated candidate imports a non-standard-library module.")
             if any(name.split(".")[0] in {"importlib", "runpy"} for name in names):
                 raise IntelligenceError("candidate_dependency", "Dynamic module loading is unsupported in candidates.")

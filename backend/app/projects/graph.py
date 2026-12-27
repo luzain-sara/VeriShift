@@ -79,7 +79,7 @@ def build_graph(files: dict[str, str]) -> dict:
                 resolved = resolve_module(files, program, cache)
                 lines += resolved["visited_lines"]
                 supported, reasons = resolved["supported"], list(resolved["blocking_codes"])
-            if len(component) > 1:
+            if len(component) > 1 and "call_cycle" not in reasons:
                 reasons.append("call_cycle")
             waiting = sorted((depends[program] - members) & blocked)
             entries.append({"path": program, "supported": supported, "reasons": reasons,

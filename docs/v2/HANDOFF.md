@@ -190,7 +190,7 @@ Expected: `before:` `real_sandbox` with `"mismatched": 4` (cases T-003, T-005, T
 |---|---|
 | `before:` has no mismatch, or `mock` | the seeded defect was not measured by real execution: stop and report |
 | `502 gemini_failed` / `repair_failed` | no proposal; the body names the error code |
-| `502 invalid_proposal` | refused: `no_change`, `unrelated_changes` or `unusable_text` |
+| `502 invalid_proposal` | refused: `no_change`, `unrelated_changes`, `module_layout_changed` or `unusable_text` |
 | `422 budget_exceeded` | raise the budget variables |
 | `after:` still mismatched | the repair was wrong. Record it as such |
 

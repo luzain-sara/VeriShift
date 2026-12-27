@@ -534,6 +534,10 @@ def parse(source: str) -> Program:
     coded = [(n, _code(line, source_format)) for n, line in enumerate(source.splitlines(), 1)]
     problems: list = []
     unreliable: list = []
+    if sum(bool(re.match(r"\s*PROGRAM-ID\b", code, re.I)) for _, code in coded) > 1:
+        # Data names and control flow belong to one program each; merging them would invent behaviour.
+        reason = "several programs in one source: rules and data flow are not analyzed across them"
+        return Program({}, [], [(1, reason)], [reason])
     data_at = next((i for i, (_, c) in enumerate(coded) if re.match(r"\s*DATA\s+DIVISION", c, re.I)), None)
     proc_at = next((i for i, (_, c) in enumerate(coded) if re.match(r"\s*PROCEDURE\s+DIVISION", c, re.I)), None)
     if proc_at is None:

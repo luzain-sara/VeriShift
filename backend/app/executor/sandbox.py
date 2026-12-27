@@ -29,6 +29,7 @@ from typing import Callable, NamedTuple
 
 from pydantic import BaseModel
 
+from .. import bundle
 from ..config import settings
 from ..schemas import CompileResult, ExecResult, ExecStatus, Language, TestCase
 
@@ -828,6 +829,18 @@ def _write_source(root: Path, language: Language, source: str) -> Path:
     the writable /work, so neither the program nor a test-case file can replace it."""
     src = root / "src"
     src.mkdir()
+    if language == Language.python:
+        try:
+            parsed = bundle.parse(source)
+        except bundle.BundleError as error:
+            parsed, source = None, bundle.rejected(str(error))
+        if parsed:
+            entry, modules = parsed  # paths are validated identifiers, so they stay under src/app
+            for path, text in modules.items():
+                target = src / "app" / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(text, encoding="utf-8", newline="\n")
+            source = bundle.launcher(entry, list(modules), "/src/app")
     (src / _SOURCE_NAME[language]).write_text(source, encoding="utf-8", newline="\n")
     return src
 

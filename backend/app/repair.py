@@ -6,7 +6,7 @@ from typing import Optional
 
 from fastapi import HTTPException
 
-from . import usage_store, db, governance
+from . import bundle, usage_store, db, governance
 from .encodable import has_unencodable
 from .errors import api_error
 from .pipeline import usage
@@ -231,6 +231,7 @@ def _generate(run_id, expected_sha, gateway, budget, run, failing, proposal_id) 
     problem = ("unusable_text" if has_unencodable([suggestion.candidate, suggestion.reason,
                                                      list(suggestion.uncertainties)])
                else "no_change" if suggestion.candidate == candidate
+               else "module_layout_changed" if bundle.layout(suggestion.candidate) != bundle.layout(candidate)
                else "unrelated_changes" if _too_broad(candidate, suggestion.candidate) else None)
     if problem:
         _fail(proposal_id, problem)
