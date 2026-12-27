@@ -284,6 +284,28 @@
         "path_end": 29
       }
     ],
-    "candidate_version": 1
+    "candidate_version": 1,
+    "trust": {
+      "server_generated": true,
+      "approval_eligible": false,
+      "approval_blockers": [
+        "Results were simulated or mocked; real sandbox execution is required."
+      ],
+      "evidence_revision": "fc1bb2fe37e55ab0672cec977c7ee5efa98f7ecae777d2ec056c528b8dd4747f"
+    },
+    "source_files": [
+      {
+        "path": "program.cbl",
+        "language": "cobol",
+        "role": "entry_point",
+        "sha256": "b44a4f105dcb7013c57596721dc390e43c08eb973098e73cf89b2eb67ad55013"
+      },
+      {
+        "path": "program.py",
+        "language": "python",
+        "role": "entry_point",
+        "sha256": "bef7a3ee2d7843ff9cd1e68634e4bc14bfccdfc149a951ad78bd317fb0bffe58"
+      }
+    ]
   }
 }

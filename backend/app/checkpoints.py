@@ -59,7 +59,7 @@ def create(project_id: int, name: str, created_by: str) -> dict:
                             "suite_sha256": governance.suite_sha(run["test_cases"]),
                             "test_cases": run["test_cases"],
                             "status": run["status"],
-                            "execution_mode": observed_mode(evidence),
+                            "execution_mode": observed_mode(run, evidence),
                             "decision": governance.current_decision(reviews, run)})
         if not entries:
             raise api_error(409, "no_runs", "the project has no runs to checkpoint")

@@ -597,6 +597,277 @@
         }
       }
     },
+    "/api/runs/{run_id}/reverify": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Reverify Run",
+        "description": "Run the current candidate against the current tests again, without any model. The old reports are\ncleared while it runs; the candidate, its versions and the review history are left as they are.",
+        "operationId": "reverify_run_api_runs__run_id__reverify_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverifyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReverifyResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: invalid_body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: forbidden_client, forbidden_host, forbidden_origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: run_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code: run_not_ready, no_candidate, stale_candidate, no_tests, repair_in_progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "code: request_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "code: rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "code: verification_unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/translate": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Translate Run",
+        "description": "Queue translation of this same run: one that was never started, or whose translation failed.\nThe source, the test cases, the review history and the recorded AI usage are left as they are.",
+        "operationId": "translate_run_api_runs__run_id__translate_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TranslateRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: invalid_body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: forbidden_client, forbidden_host, forbidden_origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: run_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code: run_not_ready, has_candidate, no_tests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "code: request_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "code: rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "code: translation_unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/runs/{run_id}/cancel": {
       "post": {
         "tags": [
@@ -887,6 +1158,19 @@
                   "$ref": "#/components/schemas/Export"
                 }
               }
+            },
+            "headers": {
+              "X-AI-Usage-Status": {
+                "description": "recorded: no AI usage is known to be missing. pending: some still waits to be stored. unavailable: some could not be kept. Missing usage does not mean zero tokens or cost.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "recorded",
+                    "pending",
+                    "unavailable"
+                  ]
+                }
+              }
             }
           },
           "422": {
@@ -938,7 +1222,7 @@
           "runs"
         ],
         "summary": "Add Review",
-        "description": "Record a human decision. An `approve` is refused (409) unless the run is completed and\npipeline.review.build_review_report says it is ready for human review; the check and the\ninsert share one transaction. reject / needs_changes are always accepted.",
+        "description": "Record a human decision. An `approve` needs expected_candidate_sha256 (422 without it) and is\nrefused (409) unless it names the current candidate and the evidence view's trust.approval_eligible\nis true. The checks and the insert share one transaction. reject / needs_changes need no hash.",
         "operationId": "add_review_api_runs__run_id__reviews_post",
         "parameters": [
           {
@@ -975,7 +1259,7 @@
             }
           },
           "422": {
-            "description": "code: invalid_body",
+            "description": "code: invalid_body; string detail: approve without expected_candidate_sha256 or expected_evidence_revision, or invalid input",
             "content": {
               "application/json": {
                 "schema": {
@@ -1022,7 +1306,7 @@
             }
           },
           "409": {
-            "description": "string detail: 'stale: ...' candidate, or 'cannot approve: ...'",
+            "description": "string detail: 'stale: ...' candidate or evidence, or 'cannot approve: ...'",
             "content": {
               "application/json": {
                 "schema": {
@@ -2707,6 +2991,19 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AiUsage"
+                }
+              }
+            },
+            "headers": {
+              "X-AI-Usage-Status": {
+                "description": "recorded: no AI usage is known to be missing. pending: some still waits to be stored. unavailable: some could not be kept. Missing usage does not mean zero tokens or cost.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "recorded",
+                    "pending",
+                    "unavailable"
+                  ]
                 }
               }
             }
@@ -6015,6 +6312,48 @@
         ],
         "title": "DeploymentRequest"
       },
+      "EvidenceTrust": {
+        "properties": {
+          "server_generated": {
+            "type": "boolean",
+            "title": "Server Generated",
+            "description": "The stored evidence is exactly what this server's verification pipeline published. It does not mean verification succeeded."
+          },
+          "approval_eligible": {
+            "type": "boolean",
+            "title": "Approval Eligible",
+            "description": "An approve naming the current candidate and evidence revision would be accepted"
+          },
+          "approval_blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Approval Blockers",
+            "description": "Why it would be refused; empty when eligible"
+          },
+          "evidence_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Revision",
+            "description": "Names the stored evidence; send it back as expected_evidence_revision to approve. null without evidence."
+          }
+        },
+        "type": "object",
+        "required": [
+          "server_generated",
+          "approval_eligible",
+          "approval_blockers"
+        ],
+        "title": "EvidenceTrust",
+        "description": "Derived by the server on every read. No request field can set it."
+      },
       "ExecResult": {
         "properties": {
           "test_case_id": {
@@ -6070,6 +6409,58 @@
             ],
             "title": "Execution Mode",
             "default": "docker"
+          },
+          "undecoded_sha256": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undecoded Sha256",
+            "description": "SHA-256 of the raw captured bytes of every output that is not valid UTF-8, keyed \"stdout\", \"stderr\" or \"file:<name>\". The text fields only approximate those outputs. {} means all captured output is valid UTF-8; null means it was not recorded."
+          },
+          "image_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Id",
+            "description": "Immutable ID (sha256:...) of the image the program was run in. null: not recorded."
+          },
+          "runtime_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime Version",
+            "description": "Compiler (COBOL) or interpreter (Python) version reported by that image itself, read without any program present. null: not recorded."
+          },
+          "attempts": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempts",
+            "description": "Containers tried for this result, counting a shared compile: 0 none, 1 first attempt, 2 retried after an infrastructure failure before the program started. null: not recorded."
           }
         },
         "type": "object",
@@ -7033,6 +7424,38 @@
         "title": "ResultsPatch",
         "description": "PATCH /api/runs/{id} input: the same fields, checked like a new run."
       },
+      "ReverifyRequest": {
+        "properties": {
+          "expected_candidate_sha256": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Expected Candidate Sha256",
+            "description": "SHA-256 of the candidate to be verified again"
+          },
+          "test_cases": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TestCase"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Cases",
+            "description": "replaces the stored tests in the same request; no model is used"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expected_candidate_sha256"
+        ],
+        "title": "ReverifyRequest"
+      },
       "Review": {
         "properties": {
           "reviewer": {
@@ -7117,7 +7540,7 @@
             ],
             "title": "Snapshot Id"
           },
-          "evidence_sha256": {
+          "evidence_revision": {
             "anyOf": [
               {
                 "type": "string"
@@ -7126,7 +7549,7 @@
                 "type": "null"
               }
             ],
-            "title": "Evidence Sha256"
+            "title": "Evidence Revision"
           },
           "verification_state": {
             "anyOf": [
@@ -7186,6 +7609,18 @@
             ],
             "title": "Target"
           },
+          "expected_evidence_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Evidence Revision",
+            "description": "Required to approve: trust.evidence_revision of the evidence that was inspected. When given, any decision is refused if the evidence has been replaced."
+          },
           "expected_candidate_sha256": {
             "anyOf": [
               {
@@ -7195,7 +7630,8 @@
                 "type": "null"
               }
             ],
-            "title": "Expected Candidate Sha256"
+            "title": "Expected Candidate Sha256",
+            "description": "Required to approve: SHA-256 (UTF-8, lowercase hex) of the Python candidate that was inspected. Optional for reject and needs_changes. When given, any decision is refused if the candidate is no longer this one."
           }
         },
         "type": "object",
@@ -7327,6 +7763,30 @@
               }
             ],
             "title": "Evidence"
+          },
+          "trust": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceTrust"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_files": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SourceFile"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Files"
           },
           "project_id": {
             "anyOf": [
@@ -7464,6 +7924,36 @@
         ],
         "title": "Snapshot"
       },
+      "SourceFile": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language",
+            "description": "\"cobol\" (original) or \"python\" (modernized)"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "description": "\"entry_point\", \"program\", \"copybook\" or \"module\""
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "language",
+          "role",
+          "sha256"
+        ],
+        "title": "SourceFile"
+      },
       "TestCase": {
         "properties": {
           "id": {
@@ -7530,6 +8020,18 @@
           "id"
         ],
         "title": "TestCase"
+      },
+      "TranslateRequest": {
+        "properties": {
+          "verify": {
+            "type": "boolean",
+            "title": "Verify",
+            "description": "false: stop after translating; nothing is executed and no tests are needed",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "TranslateRequest"
       },
       "ValidationError": {
         "properties": {
@@ -8780,6 +9282,9 @@
           "execution": {
             "$ref": "#/components/schemas/ExecutionSummary"
           },
+          "trust": {
+            "$ref": "#/components/schemas/EvidenceTrust"
+          },
           "stale": {
             "title": "Stale",
             "type": "boolean"
@@ -8812,6 +9317,7 @@
           "mutation",
           "execution_modes",
           "execution",
+          "trust",
           "stale",
           "stale_reasons"
         ],
@@ -8850,7 +9356,7 @@
         "description": "Observed execution of the current candidate.",
         "properties": {
           "status": {
-            "description": "not_run when no program ran, whatever sandbox was configured",
+            "description": "not_run when no program ran, whatever sandbox was configured, or when the evidence is not this server's own (see trust)",
             "enum": [
               "not_run",
               "mock",
@@ -9347,11 +9853,15 @@
           },
           "docker": {
             "$ref": "#/components/schemas/DockerStatus"
+          },
+          "translation": {
+            "$ref": "#/components/schemas/TranslationStatus"
           }
         },
         "required": [
           "status",
-          "docker"
+          "docker",
+          "translation"
         ],
         "title": "Health",
         "type": "object"
@@ -10659,6 +11169,30 @@
         "title": "RepairSummary",
         "type": "object"
       },
+      "ReverifyResponse": {
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "candidate_sha256": {
+            "title": "Candidate Sha256",
+            "type": "string"
+          },
+          "reverification": {
+            "const": "queued",
+            "title": "Reverification",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "candidate_sha256",
+          "reverification"
+        ],
+        "title": "ReverifyResponse",
+        "type": "object"
+      },
       "ReviewedContract": {
         "properties": {
           "contract": {
@@ -11272,6 +11806,50 @@
           "surviving_mutants_without_reviewed_contract"
         ],
         "title": "TestProposals",
+        "type": "object"
+      },
+      "TranslateResponse": {
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "translation": {
+            "const": "queued",
+            "title": "Translation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "translation"
+        ],
+        "title": "TranslateResponse",
+        "type": "object"
+      },
+      "TranslationStatus": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Model"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "title": "TranslationStatus",
         "type": "object"
       },
       "UnsupportedLine": {

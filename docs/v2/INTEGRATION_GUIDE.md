@@ -96,6 +96,8 @@ The OpenAPI entry of each route lists the codes it can answer.
 | `GET /api/runs/{run_id}/versions` | every candidate text |
 | `GET /api/runs/{run_id}/ai-usage` | what each Gemini request used |
 | `POST /api/runs/{run_id}/cancel` | stop a queued or running modernization |
+| `POST /api/runs/{run_id}/reverify` | run the current candidate and tests again, without Gemini |
+| `POST /api/runs/{run_id}/translate` | translate a run that has no candidate yet, or retry a failed translation |
 | `POST /api/runs/{run_id}/versions/{version}/restore` | make an earlier one current |
 | `POST /api/projects/{project_id}/checkpoints` | record each run's candidate |
 | `GET /api/projects/{project_id}/checkpoints` | list checkpoints |
@@ -156,7 +158,8 @@ Poll `GET /api/runs/{run_id}/progress` every second or two until `status` is `co
 
 If the server has no Gemini configuration, a new run stays `pending` and is never translated or verified.
 Responses that start verification say `"reverification": "no_pipeline_registered"` then. Show that; do not
-spin forever. Runs cannot be cancelled.
+spin forever. `POST /api/runs/{run_id}/cancel` stops a queued or running run, and `POST .../reverify` works
+without Gemini.
 
 ### 4.3 Execution: show what ran, not what was configured
 
@@ -174,7 +177,7 @@ export → `evidence_view.execution` and `provenance.execution`.
 
 | Field | Values |
 |---|---|
-| `status` | `real_sandbox`, `mock`, or `not_run` when no program ran (whatever was configured) |
+| `status` | `real_sandbox`, `mock`, or `not_run` when no program ran (whatever was configured) or the evidence is not vouched for (`trust.server_generated` false) |
 | `configured_mode` | `docker`, `mock`, or `null` without current evidence |
 | `coverage` | `none`, `partial`, `complete` (every case ran on both sides) |
 | `cases_total`, `cases_executed` | `cases_executed` counts cases where the COBOL and the Python both ran |
@@ -202,15 +205,25 @@ Treat `null` as "nothing ran", never as a default mode.
 One limit: a `timeout` is taken from the sandbox, which does not yet confirm that the program had started, so a
 hung Docker daemon would count as execution (open item, sandbox owner).
 
-Review objects carry no mode, so show the mode beside the approve button: **the API does not refuse approval of
-mock evidence.**
+Review objects carry no mode. **The API refuses approval of mock evidence**, so show the mode beside the
+approve button.
 
 ### 4.4 Review
 
-`POST /api/runs/{run_id}/reviews` `{"reviewer", "decision", "comment"?, "expected_candidate_sha256"}`.
-`decision` is `approve`, `reject` or `needs_changes`. `approve` is refused (409) unless the run is completed
-and the evidence is ready for review. An approval stops being current when the candidate or the test suite
-changes.
+`POST /api/runs/{run_id}/reviews` `{"reviewer", "decision", "comment"?, "expected_candidate_sha256"?, "expected_evidence_revision"?}`.
+`decision` is `approve`, `reject` or `needs_changes`. `approve` is refused (409) unless the run is completed,
+every case matched in real Docker execution, and the evidence is the server's own for this candidate and suite.
+An approval stops being current when the candidate, the test suite or the stored results change.
+
+`expected_candidate_sha256` is **required to approve** (`422` if missing or `null`) and optional for `reject` and
+`needs_changes`. `expected_evidence_revision` is also required to approve: send the `trust.evidence_revision`
+of the evidence that was shown (`422` if missing, `409` if it changed).
+
+`GET .../evidence` and export `evidence_view` carry a server-derived `trust` object:
+`{"server_generated", "approval_eligible", "approval_blockers", "evidence_revision"}`. Show the blockers beside a disabled approve
+button. `server_generated` does not mean verification passed. When it is false, show the findings but do not label
+them as real sandbox execution: `execution_modes` and every report's `execution_mode` are returned as stored, so
+only `trust` and `execution` should drive that label.
 
 ### 4.5 Which calls need the candidate SHA
 
@@ -219,10 +232,11 @@ changes.
 | create repair, apply repair | required (`expected_candidate_sha256`) | `409 stale_candidate` |
 | restore a version | required | `409 stale_candidate` |
 | restore a checkpoint | required per run that differs (`expected_candidate_sha256s`) | `409 stale_candidate`, nothing restored |
-| review, candidate edit | **optional, send it** | `409`, string detail `stale: ...` |
+| approve | required (`expected_candidate_sha256`, `expected_evidence_revision`) | `409`, string detail `stale: ...` (`422` if missing) |
+| reject, needs_changes, candidate edit | **optional, send it** | `409`, string detail `stale: ...` |
 | `PATCH` run | not supported | last write wins |
 
-Without it on a review or an edit, a client can act on a candidate its user never saw. The value is
+Without it on a rejection or an edit, a client can act on a candidate its user never saw. The value is
 `candidate_sha256` from `GET .../evidence`, read together with what the user is shown; on `409`, reload and show
 the new candidate before asking again. Never re-read the hash just to retry the same decision.
 

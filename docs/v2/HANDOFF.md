@@ -164,7 +164,7 @@ penalty; total), then `RESULT: PASS`.
 | `Pipeline stopped (IntelligenceError: quota)` | Gemini rate limit; wait and rerun |
 | `... (IntelligenceError: api_failure)` | wrong model name, key without access, or no network |
 | `... (IntelligenceError: invalid_response)` | the model did not return the required JSON; record the model and send the export |
-| `... (IntelligenceError: candidate_syntax` / `candidate_protocol` / `candidate_dependency)` | the translation was rejected before execution; a real modernization defect to record |
+| `... (IntelligenceError: candidate_syntax` / `candidate_protocol` / `candidate_dependency` / `module_mapping` / `module_dependencies` / `module_names)` | the translation was rejected before execution; a real modernization defect to record |
 | `... (IntelligenceError: input_budget)` or `BudgetExceeded` | budget too small; check the three budget variables |
 | mismatches | the translation differs from COBOL. That is a finding, not a tool failure: keep the export |
 | every result `infra_error` | sandbox setup; on Linux install `acl` |
@@ -190,7 +190,7 @@ Expected: `before:` `real_sandbox` with `"mismatched": 4` (cases T-003, T-005, T
 |---|---|
 | `before:` has no mismatch, or `mock` | the seeded defect was not measured by real execution: stop and report |
 | `502 gemini_failed` / `repair_failed` | no proposal; the body names the error code |
-| `502 invalid_proposal` | refused: `no_change`, `unrelated_changes` or `unusable_text` |
+| `502 invalid_proposal` | refused: `no_change`, `unrelated_changes`, `module_layout_changed` or `unusable_text` |
 | `422 budget_exceeded` | raise the budget variables |
 | `after:` still mismatched | the repair was wrong. Record it as such |
 

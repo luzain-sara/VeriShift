@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from decimal import Decimal
 import hashlib
@@ -125,6 +126,12 @@ class MutationArtifacts(Contract):
     report: MutationReport
     sources: dict[str, str]
     unresolved: tuple[str, ...] = ()
+    # The frozen report only holds scored mutants; these say what it leaves out.
+    inconclusive: tuple[str, ...] = ()       # executed, but not scoreable (infrastructure, truncation)
+    untested: tuple[str, ...] = ()           # planned, never executed
+    not_rescored: tuple[str, ...] = ()       # scored on the earlier tests only
+    crashed: dict[str, tuple[str, ...]] = {}  # invalid because of a runtime failure, and on which tests
+    limit_reached: bool = False               # the mutant budget may have cut planning short
 
     @model_validator(mode="after")
     def source_integrity(self):
@@ -192,7 +199,8 @@ class GapResult(Contract):
                 if any(r.truncated or r.status in {"timeout", "infra_error", "compile_error"} for r in checked):
                     raise ValueError("incomplete distinguishing evidence")
                 def observable(result):
-                    return (result.status, result.exit_code, result.stdout, result.stderr, result.output_files)
+                    return (result.status, result.exit_code, result.stdout, result.stderr, result.output_files,
+                            result.undecoded_sha256 or {})
                 if not any(observable(witness.candidate) != observable(witness.mutants[t]) for t in targets):
                     raise ValueError("claimed distinguishing test has identical target outputs")
                 if not generated.kills_target:
@@ -266,6 +274,11 @@ ResponseT = TypeVar("ResponseT", bound=BaseModel)
 class GeminiGateway(Protocol):
     def generate(self, prompt: str, schema: type[ResponseT], *, budget: Budget,
                  max_tokens: int) -> ResponseT: ...
+
+
+# Set by the pipeline to hear of each program result as soon as it exists: (language, result).
+# Called in the thread that called the executor, never from a pool thread.
+ON_RESULT: ContextVar = ContextVar('on_result', default=None)
 
 
 @runtime_checkable

@@ -1,6 +1,7 @@
 """Restoring candidate versions and project checkpoints."""
 from tests.pipeline.test_core_integration import candidate_source
 from tests.test_pipeline_runtime import api, create, gemini, wait  # noqa: F401  (fixtures)
+from tests.conftest import approval
 
 PROGRAM = "IDENTIFICATION DIVISION.\nPROGRAM-ID. A.\nPROCEDURE DIVISION.\n    STOP RUN.\n"
 GOOD, OTHER = candidate_source(30), candidate_source(30) + "# other\n"
@@ -24,9 +25,9 @@ def restore(api, rid: int, version: int, sha: str):
                     json={"editor": "asha", "expected_candidate_sha256": sha})
 
 
-def test_restoring_keeps_history_and_drops_evidence_and_approval(api):
+def test_restoring_keeps_history_and_drops_evidence_and_approval(api, docker_mode):
     rid = wait(api, create(api, python_source=GOOD)["id"])["id"]
-    api.post(f"/api/runs/{rid}/reviews", json={"reviewer": "asha", "decision": "approve"})
+    api.post(f"/api/runs/{rid}/reviews", json=approval(api, rid, reviewer="asha"))
     assert api.get(f"/api/runs/{rid}/export").json()["latest_human_decision"] == "approve"
     edit(api, rid, OTHER)
     assert code(restore(api, rid, 1, "0" * 64)) == "stale_candidate"

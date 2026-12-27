@@ -28,6 +28,9 @@ export interface ExecResult {
   duration_ms: number;
   truncated: boolean;
   execution_mode: ExecutionMode;
+  image_id?: string | null;
+  runtime_version?: string | null;
+  attempts?: number | null;
 }
 
 export interface CompileResult {
@@ -80,7 +83,23 @@ export interface Run {
   mutation: Record<string, unknown> | null;
   evidence: Record<string, unknown> | null;
   progress: Progress | null;
+  trust?: EvidenceTrust | null;
+  source_files?: SourceFile[] | null;
+  project_id?: number | null;
+  snapshot_id?: number | null;
+  module_path?: string | null;
+  source_map?: SourceSegment[] | null;
+  candidate_version?: number | null;
 }
+
+export interface EvidenceTrust {
+  server_generated: boolean;
+  approval_eligible: boolean;
+  approval_blockers: string[];
+  evidence_revision?: string | null;
+}
+export interface SourceFile { path: string; language: string; role: "entry_point" | "program" | "copybook" | "module"; sha256: string }
+export interface SourceSegment { start: number; end: number; path: string; path_start: number; path_end: number }
 
 export interface Review {
   id: number;
@@ -90,6 +109,8 @@ export interface Review {
   comment: string;
   target: string | null;
   created_at: string;
+  candidate_sha256?: string | null;
+  evidence_revision?: string | null;
 }
 
 // ---------- v1 reports ----------
@@ -98,7 +119,7 @@ export interface OutputDiff { channel: string; line: number | null; expected: st
 export interface CaseComparison {
   test_case_id: string;
   origin: TestOrigin;
-  verdict: "match" | "mismatch" | "cobol_error" | "python_error" | "infra_error" | "truncated";
+  verdict: "match" | "mismatch" | "cobol_error" | "python_error" | "infra_error" | "truncated" | "unavailable";
   cobol: ExecResult;
   python: ExecResult;
   diffs: OutputDiff[];
@@ -130,6 +151,12 @@ export interface MutationReport {
   suspected_equivalent: number;
   score: number | null;
   mutants: Mutant[];
+  completeness?: MutationCompleteness | null;
+}
+
+export interface MutationCompleteness {
+  complete: boolean; limit_reached: boolean; planned: number; evaluated: number; killed: number; survived: number;
+  timeout: number; invalid: number; inconclusive: number; untested: number; not_rescored: number; score_denominator: number;
 }
 
 export interface GeneratedTest {
@@ -161,10 +188,49 @@ export interface EvidenceView {
   execution_modes: ExecutionMode[];
   stale: boolean;
   stale_reasons: string[];
+  trust: EvidenceTrust;
 }
 
-export interface Health { status: string; docker: { available: boolean; detail: string } }
+export interface Health { status: string; docker: { available: boolean; detail: string }; translation?: { available: boolean; model: string | null } }
 
 export function isV1<T>(x: unknown): x is T {
   return !!x && typeof x === "object" && (x as { schema_version?: unknown }).schema_version === "1";
 }
+
+// ---------- projects, versions, proposals ----------
+export interface Project { id: number; name: string; description: string; created_at: string }
+export interface Snapshot { id: number; project_id: number; digest: string; file_count: number; total_bytes: number; created_at: string }
+export interface ProjectRun { id: number; name: string; status: RunStatus; snapshot_id: number; module_path: string; candidate_version?: number | null }
+export interface ProjectDetail extends Project { snapshots: Snapshot[]; runs: ProjectRun[] }
+export interface SnapshotFile { path: string; kind: string; program_ids: string[]; entry_point: boolean; sha256: string; size_bytes: number }
+export interface ProjectFiles { project_id: number; snapshot: Snapshot; files: SnapshotFile[] }
+export interface Issue { code: string; path: string; line: number; name: string; message: string; blocking: boolean }
+export interface Dependencies {
+  edges: { kind: string; from: string; line: number; name: string; status: string; to: string[] }[];
+  issues: Issue[];
+  module: { path: string; supported: boolean; issues: Issue[]; used_files: string[]; explanation: string } | null;
+}
+export interface ModuleRules {
+  complete: boolean; limitations: string[];
+  rules: { id: string; kind: string; condition_text: string | null; actions: string[]; lines: number[]; source_refs: SourceRef[] }[];
+}
+export interface Version { version: number; candidate_sha256: string; origin: string; created_at: string; python_source: string }
+export interface VersionList { run_id: number; current_version: number | null; current_candidate_sha256: string | null; versions: Version[] }
+export interface AiCall { id: number; operation: string; requested_model: string; model: string | null; duration_ms: number; input_tokens: number | null; output_tokens: number | null; total_tokens: number | null; outcome: string; estimated_cost_usd: number | null; created_at: string }
+export interface AiUsage { calls: AiCall[]; status: "recorded" | "pending" | "unavailable" }
+export interface RepairProposal {
+  id: number; status: string; attempt: number; base_sha256: string; reason: string; uncertainties: string[];
+  diff: string | null; error_code: string | null; model: string | null;
+  verification_after: { status: string; execution_mode?: string | null; total?: number | null; matched?: number | null } | null;
+}
+export interface TestProposal { test_case: Partial<TestCase> & Record<string, unknown>; rationale: string[]; target_mutant_ids: string[]; expected_source: string; status: string }
+export interface SourceRef { path: string; start_line: number; end_line: number }
+export interface RunRule {
+  rule_id: string | null; description: unknown; expected_behavior: unknown; extraction: string; reference_status: string;
+  verification_status: string; execution_mode: string | null; source_refs: SourceRef[];
+}
+export interface ExtractedRule {
+  id: string; kind: string; extraction: string; proven: boolean; condition_text: string | null; semantics: string;
+  reasons: string[]; source_refs: SourceRef[];
+}
+export interface MainframeStatus { configured: boolean; host: string | null; allowed_datasets: string[]; problem: string | null }

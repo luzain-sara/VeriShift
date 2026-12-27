@@ -6,7 +6,11 @@ development-only; any execution result in them is a synthetic mock.
 
 ## Compatibility
 
-- Every v1 route, request and status code still works. Single-source run JSON is unchanged.
+- **Breaking:** `approve` must send `expected_evidence_revision` (`422` without it).
+- **Breaking for strict clients:** a case verdict can be `unavailable`.
+- Behaviour change: an earlier approval stops being current once the run's evidence is generated again.
+- Otherwise v1 routes, requests and status codes still work. Run detail responses add `trust` and
+  `source_files`; the list does not.
 - Runs that belong to a project also carry `project_id`, `snapshot_id`, `module_path`, `source_map`,
   `candidate_version`.
 - Review objects gain `candidate_sha256`, `suite_sha256`, `candidate_version`, `snapshot_id` (null on old rows).
@@ -118,10 +122,12 @@ IBM references: [z/OSMF REST services](https://www.ibm.com/docs/SSLTBW_2.4.0/com
 
 ### Supported dependencies
 
-`COPY name.` alone on its line, matching exactly one file, nested allowed. `CALL` only to a program inside the
-same source file. A module with anything else is refused with `422 unsupported_dependency`; nothing is guessed
+`COPY name.` alone on its line, matching exactly one file, nested allowed. `CALL "NAME"` with a literal name, to
+a program inside the same source file or to exactly one other program file of the snapshot (see "Multi-program
+applications"). A module with anything else is refused with `422 unsupported_dependency`; nothing is guessed
 or truncated. Issue codes: `missing_copybook`, `ambiguous_copybook`, `unsupported_copybook`, `copy_cycle`,
-`copy_depth`, `format_mismatch`, `not_a_program`, `dynamic_call`, `external_call`, `missing_call` and
+`copy_depth`, `format_mismatch`, `not_a_program`, `dynamic_call`, `external_call`, `call_cycle`,
+`call_case_mismatch`, `unsupported_call`, `missing_call` and
 `ambiguous_call` (inventory only), `unsupported_construct`, `context_budget`, and the non-blocking
 `protocol_unsupported`: the source does not use the `loan-processing-v1` prompt. It is still translated (see
 "Translation protocol"); automated gap tests and the loan contract types do not apply to it.
@@ -130,11 +136,54 @@ or truncated. Issue codes: `missing_copybook`, `ambiguous_copybook`, `unsupporte
 `PROCEDURE DIVISION` is translated as `stdin-stdout-v1`: one input line per `ACCEPT`, the same `DISPLAY` output.
 For it there are no required output markers, no loan-specific rule remapping and no automated gap tests (a
 limitation says to add cases for surviving mutants by hand), and constructs the parser does not understand are
-listed in `limitations`. Behaviour is checked only on the supplied test cases. File I/O, `EXEC` and calls outside
-the source file remain unsupported.
+listed in `limitations`. Behaviour is checked only on the supplied test cases. File I/O and `EXEC` remain unsupported.
 
 A project run's `cobol_source` is the module with its copybooks expanded. `source_map` maps its line ranges
 back to snapshot files.
+
+### Multi-program applications
+
+`module_path` is the entry point. `cobol_source` holds it first, then each statically called program once
+(breadth first, in `CALL` order), each with its copybooks and closed by `END PROGRAM`. Added `END PROGRAM` lines
+are in no `source_map` range. At most 20 programs, within the size limits above. Refused: dynamic `CALL`; a target
+that is missing or matches several files, or is a system routine (`SYSTEM`, `CBL_*`, `C$*`); a `CALL` whose letter case differs from the
+`PROGRAM-ID`; call cycles; `ENTRY` or `CANCEL` in linked programs; a linked file holding several programs; and
+mixed source formats.
+
+Rules of a source with several programs are read program by program, with line numbers of the whole text. No
+contract is derived for them, since a `CALL` can change variables, and outside `loan-processing-v1` there are no
+line-based gap tests.
+
+**Automatic translation** of such a source gives a bundle with one module per program, named from its
+`PROGRAM-ID` (lower case, `-` as `_`, prefixed `cobol_` where that is not a safe module name); the entry program
+is the bundle's entry. Copybooks are translated inside the programs that use them and are traced by
+`source_map`, not turned into modules. A response whose modules do not match the programs one for one, whose
+imports differ from the `CALL` graph, or whose rule lines cross programs is refused. The correspondence is
+listed in the run's `limitations`. `data_items` can list the same name once per program.
+
+**Size limit.** Translation uses the same 16,000-token allowance as a single file, for the request (counted in
+bytes) and the answer together. About 4,800 of it is fixed overhead, so only small applications fit. A request
+that is too large fails with `input_budget`; an answer that runs out of room is cut off and fails with
+`invalid_response`. Nothing partial is accepted. Repair sends the COBOL and the candidate, so it reaches the
+limit sooner.
+
+A Python candidate with several modules is one `python_source` text:
+
+```python
+# verishift: python-bundle entry=main.py
+# verishift: file=main.py
+from fees.penalty import fee
+print(fee(int(input())))
+# verishift: file=fees/penalty.py
+def fee(days):
+    return 500 if days > 30 else 0
+```
+
+The first line makes it a bundle; without it the text is a single file, as before. Paths are relative identifier
+names ending in `.py` (at most 120 characters, no Windows device names), at most 50, none shadowing a standard library module; `from __future__` only in the first
+module. A bundle that breaks these rules, or has a module that does not parse, runs none of its code and counts
+as not executed. Line numbers in rules and mutants count from the start of the whole text; a traceback counts
+from the start of its module. A repair suggestion that changes the module list or entry is refused.
 
 ## Dependency graph
 
@@ -154,8 +203,8 @@ beyond the graph's total budget are `supported: false` with `analysis_budget` an
 - `unresolved` references and `order_complete`, false when a `CALL` or `COPY` could not be resolved (the graph
   may then be missing edges).
 
-This is static analysis of the text. A program that calls another program is reported as unsupported for
-translation (`external_call`), because the sandbox builds one source file; the order is planning information.
+This is static analysis of the text. A program whose calls can all be linked is `supported`; one with a `CALL`
+that cannot is refused with the codes above. The order is planning information.
 
 ## Candidate versions and stale writes
 
@@ -342,7 +391,76 @@ verification. `verification_after.status` is `pending`, `executed`, `incomplete`
 | 502 | `gemini_failed`, `invalid_proposal`, `repair_failed` |
 | 503 | `gemini_unavailable` |
 
-Only repair generation can be cancelled; runs cannot.
+A repair generation and a queued or running run can each be cancelled.
+
+## Re-verification and evidence revisions
+
+### `POST /api/runs/{id}/translate`
+
+Optional body `{"verify": false}` translates and stops: nothing is executed, no tests are needed, and the run ends
+`pending` with `progress.stage: "translated"`; call `/reverify` with `test_cases` to verify it. Without a body (or with
+`verify: true`) the full pipeline runs as before.
+
+`POST /api/runs/{id}/reverify` also accepts `test_cases`, which replace the stored tests in the same request.
+
+Queues translation of the same run: one that was never started, or whose translation failed. The source,
+test cases, reviews and recorded AI usage are not changed. `202 {"run_id": 3, "translation": "queued"}`.
+`404 run_not_found`; `409 run_not_ready` (already queued or running), `has_candidate`, `no_tests`;
+`503 translation_unavailable` (no model is configured; nothing changes).
+
+`GET /api/health` now also returns `translation: {available, model}`, so a client can block a modernization that
+could not be translated. `available` says a translator is configured, not that the provider is answering.
+
+### `POST /api/runs/{id}/reverify`
+
+Body: `{"expected_candidate_sha256": "<sha256 of the candidate as read>"}`.
+`202 {"run_id", "candidate_sha256", "reverification": "queued"}`; poll the run or its progress.
+
+| Status | Code | Meaning |
+|---|---|---|
+| 404 | | no such run |
+| 409 | `run_not_ready` | already queued or running |
+| 409 | `no_candidate` / `stale_candidate` / `no_tests` | nothing to verify, or the candidate changed |
+| 409 | `repair_in_progress` | a repair is being generated |
+| 422 | | body invalid |
+| 429 | `rate_limited` | only when a rate limit is configured |
+| 503 | `verification_unavailable` | no worker; nothing was changed |
+
+The same candidate and stored tests run again. No candidate version and no review is added, and Gemini is not
+needed or called. The old reports are cleared while it runs, and targeted test generation is not repeated
+(a limitation says so). A request queued at a restart resumes; one that was running ends `failed`.
+
+### Evidence revision (breaking)
+
+- `trust` (on run responses, the evidence view and the export) is
+  `{server_generated, approval_eligible, approval_blockers, evidence_revision}`; the revision is `null`
+  without server-generated evidence.
+- **An `approve` must send `expected_evidence_revision`** along with `expected_candidate_sha256`: missing is
+  `422`, different is `409 stale`. Read the run, show its evidence, then send the revision that was shown.
+- A review records `evidence_revision`. An approval stops being `latest_human_decision` when the evidence is
+  replaced, even by an identical result. Approvals made before this change stay current until the run's
+  evidence is next generated. The review history is never edited.
+
+### Mutation completeness
+
+`evidence.mutation.completeness`: `{complete, limit_reached, planned, evaluated, killed, survived, timeout,
+invalid, inconclusive, untested, not_rescored, score_denominator}`. `planned = evaluated + inconclusive +
+untested`; `score_denominator = evaluated - invalid`; `not_rescored` mutants are part of `evaluated`. Never
+present a score as complete when `complete` is false, or when `completeness` is `null` (not recorded).
+
+### Source files
+
+Run detail responses (not the list) may carry `source_files`: `[{path, language, role, sha256}]`, with `role`
+`entry_point`, `program`, `copybook` or `module`. Paths are project-relative (`program.cbl` and `program.py`
+for single sources). A module's `sha256` is that of its text inside the Python bundle (between its
+`# verishift: file=` marker and the next), not of the whole `python_source`. Contents come from the existing
+run and file endpoints.
+
+### `unavailable` verdict (breaking for strict clients)
+
+A stored `match` whose output holds replacement characters and no record of the raw bytes is shown as
+`unavailable`, counted as errored, and blocks approval. The stored record is unchanged. Treat any verdict
+other than `match` as not confirmed.
 
 ## Gap tests, usage, cancellation, limits
 
@@ -369,7 +487,7 @@ Only repair generation can be cancelled; runs cannot.
   those runs too. Responses add `suites_restored` and `suites_unavailable`; entries add `suite_restorable`
   (false for checkpoints made before this change). Database checkpoints are not Git commits.
 - `GET /api/runs` takes optional `limit` (1-200) and `offset`; `X-Total-Count` gives the total.
-- **Rate limit:** off by default. `VERISHIFT_RATE_LIMIT_PER_MINUTE=N` limits run creation, execution, repair,
+- **Rate limit:** off by default. `VERISHIFT_RATE_LIMIT_PER_MINUTE=N` limits run creation, execution, re-verification, repair,
   contract proposals and imports per client address (`429 rate_limited`, `Retry-After`). It is per process,
   resets on restart, and behind a proxy all clients share one address.
 - Dependency `module` results add a one-sentence `explanation`.
@@ -377,3 +495,6 @@ Only repair generation can be cancelled; runs cannot.
 **Mainframe:** the connector stays direct z/OSMF REST. No Zowe adapter: the CLI would need a subprocess outside
 the sandbox, which the backend's security rule forbids, and the SDK is not installed or testable here.
 
+
+For a run left translated and unverified with no test cases, saving or restoring a candidate returns
+`"reverification": "no_tests"`: nothing is queued, and `reverify` with `test_cases` verifies it.

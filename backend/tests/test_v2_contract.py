@@ -52,7 +52,7 @@ class Recorder:
         if expect < 300:
             self.succeeded.add(key)
             if key in contract.RESPONSES:
-                spec_of = contract.ALSO_ACCEPTED[key][1] if expect == 202 else contract.RESPONSES[key]
+                spec_of = contract.ALSO_ACCEPTED[key][1] if expect == 202 and key in contract.ALSO_ACCEPTED else contract.RESPONSES[key]
                 conforms(spec_of, r.json(), f"{method} {template}")
         else:
             detail = r.json()["detail"]
@@ -181,11 +181,18 @@ def test_every_route_matches_its_published_contract(api, gemini, github, server,
     wait(api, rid)
 
     every = {(m, p) for p, ops in SPEC["paths"].items() for m in ops}
+    wait(api, rid)
+    now = call("get", R + "/versions", run_id=rid)["current_candidate_sha256"]
+    call("post", R + "/reverify", {"expected_candidate_sha256": "0" * 64}, run_id=rid, expect=409)
+    call("post", R + "/reverify", {"expected_candidate_sha256": now}, run_id=rid, expect=202)
+    wait(api, rid)
+
     # covered elsewhere: the deployment and job routes by test_v2_deployments.py, which needs Node
     remote = {(m, p) for m, p in every if "deployments" in p or "/mainframe/jobs" in p
               or p in ("/api/mainframe/uss", "/api/mainframe/capabilities", "/api/mainframe/uss/file",
                     "/api/mainframe/datasets/{dataset}/members/{member}")}
-    assert every - call.succeeded == {("post", R + "/contract-proposals"), ("post", R + "/cancel")} | remote
+    assert every - call.succeeded == {("post", R + "/contract-proposals"), ("post", R + "/cancel"),
+                                      ("post", R + "/translate")} | remote  # covered elsewhere
 
 
 def test_contract_proposals_shape(api, monkeypatch):

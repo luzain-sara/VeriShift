@@ -1,10 +1,13 @@
+from tests.conftest import approval
+
+
 def test_health(client):
     r = client.get("/api/health")
     assert r.status_code == 200 and "available" in r.json()["docker"]
 
 
 def test_run_lifecycle_and_reviews(client):
-    r = client.post("/api/runs", json={"name": "demo", "cobol_source": "X"})
+    r = client.post("/api/runs", json={"name": "demo", "cobol_source": "X", "python_source": "a=1\n"})
     assert r.status_code == 201
     rid = r.json()["id"]
     assert r.json()["status"] == "pending"
@@ -17,7 +20,7 @@ def test_run_lifecycle_and_reviews(client):
     assert r.json()["verification"] == {"total": 2, "passed": 2}
 
     r = client.post(f"/api/runs/{rid}/reviews",
-                    json={"reviewer": "alice", "decision": "approve", "target": "rule:R1"})
+                    json=approval(client, rid, reviewer="alice", target="rule:R1"))
     assert r.status_code == 409  # no versioned evidence, so not ready for review
     r = client.post(f"/api/runs/{rid}/reviews",
                     json={"reviewer": "alice", "decision": "needs_changes", "target": "rule:R1"})

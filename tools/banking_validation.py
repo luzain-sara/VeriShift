@@ -176,7 +176,8 @@ def main() -> int:
                 bad_results = bad["execution"].get("verification") or {}
                 refused = api.post(f"/api/runs/{bad['run_id']}/reviews", json={
                     "reviewer": APPROVER, "decision": "approve",
-                    "expected_candidate_sha256": bad["candidate_sha256"]})
+                    "expected_candidate_sha256": bad["candidate_sha256"],
+                    "expected_evidence_revision": bad["trust"]["evidence_revision"]})
                 entry["seeded_defect"] = {"mismatched": bad_results.get("mismatched"),
                                           "approval_status": refused.status_code}
                 if args.stand_in:  # a person may approve a mismatching run; it still must not deploy
@@ -188,7 +189,8 @@ def main() -> int:
 
                 review = api.post(f"/api/runs/{run['id']}/reviews", json={
                     "reviewer": APPROVER, "decision": "approve",
-                    "expected_candidate_sha256": view["candidate_sha256"]})
+                    "expected_candidate_sha256": view["candidate_sha256"],
+                    "expected_evidence_revision": view["trust"]["evidence_revision"]})
                 entry["approval_status"] = review.status_code
                 expect(review.status_code == 201, f"{stem}: approval refused: {review.text[:300]}")
 

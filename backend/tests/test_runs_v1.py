@@ -5,6 +5,7 @@ from app import pipeline_hooks
 from app.pipeline_runtime.store import SqliteRunStore
 from app.schemas import RunResultsUpdate
 from app.samples.sample_reports import SAMPLE_COBOL, SAMPLE_PYTHON, sample_evidence
+from tests.conftest import approval
 
 
 @pytest.fixture(autouse=True)
@@ -119,7 +120,7 @@ def test_export(client):
     rid = mk(client)
     client.patch(f"/api/runs/{rid}", json={"status": "completed", "evidence": sample_evidence(rid)})
     # Sample evidence is not bound to this run's suite, so it is not ready for review: approve is refused.
-    assert client.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "approve"}).status_code == 409
+    assert client.post(f"/api/runs/{rid}/reviews", json=approval(client, rid)).status_code == 409
     client.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "reject"})
     r = client.get(f"/api/runs/{rid}/export")
     assert "attachment" in r.headers["content-disposition"]

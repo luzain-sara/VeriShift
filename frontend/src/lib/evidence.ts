@@ -57,13 +57,6 @@ export { verificationOf };
 
 export const percent = (score: number | null | undefined) => (score == null ? null : `${(score * 100).toFixed(1)}%`);
 
-/** The decision currently in force: the newest review, unless the server reset it because inputs changed. */
-export function currentDecision(reviews: Review[]): Review | null {
-  let latest: Review | null = null;
-  for (const r of reviews) latest = r.target === "system:inputs-changed" ? null : r;
-  return latest;
-}
-
 export const decisionLabel = (d: Review["decision"]) =>
   d === "approve" ? "Accepted" : d === "reject" ? "Rejected" : "Edit requested";
 
@@ -89,7 +82,8 @@ export const STAGE_LABELS = ["Understand & Translate", "Execute & Verify", "Chal
 
 /** Stage states come from the run's lifecycle and from stored evidence. A stage is only
  *  "completed" when the evidence it produces exists; progress text alone never completes one. */
-export function pipelineStages(run: Run, reviews: Review[] = []): Stage[] {
+/** `decision` is the server's `latest_human_decision`: review rows alone cannot tell a retired approval. */
+export function pipelineStages(run: Run, decision: Review["decision"] | null = null): Stage[] {
   const hasCandidate = !!run.python_source?.trim();
   const v = verificationOf(run);
   const hasVerification = !!v && v.total > 0;
@@ -106,13 +100,11 @@ export function pipelineStages(run: Run, reviews: Review[] = []): Stage[] {
     for (let i = 0; i < 3; i++) states[i] = done[i] && (failedAt < 0 || i < failedAt || stage === "incomplete") ? "completed" : i === failedAt ? "failed" : "pending";
   } else if (run.status === "completed") {
     for (let i = 0; i < 3; i++) states[i] = done[i] ? "completed" : "pending";
-    const decided = currentDecision(reviews);
-    states[3] = decided ? (decided.decision === "approve" ? "completed" : "failed") : "awaiting";
+    states[3] = decision ? (decision === "approve" ? "completed" : "failed") : "awaiting";
   }
   const notes: Record<number, string> = {};
   if (states[3] === "awaiting") notes[3] = "Awaiting human review";
-  const decided = run.status === "completed" ? currentDecision(reviews) : null;
-  if (decided) notes[3] = decisionLabel(decided.decision);
+  if (run.status === "completed" && decision) notes[3] = decisionLabel(decision);
   return STAGE_LABELS.map((label, i) => ({ key: `s${i + 1}`, label, state: states[i], note: notes[i] }));
 }
 
@@ -127,6 +119,9 @@ const CODES: Record<string, string> = {
   dependency: "A required component for the Gemini integration is not installed on the backend.",
   input_budget: "The COBOL source and instructions exceeded the allowed request size.",
   token_overrun: "The AI response exceeded the token budget and was discarded.",
+  module_names: "The program names do not give distinct Python module names.",
+  module_mapping: "The AI answer did not hold exactly one Python module per COBOL program, so it was not accepted.",
+  module_dependencies: "The generated modules did not import each other as the COBOL programs CALL each other, so they were not accepted.",
   api_failure: "The AI provider rejected the request. No Python candidate was produced.",
   invalid_response: "The AI provider returned an answer that could not be used. No candidate was accepted.",
   candidate_syntax: "The generated Python did not parse, so it was not accepted.",

@@ -25,7 +25,9 @@
 | `--cpus 1` | CPU limit |
 | `--pids-limit 64` | stops fork bombs |
 | `--user 10001:10001` | non-root user (images also create the `runner` user with that UID) |
-| `-v <tempdir>:/work:rw` | per-case host temp directory (inputs, outputs). The source is mounted read-only at `/src`; in COBOL batch mode the compiled program is mounted read-only at `/build` |
+| `--tmpfs /work:rw,size=…,nr_inodes=…` | the program's working folder: memory-backed, limited in size and file count |
+| `-v <tempdir>:/in:ro` | the case's input files, copied into `/work` before the program starts. The source is mounted read-only at `/src`; in COBOL batch mode the compiled program is mounted read-only at `/build`. Only the COBOL compile step writes to the host (`/build`) |
+| `--log-driver none` | Docker keeps no copy of the output on disk |
 | no `-e` / `--env` | **no host environment variables enter the container, so no API keys** |
 
 Images (`sandbox/*/Dockerfile`):
@@ -40,6 +42,7 @@ Python runs as `python -I -S`, so it ignores the user site directory and environ
 | `timeout_seconds` | 10 s per case | Both modes: the host `subprocess` times out, then the container is stopped. An in-container `timeout`, 5 s longer, is only a safety net. |
 | `compile_timeout_seconds` | 60 s | batch-mode COBOL compile |
 | `max_output_bytes` | 1 000 000 | stdout, stderr, the compiler output and *each* output file |
+| `work_dir_bytes`, `work_dir_inodes` | 32 MB, 1024 | `/work` tmpfs; counts toward `--memory`. Larger input files give `infra_error` |
 | `max_output_files` | 16 | declared `output_files` per case; more gives `infra_error` before Docker runs |
 | `max_output_files_total_bytes` | 4 000 000 | total across one case's output files |
 | `max_concurrent_containers` | 2 | process-wide semaphore |
@@ -53,13 +56,16 @@ Python runs as `python -I -S`, so it ignores the user site directory and environ
   - stdout goes through `| head -c LIMIT+1`. A program that keeps writing receives SIGPIPE, and its result is marked `truncated`.
   - stderr and compiler errors are written to the size-limited `/tmp` first, then passed through `head -c`.
 - **Batch mode.** Each case's output is limited in the same way as in isolated mode.
-- **Output files** are read on the host with a fixed byte limit (`f.read(limit+1)`); a file is never read whole.
+- **Around the wrapper.** The program shares a user with the wrapper and can write to its streams directly, so the
+  backend also bounds what it keeps of each stream and drops the rest.
+- **Output files** come back on stderr after the program ends and leftover processes are killed, then are read with a
+  fixed byte limit (`f.read(limit+1)`). A missing or incomplete transfer is an `infra_error`, never "not written".
   The per-case total is enforced across files in the order they were declared. A file over the limit is cut short; once the budget is used up, later files come back empty. Either way the result is marked `truncated`.
 - **Truncation can never count as a pass.** `CaseComparison` refuses `verdict: "match"` when either side is truncated, timed out,
   failed to compile, hit an infrastructure error, or the two sides have different statuses. The `truncated` verdict exists for this case.
 
 ### Timeouts and cleanup
-- Containers run inside `_run_container`, which **holds the concurrency slot until a timed-out container has been stopped**.
+- The caller of `_run_in_slot` **holds the concurrency slot until a timed-out container has been stopped**.
   It runs `docker kill`, and if that fails or hangs, `docker rm -f`. Cleanup errors are caught and never hide the original result.
 - In batch mode the compile and each case have their own deadline. A case that times out stops only its own container; later cases still run.
 - The per-execution temp directory comes from `_workdir()` and is always removed, including on a timeout or an unexpected exception
@@ -74,53 +80,35 @@ Python runs as `python -I -S`, so it ignores the user site directory and environ
   Each mutant should still get its own batch.
 
 ## Residual risks and open items
-1. **Not validated on real Docker.** None of the following has been observed working yet: the in-container `head -c` limits, the in-container `timeout` safety net,
-   bind-mount write access for UID 10001 on Docker Desktop for Windows, `cobc` availability, and `date +%s%N`.
-2. **Host disk exhaustion through `/work` (OPEN, not mitigated).** `/work` is a writable bind mount of a host temp directory.
-   During its time limit a program can write files of any size there, for example `open('/work/x','wb')` in a loop.
-   The output limits only restrict what the backend *reads back*; they do not stop disk *writes*.
-   Docker's `--storage-opt size=` does not apply to bind mounts, and the 64 MB limit on `/tmp` does not cover `/work`.
-   See "Disk-exhaustion mitigation (designed, not implemented)" below.
+1. **Not observed on real Docker:** the in-container `timeout` safety net and the retry (simulated failures only). The
+   size-limited workspace has not been run on a Linux host.
+2. **Workspace limit.** A full `/work` marks the result `truncated`, which can never be a match. A program that fills
+   it and then deletes files is not detected. The COBOL build folder is still a host mount; the compiled file is
+   bounded by the 64 MB `/tmp` it is produced in.
 3. A COBOL compile in **isolated** mode counts against the per-case timeout.
 4. Infrastructure failures are told apart from program failures by execution markers, not by exit codes or error text (both modes):
    - A unique start marker on stderr confirms that the container started execution. If it is missing, the program never ran: `infra_error`.
    - A finish marker confirms that the in-container script completed normally. The program's exit code is then preserved as it is, even if it is 125.
    - If only the finish marker is missing, Docker availability is checked directly (`docker info`): unavailable means `infra_error`, otherwise it is a program failure.
    - Remaining gap: if Docker restarts mid-run and is available again before that check, the result can still look like a program failure.
-   - Reaching the host deadline is always reported as `timeout`, whichever markers are present.
+   - Reaching the host deadline is `timeout` only when the program was confirmed launched on a first attempt, and `infra_error` otherwise.
 5. `docker` must be on PATH for the backend user. Anyone who can reach the Docker daemon has root-equivalent access to the host,
    so the backend itself must not be exposed beyond localhost. CORS currently allows only `http://localhost:5173`, and by default the API has **no authentication** (it then answers loopback requests only; an optional shared
    `VERISHIFT_API_TOKEN` exists, see [v2/API_V2.md](v2/API_V2.md)).
 6. The concurrency semaphore is per process. Running several uvicorn workers multiplies the limit.
 
-## Disk-exhaustion mitigation (designed, not implemented)
+## Image identity and versions
+Each request resolves the image tag to its `sha256:` ID and runs that ID with `--pull never`; if the ID cannot be read,
+nothing runs. The compiler or interpreter version is read once per image ID, in a container of ours with the same
+restrictions and no program or input. It is recorded as `null` if it cannot be read. An ID identifies the local image;
+it does not make the image rebuildable, since the Dockerfiles do not pin their base images or packages.
 
-**Status:** design only. Nothing below is in the code, and nothing has been tested. Until it is implemented and the real-Docker
-tests pass, the risk above stays open. In the meantime, the per-case time limit (10 s) caps how much a program can write, and the temp
-directory is deleted afterwards. That limits the damage but does not prevent a full disk.
-
-**Design: remove the host bind mount entirely and move files through bounded stdin/stdout tar streams.**
-1. Replace `-v <tmp>:/work:rw` with `--tmpfs /work:rw,exec,size=64m,uid=10001,gid=10001`.
-   Every write the program makes then lands in size-limited container memory (and counts toward `--memory`). No host disk is involved.
-2. Input: the host builds an in-memory tar of `program.*`, the input files and `meta/<case>/stdin`, and passes it to `docker run -i`
-   as stdin. The script starts with `tar -x -C /work`. In isolated mode the program's stdin then comes from the extracted `stdin` file,
-   not the container's stdin.
-3. Output: the script redirects the program's stdout and stderr to files in `/work/meta/<case>/` (through `head -c`).
-   For each declared output file it runs `head -c LIMIT+1 file > /work/out/<case>/<name>`.
-   Finally it runs `tar -c -C /work meta out | head -c TOTAL_LIMIT`, so the container's own stdout is a single bounded tar stream.
-4. The host reads at most `TOTAL_LIMIT` bytes (n_cases × (2 × max_output_bytes + max_output_files_total_bytes) + overhead), unpacks
-   them with `tarfile` (plain names only; reject links and absolute paths) and builds the `ExecResult`s exactly as now.
-5. Keep every existing flag. `--read-only` stays, because `/work` is now a tmpfs.
-
-Effects: no untrusted writes reach the host filesystem; disk use is limited to tmpfs size × concurrent containers (64 MB × 2);
-the Windows bind-mount and UID-permission questions go away; the function signatures of `run_case`, `run_cases` and `run_batch` stay the same.
-Cost: a rewrite of both in-container scripts and the host packing and unpacking code, which is about one day of work.
-
-**Tests required before calling it mitigated:**
-- Mocked: tar packing, unpacking and limits; rejecting tar members with `..`, absolute paths or symlinks; a truncated tar handled as `truncated`.
-- **Real Docker:**
-  - A program writing 1 GB to `/work` ends with a write error or `runtime_error`, and the host temp usage does not grow.
-  - Outputs and stdin still round-trip, and the 9 existing real-Docker tests still pass.
+## Retry
+A `docker run` is repeated at most once, in a new container, only when all of these hold: it exited by itself with
+code 125, no start marker appeared, the message is a known passing daemon error, and `docker ps -a` confirms the
+container is gone. Both attempts share one time limit; a retry that overruns is `infra_error`, not `timeout`. Timeouts,
+compile errors, program errors and mismatches are never retried. A result's `attempts` is 2 when it depended on a retried container (its own, or the shared COBOL compile). The reason
+is in the backend log. A compile that succeeded on retry is visible only through the cases' `attempts`.
 
 ## Verifying on a machine with Docker
 ```sh

@@ -106,10 +106,8 @@
         "programs": [
           {
             "path": "RATES.cbl",
-            "supported": false,
-            "reasons": [
-              "external_call"
-            ],
+            "supported": true,
+            "reasons": [],
             "calls": [
               "ROUNDER.cbl"
             ],
@@ -126,17 +124,13 @@
         "programs": [
           {
             "path": "MAIN.cbl",
-            "supported": false,
-            "reasons": [
-              "external_call"
-            ],
+            "supported": true,
+            "reasons": [],
             "calls": [
               "RATES.cbl"
             ],
             "copybooks": [],
-            "blocked_dependencies": [
-              "RATES.cbl"
-            ]
+            "blocked_dependencies": []
           }
         ]
       }

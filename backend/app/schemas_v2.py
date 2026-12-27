@@ -2,14 +2,35 @@
 pins it), so these subclasses add optional fields under the same OpenAPI names."""
 from typing import Optional
 
-from pydantic import model_serializer
+from pydantic import BaseModel, Field, model_serializer
 
 from . import schemas
 
 _PROJECT_FIELDS = ("project_id", "snapshot_id", "module_path", "source_map", "candidate_version")
 
 
+class EvidenceTrust(BaseModel):
+    """Derived by the server on every read. No request field can set it."""
+    server_generated: bool = Field(..., description="The stored evidence is exactly what this server's "
+                                   "verification pipeline published. It does not mean verification succeeded.")
+    approval_eligible: bool = Field(..., description="An approve naming the current candidate and evidence "
+                                    "revision would be accepted")
+    approval_blockers: list[str] = Field(..., description="Why it would be refused; empty when eligible")
+    evidence_revision: Optional[str] = Field(None, description="Names the stored evidence; send it back as "
+                                             "expected_evidence_revision to approve. null without evidence.")
+
+
+class SourceFile(BaseModel):
+    path: str
+    language: str = Field(..., description='"cobol" (original) or "python" (modernized)')
+    role: str = Field(..., description='"entry_point", "program", "copybook" or "module"')
+    sha256: str
+
+
 class Run(schemas.Run):
+    # filled in on single-run responses and exports; left out of the list
+    trust: Optional[EvidenceTrust] = None
+    source_files: Optional[list[SourceFile]] = None
     # present only on runs that belong to a project; other runs serialize exactly as in v1
     project_id: Optional[int] = None
     snapshot_id: Optional[int] = None
@@ -20,6 +41,9 @@ class Run(schemas.Run):
     @model_serializer(mode="wrap")
     def _omit_for_single_source_runs(self, handler):
         data = handler(self)
+        for name in ("trust", "source_files"):
+            if getattr(self, name) is None:
+                data.pop(name, None)
         if self.project_id is None:
             for name in _PROJECT_FIELDS:
                 data.pop(name, None)
@@ -32,8 +56,8 @@ class Review(schemas.Review):
     suite_sha256: Optional[str] = None
     candidate_version: Optional[int] = None
     snapshot_id: Optional[int] = None
-    evidence_sha256: Optional[str] = None
-    # what the evidence showed when the decision was made; an approve is verified only when "verified"
+    evidence_revision: Optional[str] = None
+    # what the evidence showed when the decision was made
     verification_state: Optional[str] = None
 
 

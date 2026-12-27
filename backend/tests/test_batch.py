@@ -13,9 +13,13 @@ def test_same_security_flags_as_isolated(tmp_path):
     fake = FakeBatchDocker()
     sandbox.run_batch(Language.cobol, "X", CASES, runner=fake)
     # identical except the mounts, container name and the in-container script
-    strip = lambda c: [x for i, x in enumerate(c[:-1]) if x != "-v" and c[i - 1] not in ("-v", "--name")]
+    strip = lambda c: [x for i, x in enumerate(c[:-1]) if x != "-v" and c[i - 1] not in ("-v", "--name", "--tmpfs")
+                       and x != "--tmpfs"]
     assert len(fake.calls) == 4
     assert all(strip(iso) == strip(batch) for batch in fake.calls)
+    # every case gets a size-limited /work and its inputs read-only; only the compile step writes to the host
+    for case in fake.calls[1:]:
+        assert any(x.startswith("/work:rw,size=") for x in case) and not any(x.endswith(":/work:rw") for x in case)
 
 
 def test_compiles_once_then_one_container_per_case():
@@ -51,8 +55,8 @@ def test_compile_error_fans_out():
 
 def test_compile_timeout():
     b = sandbox.run_batch(Language.cobol, "X", CASES, runner=FakeBatchDocker(compile_timeout=True))
-    assert b.compile.status == "timeout"
-    assert all(r.status == ExecStatus.timeout for r in b.results)
+    assert b.compile.status == "infra_error" and "program never started" in b.compile.stderr  # no program ran
+    assert all(r.status == ExecStatus.infra_error for r in b.results)
 
 
 def test_per_case_runtime_error_output_files_and_timeout():

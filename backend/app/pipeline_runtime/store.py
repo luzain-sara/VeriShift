@@ -75,6 +75,17 @@ class SqliteRunStore:
         self._job, self._source, self._suite, self._claimed = run_id, row["python_source"], row["test_cases"], False
         return Run.model_validate(row)
 
+    def queued_action(self, run_id: int) -> str | None:
+        with db.connect() as c:
+            row = c.execute("SELECT queued_action FROM runs WHERE id = ?", (run_id,)).fetchone()
+        return row["queued_action"] if row else None
+
+    def waiting_verifications(self) -> list[int]:
+        with db.connect() as c:
+            rows = c.execute("SELECT id FROM runs WHERE queued_action = 'verify' AND status = ? ORDER BY id",
+                             (RunStatus.pending.value,))
+            return [row["id"] for row in rows]
+
     def cancel_requested(self, run_id: int) -> bool:
         return cancellation.requested(run_id)
 
@@ -85,8 +96,10 @@ class SqliteRunStore:
             c.execute("BEGIN IMMEDIATE")
             row = runs._get(c, run_id)
             changed = row["python_source"] != self._source or row["test_cases"] != self._suite
-            reset = self._claimed and row["status"] == RunStatus.pending.value  # edited again
-            unfinished = row["status"] in (RunStatus.pending.value, RunStatus.running.value)
+            stage = (row["progress"] or {}).get("stage")
+            translated = row["status"] == RunStatus.pending.value and stage == "translated"  # done, by request
+            reset = self._claimed and row["status"] == RunStatus.pending.value and not translated  # edited again
+            unfinished = row["status"] in (RunStatus.pending.value, RunStatus.running.value) and not translated
             if changed or reset:
                 runs._invalidate(c, run_id, "Inputs changed during verification; verifying them again")
         self._job = None

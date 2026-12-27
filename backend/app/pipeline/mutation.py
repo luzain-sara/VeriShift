@@ -3,14 +3,15 @@ from __future__ import annotations
 
 import ast
 from collections import Counter
+from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 import io
 import tokenize
 import operator as numeric_operator
 
-from app.reports import ComparisonPolicy, Mutant, MutationReport, VerificationReport
-from app.schemas import ExecuteRequest, TestCase
+from app.reports import ComparisonPolicy, Mutant, MutationCompleteness, MutationReport, VerificationReport
+from app.schemas import ExecuteRequest, TestCase, ExecResult
 from .contracts import Budget, BudgetExceeded, Executor, MutationArtifacts, RuleContract, source_sha256
 from .verification import compare, execute_checked
 from .semantics import field_provenance, mapping_usable
@@ -351,6 +352,10 @@ def _generate_mutants(candidate, rules, *, budget, extended=False):
     return plans, list(dict.fromkeys(limitations))
 
 
+class ProvenanceError(ValueError):
+    """Mutant results came from a different kind of execution than the baseline."""
+
+
 def _baseline(candidate: str, cases: list[TestCase], baseline: VerificationReport,
               policy: ComparisonPolicy) -> None:
     # Round-trip public models because their nested lists are intentionally mutable.
@@ -370,7 +375,8 @@ def _baseline(candidate: str, cases: list[TestCase], baseline: VerificationRepor
         if any(r.status != "ok" or r.truncated or r.execution_mode != checked.execution_mode
                for r in (result.cobol, result.python)):
             raise ValueError("baseline execution is incomplete or provenance differs")
-        if compare(result.cobol, result.python, origin=result.origin, policy=policy).verdict != "match":
+        if compare(result.cobol, result.python, origin=result.origin, policy=policy,
+                   required=case.output_files).verdict != "match":
             raise ValueError("baseline evidence does not match")
 
 
@@ -388,21 +394,26 @@ def mutate(candidate: str, rules: list[RuleContract], cases: list[TestCase], *,
     for rule in rules:
         if rule.id not in selected_rules:
             unresolved.append(f'{rule.id}: no selected supported mutation under this operator/site budget; no rule coverage inferred.')
-    if budget.used.get("mutants", 0) >= budget.max_mutants:
+    limit_reached = budget.used.get("mutants", 0) >= budget.max_mutants
+    if limit_reached:
         unresolved.append("Mutation budget reached; operator/site enumeration may be incomplete")
     if not plans:
         unresolved.append("No actionable mutation plans within the supported operators and budget")
-    return _score_plans(candidate, plans, cases, baseline=baseline, execute=execute,
-                        policy=policy, budget=budget, unresolved=unresolved)
+    scored = _score_plans(candidate, plans, cases, baseline=baseline, execute=execute,
+                          policy=policy, budget=budget, unresolved=unresolved)
+    return scored.model_copy(update={"limit_reached": limit_reached})
 
 
 def retest_mutations(candidate: str, artifacts: MutationArtifacts, cases: list[TestCase], *,
                      baseline: VerificationReport, execute: Executor, policy: ComparisonPolicy,
-                     budget: Budget) -> MutationArtifacts:
+                     budget: Budget, previous_cases: list[TestCase] | None = None,
+                     previous_baseline: VerificationReport | None = None) -> MutationArtifacts:
     """Rescore the SAME temporary sources on new cases without generating more mutants.
 
-    The suite only grows between scorings, so a mutant already killed by cases that are all still
-    present stays killed and is not executed again; only the others spend the execution budget."""
+    When the earlier cases and the candidate's outputs for them are given and unchanged, only the
+    added cases are executed: a killed mutant stays killed, and every other one keeps its earlier
+    status if it cannot be rescored. Otherwise every mutant is executed on every case again.
+    """
     artifacts = MutationArtifacts.model_validate(artifacts.model_dump(mode="json"))
     artifacts.validate_candidate(candidate)
     _baseline(candidate, cases, baseline, policy)
@@ -411,62 +422,140 @@ def retest_mutations(candidate: str, artifacts: MutationArtifacts, cases: list[T
     plans = [MutationPlan(id=m.id, operator=m.operator, rule_ids=tuple(m.rule_ids),
                           line=m.line, col=m.col or 0, description=m.description,
                           source=artifacts.sources[m.id]) for m in artifacts.report.mutants]
-    present = {case.id for case in cases}
-    previous = {m.id: m for m in artifacts.report.mutants}
-    carried = {i for i, m in previous.items()
-               if m.status == "killed" and m.killed_by and set(m.killed_by) <= present}
-    return _score_plans(candidate, plans, cases, baseline=baseline, execute=execute,
-                        policy=policy, budget=budget, unresolved=list(artifacts.unresolved),
-                        previous=previous, carried=carried)
+    if not _reusable(cases, baseline, previous_cases, previous_baseline):
+        scored = _score_plans(candidate, plans, cases, baseline=baseline, execute=execute,
+                              policy=policy, budget=budget, unresolved=list(artifacts.unresolved))
+        return scored.model_copy(update={"limit_reached": artifacts.limit_reached,
+                                         "inconclusive": artifacts.inconclusive + scored.inconclusive,
+                                         "untested": artifacts.untested + scored.untested})
 
-
-def _score_plans(candidate, plans, cases, *, baseline, execute, policy, budget, unresolved, previous=None, carried=()):
-    mutants, sources = [], {}
-    exhausted = False
-    for plan in plans:
-        if plan.id in carried or exhausted:
-            # A mutant already scored is never dropped: that would shrink the denominator.
-            if previous and plan.id in previous:
-                mutants.append(previous[plan.id])
-                sources[plan.id] = plan.source
-                if plan.id not in carried:
-                    unresolved.append(f"{plan.id}: not rescored, budget exhausted; earlier verdict kept")
+    known = len(previous_cases)
+    added, before = cases[known:], {m.id: m for m in artifacts.report.mutants}
+    after, crashed = dict(before), dict(artifacts.crashed)
+    not_rescored = [] if added else list(artifacts.not_rescored)  # nothing was added: nothing was caught up
+    # Survivors first, so a short budget goes where an added test can change the most.
+    order = {"survived": 0, "timeout": 1, "invalid": 2}
+    pending = [p for p in plans if added and before[p.id].status != "killed"]
+    for plan in sorted(pending, key=lambda p: order.get(before[p.id].status, 3)):
+        old = before[plan.id]
+        # one that already missed a rescoring has older cases still to run
+        suite, offset = (cases, 0) if plan.id in artifacts.not_rescored else (added, known)
+        try:
+            results = _run_mutant(plan, suite, baseline=baseline, execute=execute, budget=budget)
+        except ProvenanceError:
+            raise  # not one unscoreable mutant: the evidence as a whole is wrong
+        except (BudgetExceeded, ValueError):
+            not_rescored.append(plan.id)
             continue
+        status, killed_by, failed = _classify(suite, baseline.cases[offset:], results, policy)
+        if status is None:
+            not_rescored.append(plan.id)
+            continue
+        if status != "killed":  # combine with what the earlier cases showed
+            compile_failed = status == "invalid" and not failed
+            earlier_compile = old.status == "invalid" and plan.id not in crashed
+            broken = compile_failed or earlier_compile  # said of the program, not of one test
+            failed = () if broken else crashed.get(plan.id, ()) + failed
+            status = ("invalid" if broken else
+                      "timeout" if "timeout" in (status, old.status) else
+                      "invalid" if failed else "survived")
+        crashed.pop(plan.id, None)
+        if status == "invalid" and failed:
+            crashed[plan.id] = failed
+        after[plan.id] = _mutant(plan, status, killed_by)
+    return _artifacts(candidate, baseline, [after[p.id] for p in plans], {p.id: p.source for p in plans},
+                      artifacts.unresolved, inconclusive=artifacts.inconclusive, untested=artifacts.untested,
+                      not_rescored=tuple(not_rescored), crashed=crashed, limit_reached=artifacts.limit_reached)
+
+
+def _observable(result: ExecResult) -> tuple:
+    return (result.status, result.exit_code, result.stdout, result.stderr, result.output_files,
+            result.truncated, result.undecoded_sha256 or {})
+
+
+def _reusable(cases, baseline, previous_cases, previous_baseline) -> bool:
+    """Earlier results still hold: the same leading cases, and the candidate said the same for them."""
+    if not previous_cases or previous_baseline is None or cases[:len(previous_cases)] != previous_cases:
+        return False
+    if (previous_baseline.candidate_sha256 != baseline.candidate_sha256
+            or previous_baseline.execution_mode != baseline.execution_mode
+            or previous_baseline.policy != baseline.policy or len(previous_baseline.cases) != len(previous_cases)):
+        return False
+    return all(_observable(old.python) == _observable(new.python)
+               for old, new in zip(previous_baseline.cases, baseline.cases))
+
+
+def _run_mutant(plan, cases, *, baseline, execute, budget) -> list[ExecResult]:
+    response = execute_checked(ExecuteRequest(language="python", source=plan.source, test_cases=cases),
+                               execute=execute, budget=budget)
+    if any(result.execution_mode != baseline.execution_mode for result in response.results):
+        raise ProvenanceError("mutant evidence provenance differs from baseline")
+    return response.results
+
+
+def _classify(cases, originals, results, policy) -> tuple[str | None, list[str], tuple[str, ...]]:
+    """(status, or None when it cannot be scored; killing case ids; case ids that crashed).
+
+    A confirmed difference on a completed case kills the mutant whatever happened on the others.
+    A crash is not distinguishing evidence, as in gaps.py."""
+    killed_by = [case.id for case, original, changed in zip(cases, originals, results)
+                 if compare(original.python, changed, origin=case.origin or "manual", policy=policy).verdict == "mismatch"]
+    if killed_by:
+        return "killed", killed_by, ()
+    if any(result.status == "infra_error" or result.truncated for result in results):
+        return None, [], ()
+    if any(result.status == "compile_error" for result in results):
+        return "invalid", [], ()
+    crashed = tuple(result.test_case_id for result in results if result.status == "runtime_error")
+    if any(result.status == "timeout" for result in results):
+        return "timeout", [], crashed
+    return ("invalid", [], crashed) if crashed else ("survived", [], ())
+
+
+def _mutant(plan, status, killed_by) -> Mutant:
+    return Mutant(id=plan.id, operator=plan.operator, rule_ids=list(plan.rule_ids), line=plan.line,
+                  col=plan.col, description=plan.description, source_sha256=source_sha256(plan.source),
+                  status=status, killed_by=killed_by)
+
+
+# Set by the pipeline to hear how far scoring is: (finished, planned, mutants scored so far).
+ON_MUTANT: ContextVar = ContextVar('on_mutant', default=None)
+
+
+def _score_plans(candidate, plans, cases, *, baseline, execute, policy, budget, unresolved):
+    mutants, sources, inconclusive, untested, crashed = [], {}, [], [], {}
+    heard = ON_MUTANT.get()
+    for index, plan in enumerate(plans):
+        if heard:  # outside the try: a failure to report must not count against the mutant
+            heard(index, len(plans), mutants)
         if not plan.rule_ids:
             unresolved.append(f"{plan.id}: source-linked business-rule association unavailable")
         try:
-            response = execute_checked(ExecuteRequest(language="python", source=plan.source, test_cases=cases),
-                                       execute=execute, budget=budget)
+            results = _run_mutant(plan, cases, baseline=baseline, execute=execute, budget=budget)
         except BudgetExceeded:
+            untested = [p.id for p in plans[index:]]
             unresolved.append(f"{plan.id}: execution/time budget exhausted; remaining plans unexecuted")
-            exhausted = True
-            if previous and plan.id in previous:
-                mutants.append(previous[plan.id])
-                sources[plan.id] = plan.source
-            continue
+            break
+        except ProvenanceError:
+            raise
         except ValueError as error:
+            inconclusive.append(plan.id)
             unresolved.append(f"{plan.id}: invalid executor evidence ({type(error).__name__}); not scored")
             continue
-        results = response.results
-        if any(result.execution_mode != baseline.execution_mode for result in results):
-            raise ValueError("mutant evidence provenance differs from baseline")
-        if any(result.status == "infra_error" or result.truncated for result in results):
+        status, killed_by, failed = _classify(cases, baseline.cases, results, policy)
+        if status is None:
+            inconclusive.append(plan.id)
             unresolved.append(f"{plan.id}: infrastructure failure or truncated output; not scored")
             continue
-        if any(result.status == "compile_error" for result in results):
-            status, killed_by = "invalid", []
-        elif any(result.status == "timeout" for result in results):
-            status, killed_by = "timeout", []
-        elif any(result.status == "runtime_error" for result in results):
-            status, killed_by = "invalid", []
-        else:
-            killed_by = [case.id for case, original, changed in zip(cases, baseline.cases, results)
-                         if compare(original.python, changed, origin=case.origin or "manual", policy=policy).verdict == "mismatch"]
-            status = "killed" if killed_by else "survived"
-        mutants.append(Mutant(id=plan.id, operator=plan.operator, rule_ids=list(plan.rule_ids), line=plan.line,
-                              col=plan.col, description=plan.description, source_sha256=source_sha256(plan.source),
-                              status=status, killed_by=killed_by))
+        if status == "invalid" and failed:
+            crashed[plan.id] = failed
+        mutants.append(_mutant(plan, status, killed_by))
         sources[plan.id] = plan.source
+    return _artifacts(candidate, baseline, mutants, sources, unresolved, inconclusive=tuple(inconclusive),
+                      untested=tuple(untested), crashed=crashed)
+
+
+def _artifacts(candidate, baseline, mutants, sources, unresolved, **left_out) -> MutationArtifacts:
     counts = Counter(mutant.status for mutant in mutants)
     denominator = len(mutants) - counts["invalid"]
     report = MutationReport(execution_mode=baseline.execution_mode, candidate_sha256=source_sha256(candidate),
@@ -474,6 +563,39 @@ def _score_plans(candidate, plans, cases, *, baseline, execute, policy, budget, 
                             timeout=counts["timeout"], invalid=counts["invalid"],
                             suspected_equivalent=counts["suspected_equivalent"],
                             score=counts["killed"] / denominator if denominator else None, mutants=mutants)
-    artifacts = MutationArtifacts(report=report, sources=sources, unresolved=tuple(dict.fromkeys(unresolved)))
+    artifacts = MutationArtifacts(report=report, sources=sources, unresolved=tuple(dict.fromkeys(unresolved)),
+                                  **left_out)
     artifacts.validate_candidate(candidate)
     return artifacts
+
+
+def is_partial(artifacts: MutationArtifacts) -> bool:
+    return bool(artifacts.inconclusive or artifacts.untested or artifacts.not_rescored or artifacts.limit_reached)
+
+
+def completeness(artifacts: MutationArtifacts) -> MutationCompleteness:
+    report = artifacts.report
+    return MutationCompleteness(
+        complete=not is_partial(artifacts), limit_reached=artifacts.limit_reached,
+        planned=report.total + len(artifacts.inconclusive) + len(artifacts.untested), evaluated=report.total,
+        killed=report.killed, survived=report.survived, timeout=report.timeout, invalid=report.invalid,
+        inconclusive=len(artifacts.inconclusive), untested=len(artifacts.untested),
+        not_rescored=len(artifacts.not_rescored), score_denominator=report.total - report.invalid)
+
+
+def accounting(artifacts: MutationArtifacts) -> list[str]:
+    """What became of every planned mutant, from the final artifacts. The first line is the summary."""
+    report, crashed = artifacts.report, len(artifacts.crashed)
+    head = "PARTIAL mutation analysis" if is_partial(artifacts) else "Mutation analysis"
+    lines = [f"{head}: planned={report.total + len(artifacts.inconclusive) + len(artifacts.untested)} "
+             f"evaluated={report.total} killed={report.killed} survived={report.survived} "
+             f"timeout={report.timeout} invalid_compile={report.invalid - crashed} invalid_runtime={crashed} "
+             f"inconclusive={len(artifacts.inconclusive)} untested={len(artifacts.untested)} "
+             f"not_rescored={len(artifacts.not_rescored)}."
+             + (" The score covers only the evaluated mutants and is not a complete mutation score."
+                if is_partial(artifacts) else "")]
+    lines += [f"{identifier}: runtime failure on {', '.join(cases)}; not counted as killed and left out of the score."
+              for identifier, cases in artifacts.crashed.items()]
+    lines += [f"{identifier}: not rescored on the added tests; its status is from the earlier tests only."
+              for identifier in artifacts.not_rescored]
+    return lines

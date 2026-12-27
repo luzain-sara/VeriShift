@@ -1,0 +1,8 @@
+/* Tailwind for the KokonutUI components only: theme and utilities, no global reset. */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "../components/kokonutui";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* The side panel is narrow: stack each assertion label above its value. */
+.side [data-state] p.flex { flex-wrap: wrap; column-gap: 8px; }
+.side [data-state] p.flex > span:last-child { flex-basis: 100%; }

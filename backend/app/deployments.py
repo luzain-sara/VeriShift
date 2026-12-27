@@ -37,10 +37,6 @@ def connection() -> zosmf.Profile:
     return profile
 
 
-def _digest(value) -> str:
-    return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode("utf-8")).hexdigest()
-
-
 # ---------- the gate ----------
 
 def _run(conn, run_id: int) -> dict:
@@ -56,11 +52,11 @@ def _blockers(conn, run: dict) -> list[str]:
         return [f"the run is {run['status']}, not completed"]
     reasons = []
     reviews = [dict(r) for r in conn.execute("SELECT * FROM reviews WHERE run_id = ? ORDER BY id", (run["id"],))]
-    if not governance.approved_evidence(reviews, run):
+    if governance.current_decision(reviews, run) != "approve":
         reasons.append("no current human approval of this candidate")
     if current_evidence(run) is None:
         return [*reasons, "no current evidence for this source, candidate and test suite"]
-    if not governance.attested(run):
+    if not governance.server_generated(run):
         reasons.append("the evidence was not produced by this server's verification pipeline")
     execution = execution_summary(run)
     if execution["status"] != "real_sandbox":
@@ -86,7 +82,7 @@ def _binding(run: dict) -> dict:
     return {"cobol_sha256": governance.sha(run["cobol_source"]),
             "candidate_sha256": governance.sha(run["python_source"]),
             "suite_sha256": governance.suite_sha(run["test_cases"]),
-            "evidence_sha256": _digest(run["evidence"])}
+            "evidence_sha256": governance.evidence_revision(run)}
 
 
 def _unchanged(record: dict, run: dict) -> bool:

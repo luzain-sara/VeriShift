@@ -14,7 +14,7 @@ from app.executor import sandbox
 from app.reports import VerificationReport
 from app.samples.sample_reports import sample_evidence
 from app.schemas import ExecStatus, Language, TestCase
-from tests.fakedocker import FakeBatchDocker, ran, volume
+from tests.fakedocker import FakeBatchDocker, overran, ran, volume
 
 
 def ok_runner(write=None, seen=None):
@@ -97,7 +97,7 @@ def test_timeout_stops_container_while_slot_still_held(monkeypatch):
             if got:
                 sem.release()
             return subprocess.CompletedProcess(cmd, 0, b"", b"")
-        raise subprocess.TimeoutExpired(cmd, 1)
+        raise overran(cmd)
     r = sandbox.run_case(Language.python, "x", TestCase(id="t"), timeout=1, runner=runner)
     assert r.status == ExecStatus.timeout and held_during_kill == [True]
     assert sem.acquire(blocking=False)  # released afterwards
@@ -112,7 +112,7 @@ def test_kill_failure_falls_back_to_rm_and_never_raises():
             raise subprocess.TimeoutExpired(cmd, 10)   # kill itself hangs
         if cmd[1] == "rm":
             return subprocess.CompletedProcess(cmd, 1, b"", b"no such container")
-        raise subprocess.TimeoutExpired(cmd, 1)
+        raise overran(cmd)
     r = sandbox.run_case(Language.python, "x", TestCase(id="t"), timeout=1, runner=runner)
     assert r.status == ExecStatus.timeout and calls == ["run", "kill", "rm"]
 
@@ -181,3 +181,12 @@ def test_truncated_verdict_is_allowed_and_not_counted_as_match():
     c["verdict"] = "truncated"
     v["matched"] -= 1; v["errored"] += 1
     VerificationReport.model_validate(v)
+
+
+def test_leftover_processes_are_killed_only_inside_the_sandbox():
+    """An unguarded kill -1 in a host shell would hit every process of the user."""
+    for language in Language:
+        script = sandbox.build_isolated_script(language)
+        assert script.count("kill ") == 1 and sandbox._KILL_LEFTOVERS in script
+    assert sandbox._KILL_LEFTOVERS.startswith('if [ "$(cat /proc/1/comm 2>/dev/null)" = timeout ] && '
+                                              '[ "$(id -u)" = 10001 ]; then kill ')

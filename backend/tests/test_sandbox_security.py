@@ -11,7 +11,7 @@ import pytest
 
 from app.executor import sandbox
 from app.schemas import ExecStatus, Language, TestCase
-from tests.fakedocker import FakeBatchDocker, mounts, not_started, ran, volume
+from tests.fakedocker import FakeBatchDocker, mounts, not_started, overran, ran, volume
 
 PY, COBOL = Language.python, Language.cobol
 
@@ -134,7 +134,7 @@ def test_deadline_is_a_timeout_and_keeps_partial_output(mode):
         if cmd[1] == "kill":
             return proc(cmd)
         assert kw["timeout"] == sandbox.settings.timeout_seconds
-        raise subprocess.TimeoutExpired(cmd, kw["timeout"], output=b"partial")
+        raise overran(cmd, output=b"partial")
     r = run_one(mode, TestCase(id="t"), runner)
     assert r.status == ExecStatus.timeout and r.exit_code is None and r.stdout == "partial"
 
@@ -243,6 +243,8 @@ def cleanup_runner(calls, run, kill=0, rm=0):
     def runner(cmd, **kw):
         calls.append((cmd[1], cmd[cmd.index("--name") + 1] if cmd[1] == "run" else cmd[-1]))
         outcome = {"run": run, "kill": kill, "rm": rm}[cmd[1]]
+        if outcome is TIMEOUT:  # the program was running when the deadline passed
+            raise overran(cmd)
         if isinstance(outcome, BaseException):
             raise outcome
         return ran(cmd) if cmd[1] == "run" else subprocess.CompletedProcess(cmd, outcome, b"", b"cleanup-reason")
@@ -341,6 +343,7 @@ def test_guard_script_in_a_real_shell(shell, program, limit, setup, expected, mo
         pytest.skip(f"no {shell} with GNU timeout on this machine")
     monkeypatch.setattr(sandbox, "GUARD_GRACE_SECONDS", 0.5)
     script = sandbox._guard_script(program, "verishift-abc", limit, setup)
+    assert "kill -s KILL -- -1" not in script  # never signal every process from a host shell
     env = {**os.environ, "PATH": str(Path(sh).parent) + os.pathsep + os.environ["PATH"]}
     p = subprocess.run([sh, "-c", script], capture_output=True, timeout=20, env=env)
     started, finished, err = sandbox._split_markers(p.stderr, "verishift-abc")
@@ -373,14 +376,14 @@ def test_only_the_case_directory_is_writable(mode, language):
         m = mounts(cmd)
         if "/src" in m:
             assert [f.read_text() for f in m["/src"][0].iterdir()] == ["SOURCE"]
-            assert not m["/src"][0].is_relative_to(m["/work"][0])
+            assert not m["/src"][0].is_relative_to((m.get("/in") or m["/work"])[0])
         seen.append({target: access for target, (_, access) in m.items()})
         return proc(cmd)
     run_one(mode, TestCase(id="t"), runner, language)
     if mode == "batch" and language == COBOL:
-        assert seen == [{"/work": "rw", "/src": "ro"}, {"/work": "rw", "/build": "ro"}]
+        assert seen == [{"/work": "rw", "/src": "ro"}, {"/in": "ro", "/build": "ro"}]
     else:
-        assert seen == [{"/work": "rw", "/src": "ro"}]
+        assert seen == [{"/in": "ro", "/src": "ro"}]  # nothing on the host is writable
 
 
 def test_compiled_program_is_the_one_mounted_for_cases():

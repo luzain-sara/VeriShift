@@ -17,7 +17,7 @@ log = logging.getLogger(__name__)
 
 
 class PipelineRuntime:
-    def __init__(self, gateway: GoogleGeminiGateway, store: SqliteRunStore, budget: dict | None = None) -> None:
+    def __init__(self, gateway: GoogleGeminiGateway | None, store: SqliteRunStore, budget: dict | None = None) -> None:
         self._gateway = gateway
         self.worker = PipelineWorker(
             PipelineService(store=store, gemini=gateway, execute=SandboxExecutor(),
@@ -27,13 +27,16 @@ class PipelineRuntime:
         for run_id in waiting:
             self.worker.submit(run_id)
         self.worker.start()
-        pipeline_hooks.register_initial(self.worker.submit)
-        pipeline_hooks.register_reverify(self.worker.submit)
+        pipeline_hooks.register_verify(self.worker.submit)
+        if self._gateway is not None:  # without a model only stored code can be run again
+            pipeline_hooks.register_initial(self.worker.submit)
+            pipeline_hooks.register_reverify(self.worker.submit)
 
     def stop(self) -> None:
         pipeline_hooks.unregister(self.worker.submit)
         self.worker.stop()
-        self._gateway.close()
+        if self._gateway is not None:
+            self._gateway.close()
 
 
 def start_pipeline() -> PipelineRuntime | None:
@@ -50,8 +53,17 @@ def start_pipeline() -> PipelineRuntime | None:
         log.warning("verification pipeline disabled (%s error); it needs GEMINI_MODEL, GEMINI_API_KEY "
                     "and backend/requirements-core.txt", e.code)
         for run_id in waiting:
-            store.fail(run_id, "The verification pipeline is not configured, so this run could not start.")
+            if store.queued_action(run_id) != "verify":  # those resume in start_verifier()
+                store.fail(run_id, "The verification pipeline is not configured, so this run could not start.")
         return None
     runtime = PipelineRuntime(gateway, store, budget)
     runtime.start(waiting)
+    return runtime
+
+
+def start_verifier() -> PipelineRuntime:
+    """Without Gemini: a worker that only re-verifies stored candidates, resuming queued requests."""
+    store = SqliteRunStore()
+    runtime = PipelineRuntime(None, store, budget_settings())
+    runtime.start(store.waiting_verifications())
     return runtime

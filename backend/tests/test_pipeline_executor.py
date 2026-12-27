@@ -1,14 +1,18 @@
 """SandboxExecutor: the pipeline's Executor on the real sandbox code, with MOCKED Docker."""
 import subprocess
+import threading
+import time
 
 import pytest
 
+from app.pipeline.contracts import ON_RESULT
+from app.config import settings
 from app.executor import sandbox
 from app.pipeline_runtime.executor import SandboxExecutor
 from app.pipeline.contracts import Budget, BudgetExceeded, Executor
 from app.pipeline.verification import execute_checked
 from app.schemas import ExecStatus, ExecuteRequest, TestCase
-from tests.fakedocker import FakeBatchDocker, ran
+from tests.fakedocker import FakeBatchDocker, overran, ran
 
 execute = SandboxExecutor()
 
@@ -56,6 +60,7 @@ def test_smallest_time_limit_wins(docker, asked, case_timeout, expected):
 
 def test_wall_budget_stops_between_cases_and_is_not_reported_as_a_result(monkeypatch):
     now, runs = [0.0], []
+    monkeypatch.setattr(settings, "max_concurrent_containers", 1)  # one slot, so the cases follow each other
 
     def runner(cmd, **kw):
         runs.append(kw["timeout"])
@@ -65,6 +70,29 @@ def test_wall_budget_stops_between_cases_and_is_not_reported_as_a_result(monkeyp
     with pytest.raises(BudgetExceeded):
         execute(request("abcd"), budget=Budget(wall_seconds=7, case_timeout=5, clock=lambda: now[0]))
     assert runs == [5, 3]  # the second case only got what was left; the third never started
+
+
+def test_cases_share_the_sandbox_slots_keep_their_order_and_are_reported_as_they_finish(monkeypatch):
+    lock, running, peak, heard = threading.Lock(), [0], [0], []
+
+    def runner(cmd, **kw):
+        with lock:
+            running[0] += 1
+            peak[0] = max(peak[0], running[0])
+        time.sleep(0.05)
+        with lock:
+            running[0] -= 1
+        return ran(cmd)
+    monkeypatch.setattr(sandbox, "DEFAULT_RUNNER", runner)
+    monkeypatch.setattr(settings, "max_concurrent_containers", 2)
+    token = ON_RESULT.set(lambda language, result: heard.append((threading.current_thread(), result.test_case_id)))
+    try:
+        response = execute(request("abcd"), budget=Budget())
+    finally:
+        ON_RESULT.reset(token)
+    assert [r.test_case_id for r in response.results] == list("abcd")
+    assert peak[0] <= 2 and sorted(case for _, case in heard) == list("abcd")
+    assert {thread for thread, _ in heard} == {threading.current_thread()}
 
 
 def test_batch_mode_is_honoured(monkeypatch):
@@ -81,7 +109,7 @@ def test_failures_come_back_unchanged(monkeypatch):
         if cmd[1] != "run":
             return subprocess.CompletedProcess(cmd, 0, b"", b"")
         if kw["input"] == b"a":
-            raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+            raise overran(cmd)
         return ran(cmd, rc=3, err=b"boom")
     monkeypatch.setattr(sandbox, "DEFAULT_RUNNER", runner)
     r = execute(request("ab"), budget=Budget())

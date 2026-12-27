@@ -66,8 +66,9 @@ def restore_version(run_id: RunId, version: ProposalId, body: RestoreRequest, ba
     """Make an earlier candidate current again, unverified, as a new version."""
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
+        untested = runs.awaiting_tests(runs._get(c, run_id))
         run = checkpoints.restore_in(c, run_id, version, body.editor, body.expected_candidate_sha256, body.comment)
-    status = pipeline_hooks.request_reverify(run_id, background)
+    status = runs.keep_translated(run_id) if untested else pipeline_hooks.request_reverify(run_id, background)
     return {"run_id": run_id, "candidate_version": run["candidate_version"],
             "candidate_sha256": governance.sha(run["python_source"]), "reverification": status}
 
@@ -163,7 +164,7 @@ def test_proposals(run_id: RunId):
     derived = [(rule["id"], CONTRACT.validate_python(item["contract"], strict=False))
                for rule in extract(run["cobol_source"])["rules"] for item in rule["contracts"]]
     return {"run_id": run_id, "evidence_current": evidence is not None,
-            "execution_mode": observed_mode(evidence),
+            "execution_mode": observed_mode(run, evidence),
             **(propose(run["test_cases"] or [], contracts, mutants, mismatched, derived)
                if is_loan_program(run["cobol_source"])
                else propose_lines(run["cobol_source"], run["test_cases"] or [], contracts, mutants))}

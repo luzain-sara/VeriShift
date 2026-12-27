@@ -12,6 +12,8 @@ from app import db, deployments, provenance
 from app.pipeline.contracts import Budget
 from app.projects import zosmf
 from app.reports import ComparisonPolicy
+from app.executor import sandbox
+from tests.conftest import approval as review_body
 from app.schemas import ExecuteRequest, TestCase
 from tests.pipeline.test_core_integration import SyntheticLoanRuntime
 from tests.test_pipeline_runtime import CASES, COBOL, api, create, gemini, wait  # noqa: F401  (fixtures)
@@ -22,6 +24,9 @@ from tests.test_zowe_adapter import ADAPTER, NODE, TOKEN, code, configure
 COBOL_STDOUT = SyntheticLoanRuntime(30)(ExecuteRequest(
     language="cobol", source=COBOL, test_cases=[TestCase(**CASES[0])]), budget=Budget()).results[0].stdout
 REAL_SUMMARY = deployments.execution_summary
+REAL_RESOLVE = sandbox._resolve
+# approval needs docker-labelled evidence; the runner behind it is still the fake
+pytestmark = pytest.mark.usefixtures("docker_mode")
 
 
 @pytest.fixture
@@ -54,8 +59,7 @@ def verified(api, source=GOOD, approve=True) -> tuple[int, str]:
     rid = wait(api, create(api, python_source=source)["id"])["id"]
     current = sha(api, rid)
     if approve:
-        api.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "approve",
-                                                   "expected_candidate_sha256": current})
+        api.post(f"/api/runs/{rid}/reviews", json=review_body(api, rid))  # refused unless it is eligible
     return rid, current
 
 
@@ -135,10 +139,13 @@ def test_a_file_that_reads_back_differently_is_not_deployed(api, monkeypatch, ma
 
 def test_mock_evidence_and_unapproved_or_failing_candidates_are_refused(api, monkeypatch, mainframe):
     mainframe()
-    rid, current = verified(api)
+    docker_labelled = sandbox._resolve
+    monkeypatch.setattr(sandbox, "_resolve", REAL_RESOLVE)
+    rid, current = verified(api, approve=False)
     refused = plan(api, rid, current)
     assert code(refused) == "not_deployable"
     assert "the evidence is not from real sandbox execution" in refused.json()["detail"]["reasons"]
+    monkeypatch.setattr(sandbox, "_resolve", docker_labelled)
     pretend_real(monkeypatch)
     unapproved, other = verified(api, approve=False)
     assert "no current human approval of this candidate" in plan(api, unapproved, other).json()["detail"]["reasons"]
@@ -254,51 +261,58 @@ def test_utf8_text_outside_ascii_is_uploaded_byte_for_byte(api, monkeypatch, mai
     assert record["files"][0]["sha256"] == current
 
 
-# ---------- approval is not verification ----------
-
-def real_summary(monkeypatch):
-    """As pretend_real, for the review gate: the double's verdicts are kept."""
-    monkeypatch.setattr(provenance, "execution_summary",
-                        lambda run: REAL_SUMMARY(run) | {"status": "real_sandbox", "coverage": "complete"})
-
+# ---------- approval, re-verification and deployment together ----------
 
 def state_of(api, rid):
     return api.get(f"/api/runs/{rid}/evidence").json()["acceptance"]
 
 
-def test_approving_a_defective_candidate_is_only_an_acknowledgement(api, monkeypatch):
-    real_summary(monkeypatch)
-    rid, _ = verified(api, BAD)
-    assert state_of(api, rid) == {"verification_state": "failed", "human_decision": "approve",
-                                  "verified_acceptance": False}
-    assert api.get(f"/api/runs/{rid}/reviews").json()[-1]["verification_state"] == "failed"
+def review(api, rid, body):
+    return api.post(f"/api/runs/{rid}/reviews", json=body)
 
 
-def test_mock_evidence_is_never_verified_acceptance(api):
-    rid, _ = verified(api)
-    assert state_of(api, rid) == {"verification_state": "mock", "human_decision": "approve",
-                                  "verified_acceptance": False}
-
-
-def test_approval_does_not_carry_to_new_evidence_or_a_new_candidate(api, monkeypatch, mainframe):
+def test_a_defective_candidate_cannot_be_approved_or_deployed(api, mainframe):
     mainframe()
-    real_summary(monkeypatch)
-    pretend_real(monkeypatch)
-    rid, current = verified(api)
-    assert state_of(api, rid)["verified_acceptance"] is True
-    with db.connect() as c:
-        evidence = json.loads(c.execute("SELECT evidence FROM runs WHERE id = ?", (rid,)).fetchone()[0])
-        evidence["limitations"].append("a later revision of the evidence")
-        c.execute("UPDATE runs SET evidence = ? WHERE id = ?", (json.dumps(evidence), rid))
-    stale = state_of(api, rid)
-    assert stale["human_decision"] is None and stale["verified_acceptance"] is False
-    assert stale["verification_state"] == "unattested"  # changed outside the pipeline
-    api.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "approve",
-                                               "expected_candidate_sha256": current})
-    assert state_of(api, rid)["verified_acceptance"] is False  # approving it again does not attest it
+    rid, current = verified(api, BAD, approve=False)
+    assert review(api, rid, review_body(api, rid)).status_code == 409
+    assert state_of(api, rid) == {"verification_state": "failed", "human_decision": None,
+                                  "verified_acceptance": False}
     assert code(plan(api, rid, current)) == "not_deployable"
+
+
+def test_mock_evidence_cannot_be_approved(api, monkeypatch):
+    monkeypatch.setattr(sandbox, "_resolve", REAL_RESOLVE)
+    rid, _ = verified(api, approve=False)
+    assert review(api, rid, review_body(api, rid)).status_code == 409
+    assert state_of(api, rid)["verification_state"] == "mock"
+
+
+def test_reverification_needs_a_new_approval_and_the_new_one_deploys(api, mainframe):
+    mainframe()
+    rid, current = verified(api, approve=False)
+    body = review_body(api, rid)
+    missing = {k: v for k, v in body.items() if k != "expected_evidence_revision"}
+    assert review(api, rid, missing).status_code == 422
+    assert review(api, rid, body).status_code == 201
+    assert state_of(api, rid)["verified_acceptance"] is True
+    old_plan = plan(api, rid, current).json()["id"]
+
+    assert api.post(f"/api/runs/{rid}/reverify", json={"expected_candidate_sha256": current}).status_code == 202
+    wait(api, rid)
+    assert state_of(api, rid)["verified_acceptance"] is False
+    assert review(api, rid, body).status_code == 409  # the old evidence revision
+    assert code(plan(api, rid, current)) == "not_deployable"
+    assert api.post(f"/api/deployments/{old_plan}/approve", json=approval(current)).status_code == 409
+
+    fresh = review_body(api, rid)
+    assert fresh["expected_evidence_revision"] != body["expected_evidence_revision"]
+    assert review(api, rid, fresh).status_code == 201
+    did = plan(api, rid, current).json()["id"]
+    done = api.post(f"/api/deployments/{did}/approve", json=approval(current)).json()
+    assert done["status"] == "deployed" and done["files"][0]["sha256"] == current
 
     api.post(f"/api/runs/{rid}/candidate", json={"python_source": GOOD + "\n", "editor": "dev"})
     wait(api, rid)
-    changed = state_of(api, rid)
-    assert changed["human_decision"] != "approve" and changed["verified_acceptance"] is False
+    assert state_of(api, rid)["verified_acceptance"] is False
+    assert review(api, rid, fresh).status_code == 409
+    assert code(plan(api, rid, current)) == "stale_candidate"

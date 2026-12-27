@@ -1,7 +1,10 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, vi } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { createElement } from "react";
+
+// screens are loaded lazily, and the first load can take over the 1 s default on a busy machine
+configure({ asyncUtilTimeout: 5000 });
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -12,5 +15,9 @@ vi.mock("@monaco-editor/react", () => ({
       "data-testid": "monaco", value, readOnly: options?.readOnly,
       onChange: (e: { target: { value: string } }) => onChange?.(e.target.value),
     }),
+  DiffEditor: () => createElement("div", { "data-testid": "diff" }),
   loader: { config: () => {} },
 }));
+
+// The local Monaco bundle needs a real browser too.
+vi.mock("../ide/monaco", () => ({ monaco: {} }));

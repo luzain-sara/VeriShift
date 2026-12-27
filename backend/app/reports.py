@@ -42,7 +42,8 @@ class OutputDiff(_Strict):
 class CaseComparison(_Strict):
     test_case_id: str
     origin: TestOrigin
-    verdict: Literal["match", "mismatch", "cobol_error", "python_error", "infra_error", "truncated"]
+    # unavailable: the text matches, but it lost bytes that were never recorded, so equality is unknown
+    verdict: Literal["match", "mismatch", "cobol_error", "python_error", "infra_error", "truncated", "unavailable"]
     cobol: ExecResult
     python: ExecResult
     diffs: list[OutputDiff] = Field(default_factory=list)
@@ -119,6 +120,22 @@ class Mutant(_Strict):
         return self
 
 
+class MutationCompleteness(_Strict):
+    """Everything that was planned, including what the report's mutant list does not hold."""
+    complete: bool            # false: the score does not describe every planned mutant
+    limit_reached: bool       # the mutant budget was used up, so planning itself may have been cut short
+    planned: int = Field(..., ge=0)
+    evaluated: int = Field(..., ge=0)
+    killed: int = Field(..., ge=0)
+    survived: int = Field(..., ge=0)
+    timeout: int = Field(..., ge=0)
+    invalid: int = Field(..., ge=0)
+    inconclusive: int = Field(..., ge=0)
+    untested: int = Field(..., ge=0)
+    not_rescored: int = Field(..., ge=0)  # part of evaluated: scored on the earlier tests only
+    score_denominator: int = Field(..., ge=0)
+
+
 class MutationReport(_Strict):
     schema_version: Literal["1"] = SCHEMA_VERSION
     execution_mode: ExecutionMode
@@ -131,6 +148,21 @@ class MutationReport(_Strict):
     suspected_equivalent: int = Field(default=0, ge=0)
     score: Optional[float] = Field(default=None, ge=0, le=1)
     mutants: list[Mutant]
+    completeness: Optional[MutationCompleteness] = None  # null: not recorded, never to be read as complete
+
+    @model_validator(mode="after")
+    def _completeness(self):
+        c = self.completeness
+        if c is None:
+            return self
+        if any(getattr(c, k) != getattr(self, k) for k in ("killed", "survived", "timeout", "invalid")) \
+                or c.evaluated != self.total or c.score_denominator != self.total - self.invalid:
+            raise ValueError("completeness does not agree with the mutant statuses")
+        if c.planned != c.evaluated + c.inconclusive + c.untested or c.not_rescored > c.evaluated:
+            raise ValueError("completeness counts do not add up")
+        if c.complete == bool(c.inconclusive or c.untested or c.not_rescored or c.limit_reached):
+            raise ValueError("a partial analysis cannot be marked complete")
+        return self
 
     @model_validator(mode="after")
     def _counts(self):

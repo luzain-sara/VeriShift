@@ -5,7 +5,7 @@ import json
 from app.reports import EvidenceReport, validate_versioned
 from app.schemas import ExecStatus, Run
 from .contracts import source_sha256
-from .verification import report_from_results
+from .verification import missing_outputs, report_from_results, unrecorded_bytes, without_ambiguous_matches
 
 
 SUITE_BINDING = 'Input-suite SHA256: '
@@ -40,7 +40,9 @@ def test_suite_sha256(cases) -> str:
                                      ensure_ascii=False).encode('utf-8')).hexdigest()
 
 
-def build_review_report(run: Run) -> dict:
+def build_review_report(run: Run, *, approval: bool = True) -> dict:
+    """approval=False lists only the reasons the evidence does not belong to this run. Evidence that is
+    merely unapprovable (a required file missing, unknown bytes) still has to be shown and repairable."""
     run = Run.model_validate(run.model_dump(mode='json'))
     if run.evidence is None:
         return {'run_id': run.id, 'status': run.status.value, 'ready_for_human_review': False,
@@ -53,7 +55,8 @@ def build_review_report(run: Run) -> dict:
         issues.append('Input suite fingerprint is missing or differs from the verified snapshot.')
     if evidence.run_id != run.id or evidence.candidate_sha256 != source_sha256(run.python_source or ''):
         issues.append('Evidence belongs to a different run or candidate.')
-    verified = evidence.verification
+    stored = evidence.verification
+    verified = without_ambiguous_matches(stored)[0] if stored else None
     if verified is None:
         issues.append('Differential verification is missing.')
     else:
@@ -63,7 +66,7 @@ def build_review_report(run: Run) -> dict:
             rebuilt = report_from_results(run.cobol_source, run.python_source or '', list(run.test_cases or []),
                 cobol_results=[c.cobol for c in verified.cases], python_results=[c.python for c in verified.cases],
                 policy=verified.policy)
-            if rebuilt.model_dump(mode='json') != verified.model_dump(mode='json'):
+            if without_ambiguous_matches(rebuilt)[0].model_dump(mode='json') != verified.model_dump(mode='json'):
                 issues.append('Verification verdicts/counts differ from raw execution evidence.')
         except ValueError:
             issues.append('Verification source, cases or execution provenance is inconsistent.')
@@ -72,6 +75,16 @@ def build_review_report(run: Run) -> dict:
         nested = getattr(evidence, kind)
         if stored is not None and validate_versioned(kind, stored) != (nested.model_dump(mode='json') if nested else None):
             issues.append(f'Top-level {kind} differs from nested evidence.')
+    # A missing required output blocks approval whatever the verdict: a one-sided omission is a
+    # mismatch in a completed run, which a reviewer could otherwise approve.
+    declared = {case.id: case.output_files for case in run.test_cases or []}
+    for compared in verified.cases if verified and approval else []:
+        for name, who in missing_outputs(declared.get(compared.test_case_id, []), compared.cobol, compared.python):
+            issues.append(f'Test {compared.test_case_id}: required output file {name!r} was not written by {who}.')
+    if approval and any(map(unrecorded_bytes, (r for c in (verified.cases if verified else [])
+                                                for r in (c.cobol, c.python)))):
+        issues.append('Output recorded without byte identity contains replacement characters; '
+                      'the original bytes are unknown. Verify again before approving.')
     verified_ids = {c.test_case_id for c in verified.cases} if verified else set()
     accepted = [g for g in evidence.generated_tests if g.accepted]
     if any(g.id not in verified_ids for g in accepted):
@@ -104,7 +117,9 @@ def build_review_report(run: Run) -> dict:
             'verification': {'total': verified.total, 'matched': verified.matched,
                              'mismatched': verified.mismatched, 'errored': verified.errored} if verified else None,
             'mutation': {'total': mutation.total, 'killed': mutation.killed, 'survived': mutation.survived,
-                         'invalid': mutation.invalid, 'timeout': mutation.timeout, 'score': mutation.score} if mutation else None,
+                         'invalid': mutation.invalid, 'timeout': mutation.timeout, 'score': mutation.score,
+                         'completeness': mutation.completeness.model_dump(mode='json') if mutation.completeness else None,
+                         } if mutation else None,
             'generated_tests': {'proposed': len(evidence.generated_tests), 'accepted': len(accepted)},
             'issues': issues, 'limitations': [item for item in evidence.limitations if not item.startswith(SUITE_BINDING)],
             'behavioral_equivalence_proven': False, 'final_decision': None}

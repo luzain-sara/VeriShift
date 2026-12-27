@@ -160,7 +160,7 @@ def test_module_without_copy_is_byte_identical():
     ({"A.cpy": "COPY B.\n", "B.cpy": "COPY A.\n"}, "COPY A.", "copy_cycle"),
     ({}, "    CALL WS-PROGRAM.", "dynamic_call"),
     ({}, "    CALL \"MISSING\".", "external_call"),
-    ({"sub.cbl": program("    CONTINUE.", "SUB")}, "    CALL\n        \"SUB\".", "external_call"),
+    ({"sub.cbl": program("    CONTINUE.", "SUB")}, "    CALL\n        \"sub\".", "call_case_mismatch"),
     ({}, "    EXEC SQL SELECT 1 END-EXEC.", "unsupported_construct"),
     ({"F.cpy": "      * fixed comment\n"}, "COPY F.", "format_mismatch"),
 ])

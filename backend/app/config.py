@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     memory_limit: str = "256m"
     cpu_limit: str = "1"
     pids_limit: int = 64
+    work_dir_bytes: int = 32 * 1024 * 1024   # the program's writable /work (memory-backed, counts against memory_limit)
+    work_dir_inodes: int = 1024              # files and folders in it
     max_output_bytes: int = 1_000_000
     # v1: limits
     compile_timeout_seconds: float = 60.0

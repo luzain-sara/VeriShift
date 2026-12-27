@@ -16,6 +16,7 @@ from app.main import app
 from app.samples.sample_reports import SAMPLE_COBOL, SAMPLE_PYTHON, sample_evidence
 from app.schemas import ExecStatus, Language, TestCase
 from tests.fakedocker import FakeBatchDocker
+from tests.conftest import approval
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -131,7 +132,7 @@ def test_approve_refused_for_stale_evidence_but_reject_allowed(client):
     client.patch(f"/api/runs/{rid}", json={"status": "running", "evidence": sample_evidence(rid)})
     SqliteRunStore().update(rid, RunResultsUpdate(python_source="changed\n"))  # pipeline write
     client.patch(f"/api/runs/{rid}", json={"status": "completed"})
-    r = client.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "approve"})
+    r = client.post(f"/api/runs/{rid}/reviews", json=approval(client, rid))
     assert r.status_code == 409 and "different run or candidate" in r.json()["detail"]
     for d in ("reject", "needs_changes"):
         assert client.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": d,
@@ -142,15 +143,15 @@ def test_approve_refused_while_running(client):
     rid = mk(client)
     client.patch(f"/api/runs/{rid}", json={"status": "running"})
     assert client.post(f"/api/runs/{rid}/reviews",
-                       json={"reviewer": "r", "decision": "approve"}).status_code == 409
+                       json=approval(client, rid)).status_code == 409
 
 
 def test_approve_refused_for_unbound_sample_evidence_and_legacy_runs(client):
     # Ready evidence is accepted: see test_api_rules.py. Sample evidence lacks the suite binding.
     rid = mk(client)
     client.patch(f"/api/runs/{rid}", json={"status": "completed", "evidence": sample_evidence(rid)})
-    r = client.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "approve"})
+    r = client.post(f"/api/runs/{rid}/reviews", json=approval(client, rid))
     assert r.status_code == 409 and "fingerprint" in r.json()["detail"]
-    legacy = client.post("/api/runs", json={"name": "l", "cobol_source": "X"}).json()["id"]
+    legacy = client.post("/api/runs", json={"name": "l", "cobol_source": "X", "python_source": "a=1\n"}).json()["id"]
     client.patch(f"/api/runs/{legacy}", json={"status": "completed"})
-    assert client.post(f"/api/runs/{legacy}/reviews", json={"reviewer": "r", "decision": "approve"}).status_code == 409
+    assert client.post(f"/api/runs/{legacy}/reviews", json=approval(client, legacy)).status_code == 409

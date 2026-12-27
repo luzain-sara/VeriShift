@@ -107,7 +107,7 @@ def test_gateway_structured_config_timeout_and_safe_cache():
     assert config['response_json_schema'] == Answer.model_json_schema()
     assert config['response_mime_type'] == 'application/json'
     assert config['http_options']['retry_options']['attempts'] == 1
-    assert 0 < config['http_options']['timeout'] <= 30000
+    assert 0 < config['http_options']['timeout'] <= 60000
     assert budget.used['api_calls'] == 1 and budget.used['tokens'] == 2000
 
 
@@ -236,3 +236,20 @@ def test_model_is_selected_from_environment_and_never_switched_on_retry(monkeypa
     gateway = GoogleGeminiGateway(client=SimpleNamespace(models=models), sleep=pause)
     assert gateway.generate('p', Answer, budget=Budget(), max_tokens=2000).value == 'ok'
     assert [call['model'] for call in models.calls] == ['configured-development-model'] * 2
+
+
+def test_an_overloaded_model_is_retried_on_the_fallback_within_the_same_attempts():
+    class Overloaded(Exception):
+        code, status = 503, 'UNAVAILABLE'
+    seen = []
+
+    def generate_content(**kwargs):
+        seen.append(kwargs['model'])
+        raise Overloaded()
+    gateway = GoogleGeminiGateway(model='gemini-3.8-flash', fallback='gemini-3.1-flash-lite', sleep=lambda _: None,
+                                  client=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
+    with pytest.raises(IntelligenceError) as caught:
+        gateway.generate('p', Answer, budget=Budget(), max_tokens=5000)
+    assert seen == ['gemini-3.8-flash', 'gemini-3.1-flash-lite']
+    assert caught.value.code == 'transient' and caught.value.detail == 'Gemini answered HTTP 503 UNAVAILABLE.'
+

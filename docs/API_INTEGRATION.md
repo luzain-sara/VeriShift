@@ -66,7 +66,10 @@ Response 200 (`ExecuteResponse`):
       "output_files": {"REPORT.DAT": "..."},  // only files that exist; per-file and per-case aggregate limits
       "duration_ms": 41,
       "truncated": false,           // true if stdout, stderr or ANY output file hit a limit
-      "execution_mode": "docker"    // "docker" = real runner attempted; "mock" = fake runner (tests)
+      "execution_mode": "docker",   // "docker" = real runner attempted; "mock" = fake runner (tests)
+      "image_id": "sha256:...",     // optional; the immutable image the program ran in
+      "runtime_version": "Python 3.12.16",  // optional; asked of the image itself, never of the program
+      "attempts": 1                 // optional; 0 nothing tried, 1 first attempt, 2 retried once
     }
   ]
 }
@@ -177,6 +180,14 @@ Effects:
 - Schedules the registered reverification hooks.
 - Returns 409 while the run is `running`.
 
+### `POST /api/runs/{id}/translate` → 202 | 404 | 409 | 503
+
+Retries or starts translation of a run without a candidate. See [v2/API_V2.md](v2/API_V2.md).
+
+### `POST /api/runs/{id}/reverify` → 202 | 404 | 409 | 422 | 503
+Body `{"expected_candidate_sha256"}`. Runs the current candidate and stored tests again; no model is used.
+See `docs/v2/API_V2.md`, "Re-verification and evidence revisions".
+
 ### `GET /api/runs/{id}/progress` → 200
 ```json
 {"run_id": 1, "status": "running", "progress": {"stage": "...", "completed": 3, "total": 10, "message": "...", "updated_at": "..."}}
@@ -192,18 +203,35 @@ Lightweight; the UI polls it every 1.5 s while `status == "running"`.
   "evidence": {...} , "verification": {...}, "mutation": {...},   // as stored (may be null)
   "execution_modes": ["mock"],          // configured sandbox stamped on the stored reports; NOT proof of execution
   "execution": {                        // observed execution of the current candidate
-    "status": "mock",                   // "real_sandbox" | "mock" | "not_run" (no program ran)
+    "status": "mock",                   // "real_sandbox" | "mock" | "not_run" (no vouched execution)
     "configured_mode": "mock",          // "docker" | "mock" | null
     "coverage": "complete",             // "none" | "partial" | "complete"
     "cases_total": 2, "cases_executed": 2,
     "verification": {"total": 2, "matched": 2, "mismatched": 0, "errored": 0}, "failing_cases": []
   },
+  "trust": {"server_generated": true, "approval_eligible": false, "approval_blockers": ["..."]},
   "stale": true,
   "stale_reasons": ["evidence was produced for a different candidate"]
 }
 ```
 A report is stale when its `candidate_sha256` differs from the current source's hash.
 **Line endings count:** CRLF and LF give different hashes. The editor always stores LF.
+
+**`trust`** is derived by the server on every read; nothing a client sends can set it. It is returned by
+`GET /evidence` and in export `evidence_view`, not by `GET /api/runs/{id}`.
+```json
+"trust": {"server_generated": true, "approval_eligible": false,
+          "approval_blockers": ["Not every test case matched: ..."]}
+```
+- `server_generated`: this server's pipeline published the stored evidence and nothing has overwritten it since.
+  It says where the evidence came from, **not** that verification passed.
+- `approval_eligible`: an approval naming the current candidate would be accepted now.
+- `approval_blockers`: why not; empty when eligible.
+
+When `server_generated` is false the findings are still returned in full, but `execution` reports `not_run` /
+`cases_executed: 0`. `execution_modes` and each report's own `execution_mode` are still returned as stored. This includes reports sent with `PATCH` and
+runs verified before evidence was sealed (verify those again). Only `trust` and `execution` should drive a
+"real execution" label.
 
 ### `GET /api/runs/{id}/export` → 200, downloadable JSON
 The response has the header `Content-Disposition: attachment; filename="verishift-run-{id}.json"`.
@@ -225,20 +253,36 @@ or null if there is none. Earlier decisions stay in `reviews`.
 ### Reviews
 - `POST /api/runs/{id}/reviews` → 201 `Review` | 404 | **409** | 422
   ```json
-  {"reviewer": "name (1..100)", "decision": "approve", "comment": "", "target": "candidate"}
+  {"reviewer": "name (1..100)", "decision": "approve", "comment": "", "target": "candidate",
+   "expected_candidate_sha256": "64 lowercase hex characters",
+   "expected_evidence_revision": "trust.evidence_revision as read"}
   ```
+  **Evidence revision:** `expected_evidence_revision` is also **required to approve** (missing → 422, different →
+  409 `"stale: ..."`). Send the `trust.evidence_revision` of the evidence that was shown. See `docs/v2/API_V2.md`.
   `decision` is `"approve"`, `"reject"` or `"needs_changes"`. `target` is optional, by convention `"candidate"`, `"rule:R3"`, `"test:TC12"` or `"mutant:M7"`.
-  **Approve guard:** `decision: "approve"` is accepted only when the run is `completed` **and**
-  `app.pipeline.review.build_review_report(run)["ready_for_human_review"]` is true. Otherwise it is refused with **409**
-  `"cannot approve: the run is not ready for review (<reasons>)"`, where the reasons are the run status or the review report's
-  issues. The check and the insert happen in one `BEGIN IMMEDIATE` transaction. Never-verified, failed, legacy (unversioned) and
-  stale runs cannot be approved.
+  **Candidate hash:** `expected_candidate_sha256` is the SHA-256 (UTF-8, lowercase hex) of the candidate the reviewer
+  inspected: `candidate_sha256` from `GET /evidence`, read together with what was shown. It is **required to approve**:
+  missing or `null` → **422**. A hash that is not the current candidate's → **409** `"stale: ..."`, for any decision
+  that sends one. It is optional for `reject` and `needs_changes`. The hash check, the guard below and the insert are
+  one transaction. On 409, reload and show the new candidate before asking again. The hash covers the candidate only,
+  not the test suite.
 
-  **Mock results:** evidence with `execution_mode: "mock"` can be approved when it is otherwise ready. It is not hidden: the
-  review report's notice and the export's `notice` say it was not real sandbox execution, and the UI labels the button
-  "Accept mock result".
+  **Approve guard:** `decision: "approve"` is accepted only when all of these hold, else **409**
+  `"cannot approve: the run is not ready for review (<reasons>)"`:
+  - the run is `completed`;
+  - its evidence was published by this server's pipeline and nothing has overwritten it since. Reports sent with
+    `PATCH` are stored and shown, but can never be approved;
+  - the evidence belongs to the current source, candidate and test suite;
+  - every test case matched, under `execution_mode: "docker"`, with every required output file written;
+  - no generated test showed the candidate differing from COBOL.
 
-  `reject` and `needs_changes` are always accepted. The `target` prefix `system:` is reserved for the server (422).
+  Surviving mutants do not block. The check and the insert happen in one `BEGIN IMMEDIATE` transaction.
+  An approval is shown as current (`latest_human_decision`) only while it would still be accepted.
+  Runs verified before this rule must be verified again before they can be approved.
+
+  **Mock results** cannot be approved.
+
+  `reject` and `needs_changes` are not subject to this guard. The `target` prefix `system:` is reserved for the server (422).
 - `GET /api/runs/{id}/reviews` → 200 `Review[]`, oldest first.
 
 `Review = {id, run_id, reviewer, decision, comment, target, created_at}`
@@ -246,7 +290,7 @@ or null if there is none. Earlier decisions stay in `reviews`.
 How the UI buttons map to decisions:
 | Button | Decision |
 |---|---|
-| Accept | `approve` (disabled with a reason in the UI unless the run looks ready; the server decides, and a 409 is shown as an error) |
+| Accept | `approve` with `expected_candidate_sha256` and `expected_evidence_revision` (disabled with a reason in the UI unless the run looks ready; the server decides, and a 409 is shown as an error) |
 | Reject | `reject` (comment required) |
 | Edit | `POST /candidate`, which records `needs_changes` |
 
@@ -286,7 +330,7 @@ Unknown fields are rejected in every model. All hashes are 64 lowercase hex char
   "total": 3, "matched": 2, "mismatched": 1, "errored": 0,
   "cases": [{
     "test_case_id": "TC3", "origin": "heldout",                  // initial | heldout | generated | manual
-    "verdict": "mismatch",       // match | mismatch | cobol_error | python_error | infra_error | truncated
+    "verdict": "mismatch",       // match | mismatch | cobol_error | python_error | infra_error | truncated | unavailable (legacy output)
     "cobol": ExecResult, "python": ExecResult,
     "diffs": [{"channel": "stdout", "line": 1, "expected": "      -0.00", "actual": "       0.00"}],
     "normalizations_applied": []
@@ -323,6 +367,15 @@ Rules the server enforces:
 - **Mutation:**
   - The counts must agree with the mutant statuses, and `score` must follow the formula.
   - A killed mutant must list `killed_by`; any other status must not.
+  - `completeness` (optional) states what was not evaluated; `null` means not recorded, never complete. See
+    `docs/v2/API_V2.md`.
+- **Mutant classification** (how the pipeline fills the report):
+  - `killed`: at least one test showed a confirmed difference. It stays killed even if another test failed to run; `killed_by` lists only the differing tests.
+  - `invalid`: the mutant did not compile, or failed at run time with no confirmed difference. A crash is not counted as a kill.
+  - `timeout`: stays in the denominator and is never counted as killed.
+  - `survived`: every test ran and matched.
+  - Mutants hit by an infrastructure failure or truncated output (inconclusive), and mutants never executed (untested), are **not** in `mutants` or `total`.
+- **Partial analysis:** `score` covers only the mutants in the report, so do not show it as complete without reading `limitations`. Whenever `mutation` is present, the first entry starts with `Mutation analysis:` or `PARTIAL mutation analysis:` and gives `planned`, `evaluated`, `killed`, `survived`, `timeout`, `invalid_compile`, `invalid_runtime`, `inconclusive`, `untested` and `not_rescored`. A partial run also ends `progress.message` with `Mutation analysis is partial.`
 - **Generated tests:** a test cannot be `accepted` unless `cobol_status == "ok"`.
 - **Evidence:** the `verification` and `mutation` sub-reports must have the same `candidate_sha256` and `execution_mode` as the evidence itself.
 
@@ -368,6 +421,7 @@ Behaviour, bodies and error codes: [v2/API_V2.md](v2/API_V2.md).
 - `GET /api/runs/{id}/versions`
 - `GET /api/runs/{id}/ai-usage`
 - `POST /api/runs/{id}/cancel`
+- `POST /api/runs/{id}/reverify`
 - `POST /api/runs/{id}/versions/{version}/restore`
 - `GET /api/runs/{id}/rules`
 - `POST /api/runs/{id}/rules/{rule_id}/contract`

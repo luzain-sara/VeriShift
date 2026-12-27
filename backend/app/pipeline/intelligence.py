@@ -13,6 +13,8 @@ from typing import Any, Callable
 
 from pydantic import Field
 
+from .. import bundle
+from ..projects.dependencies import linked_programs
 from . import usage
 from .contracts import (Budget, BudgetExceeded, Contract, GeminiGateway, Modernization,
                         GenericProtocol, ProtocolSpec, ResponseT, RuleContract)
@@ -44,11 +46,14 @@ def _transport_failure(error: Exception) -> bool:
 class GoogleGeminiGateway:
     """Official SDK adapter with bounded in-memory cache and explicitly budgeted retries."""
     def __init__(self, *, model: str | None = None, client: Any = None,
-                 attempts: int = 2, request_seconds: float = 30.0,
-                 cache_size: int = 32, sleep: Callable[[float], None] = time.sleep):
+                 attempts: int = 2, request_seconds: float = 60.0,
+                 cache_size: int = 32, sleep: Callable[[float], None] = time.sleep,
+                 fallback: str | None = None):
         self.model = model or os.environ.get("GEMINI_MODEL", "")
         if not self.model.strip():
             raise IntelligenceError("configuration", "Set GEMINI_MODEL to an available Gemini model.")
+        # opt-in: retries go to this model when the first one is overloaded or too slow
+        self.fallback = (fallback or os.environ.get("GEMINI_FALLBACK_MODEL", "")).strip() or None
         if type(attempts) is not int or not 1 <= attempts <= 3:
             raise ValueError("attempts must be 1..3")
         if not math.isfinite(request_seconds) or not 0 < request_seconds <= 60:
@@ -95,8 +100,10 @@ class GoogleGeminiGateway:
             raise IntelligenceError("input_budget", "Prompt and schema exceed the combined token allowance; increase it or reduce context.")
         started = time.monotonic()
 
+        model = self.model
+
         def used(attempt, outcome, response=None):
-            usage.record(schema.__name__, self.model, duration_ms=int((time.monotonic() - started) * 1000),
+            usage.record(schema.__name__, model, duration_ms=int((time.monotonic() - started) * 1000),
                          retries=attempt, outcome=outcome, response=response)
 
         for attempt in range(self.attempts):
@@ -104,10 +111,13 @@ class GoogleGeminiGateway:
             timeout_ms = max(1, int(min(self.request_seconds, budget.remaining_seconds()) * 1000))
             try:
                 response = self.client.models.generate_content(
-                    model=self.model, contents=prompt,
+                    model=model, contents=prompt,
                     config={"system_instruction": SYSTEM_INSTRUCTION, "temperature": 0,
                             "response_mime_type": "application/json", "response_json_schema": schema_json,
                             "max_output_tokens": output_allowance,
+                            # thoughts are slow and spent from the same output allowance as the translation
+                            **({"thinking_config": {"thinking_level": "low"}}
+                               if model.startswith("gemini-3") else {}),
                             "http_options": {"timeout": timeout_ms, "retry_options": {"attempts": 1}}},
                 )
                 try:
@@ -121,13 +131,24 @@ class GoogleGeminiGateway:
                 code = getattr(error, "code", None)
                 transient = _transport_failure(error) or code in {408, 429, 500, 502, 503, 504}
                 if transient and attempt + 1 < self.attempts:
-                    delay = min(0.25 * (2 ** attempt), budget.remaining_seconds())
+                    if self.fallback and (code in {503, 504} or "timeout" in type(error).__name__.lower()):
+                        model = self.fallback
+                    delay = min(2.0 * (2 ** attempt), budget.remaining_seconds())
                     self.sleep(delay)
                     budget.remaining_seconds()
                     continue
                 label = "quota" if code == 429 else "transient" if transient else "api_failure"
                 used(attempt, label)
-                raise IntelligenceError(label, "Gemini request failed; check model access, quota and backend connectivity.") from None
+                failure = IntelligenceError(label, "Gemini request failed; check model access, quota and backend connectivity.")
+                # safe to store and show: the HTTP status and its name, never the provider's message
+                status = str(getattr(error, "status", ""))
+                if isinstance(code, int):
+                    failure.detail = f"Gemini answered HTTP {code}{' ' + status if status.replace('_', '').isalpha() else ''}."
+                elif "timeout" in type(error).__name__.lower():
+                    failure.detail = f"Gemini sent no answer within {self.request_seconds:.0f} seconds."
+                else:
+                    failure.detail = "The connection to Gemini failed."
+                raise failure from None
             reported = getattr(getattr(response, "usage_metadata", None), "total_token_count", None)
             if isinstance(reported, int) and reported > max_tokens:
                 used(attempt, "token_overrun", response)
@@ -194,12 +215,18 @@ def validate_candidate(candidate: str, protocol: ProtocolSpec) -> None:
                 else (protocol.prompt, "END", "BATCH_COMPLETE", "RECORDS_PROCESSED|"))
     if any(not any(marker in literal for literal in literals) for marker in required):
         raise IntelligenceError("candidate_protocol", "Candidate omits required literal protocol markers; regenerate or review it.")
+    try:
+        parsed = bundle.parse(candidate)
+    except bundle.BundleError:
+        raise IntelligenceError("candidate_syntax", "Candidate is not a well-formed Python bundle.") from None
+    # a bundle's own modules are not dependencies; parse() refuses names that shadow the standard library
+    local = {path.split("/")[0].removesuffix(".py") for path in parsed[1]} if parsed else set()
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""]
             if isinstance(node, ast.ImportFrom) and node.level:
                 raise IntelligenceError("candidate_dependency", "Relative imports are unsupported in standalone candidates.")
-            if any(name.split(".")[0] not in sys.stdlib_module_names for name in names):
+            if any(name.split(".")[0] not in sys.stdlib_module_names | local for name in names):
                 raise IntelligenceError("candidate_dependency", "Generated candidate imports a non-standard-library module.")
             if any(name.split(".")[0] in {"importlib", "runpy"} for name in names):
                 raise IntelligenceError("candidate_dependency", "Dynamic module loading is unsupported in candidates.")
@@ -216,11 +243,18 @@ def modernize(cobol_source: str, protocol: ProtocolSpec, rule_context: list[Rule
         raise ValueError("Business-rule context identifiers must be nonblank and unique")
     for rule in rule_context:
         rule.validate_sources(cobol_source)
-    prompt = _prompt(_protocol_instructions(protocol), {
+    data = {
         "cobol_source": cobol_source, "protocol": protocol.model_dump(mode="json"),
         "rule_context": [r.model_dump(mode="json") for r in rule_context],
-    })
-    result = gemini.generate(prompt, Modernization, budget=budget, max_tokens=16000)
+    }
+    programs = linked_programs(cobol_source)
+    if programs:
+        from .multifile import translate
+        result = translate(_prompt, _protocol_instructions(protocol), programs, data,
+                           gemini=gemini, budget=budget, max_tokens=16000)
+    else:
+        result = gemini.generate(_prompt(_protocol_instructions(protocol), data), Modernization,
+                                 budget=budget, max_tokens=16000)
     try:
         if any(not rule.id.strip() for rule in result.rules):
             raise ValueError('blank rule ID')
@@ -228,7 +262,8 @@ def modernize(cobol_source: str, protocol: ProtocolSpec, rule_context: list[Rule
     except ValueError:
         raise IntelligenceError("source_mapping", "Gemini source mappings are invalid for the supplied sources.") from None
     validate_candidate(result.candidate, protocol)
-    if isinstance(protocol, ProtocolSpec):  # the remapping knows the loan program's names
+    # the remapping knows the loan program's names, and would read a bundle's modules as one namespace
+    if isinstance(protocol, ProtocolSpec) and not programs:
         from .semantics import refine_mappings
         result = result.model_copy(update={'rules': tuple(refine_mappings(cobol_source, result.candidate, list(result.rules)))})
     uncertainties = list(result.uncertainties)
@@ -267,7 +302,12 @@ class RepairSuggestion(Contract):
 def suggest_repair(cobol_source: str, candidate: str, evidence: dict, protocol: ProtocolSpec,
                    rules: list[RuleContract], *, gemini: GeminiGateway, budget: Budget) -> RepairSuggestion:
     budget.reserve(repairs=1)
-    result = gemini.generate(_prompt(_protocol_instructions(protocol) +
+    behaviour = _protocol_instructions(protocol)
+    if candidate.startswith(bundle.HEADER):
+        behaviour = ("The candidate is a multi-module bundle. Return the whole bundle as `candidate`, keeping "
+                     "its first line, every '# verishift: file=' line, the module list and the entry unchanged. "
+                     + behaviour.replace("Generate a single Python", "The bundle as a whole is a Python"))
+    result = gemini.generate(_prompt(behaviour +
         " Suggest one repaired candidate using the supplied execution evidence. Do not claim the repair passed tests.",
         {"cobol_source": cobol_source, "candidate": candidate, "evidence": evidence,
          "rules": [r.model_dump(mode="json") for r in rules], "protocol": protocol.model_dump(mode="json")}),

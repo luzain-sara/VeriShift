@@ -200,6 +200,13 @@
         }
       ]
     },
+    "trust": {
+      "server_generated": true,
+      "approval_eligible": false,
+      "approval_blockers": [
+        "the run is failed, not completed"
+      ]
+    },
     "stale": false,
     "stale_reasons": []
   }

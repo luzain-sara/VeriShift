@@ -10,14 +10,22 @@
     "test": "node scripts/run-vitest.mjs"
   },
   "dependencies": {
+    "@astryxdesign/core": "0.7.36",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/manrope": "6.0.0",
     "@fontsource/anton": "^5.3.1",
     "@monaco-editor/react": "^4.7.0",
+    "@stylexjs/stylex": "0.19.2",
+    "@tailwindcss/vite": "4.3.5",
+    "clsx": "2.1.1",
     "lucide-react": "^1.91.0",
     "monaco-editor": "^0.58.0",
+    "motion": "15.0.3",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "3.7.3",
+    "tailwindcss": "4.3.5"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^8.0.0",

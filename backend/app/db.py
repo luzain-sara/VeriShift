@@ -198,9 +198,12 @@ V1_COLUMNS = {
 V2_COLUMNS = {
     "repair_proposals": {"context": "TEXT"},
     "runs": {"project_id": "INTEGER", "snapshot_id": "INTEGER", "module_path": "TEXT",
-             "source_map": "TEXT", "candidate_version": "INTEGER", "attested_evidence_sha256": "TEXT"},
+             "source_map": "TEXT", "candidate_version": "INTEGER",
+             "evidence_seal": "TEXT",  # written only by the pipeline; never part of a response
+             "evidence_generation": "INTEGER",  # counts evidence publications
+             "queued_action": "TEXT"},  # "verify": the queued job only re-runs what is stored
     "reviews": {"candidate_sha256": "TEXT", "suite_sha256": "TEXT", "candidate_version": "INTEGER",
-                "snapshot_id": "INTEGER", "evidence_sha256": "TEXT", "verification_state": "TEXT"},
+                "snapshot_id": "INTEGER", "evidence_revision": "TEXT", "verification_state": "TEXT"},
 }
 
 
@@ -242,7 +245,19 @@ def migrate_v2(conn: sqlite3.Connection) -> list[str]:
             if col not in existing:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")  # names from constants only
                 added.append(f"{table}.{col}")
+    if "runs.evidence_seal" in added:  # once: decisions made before evidence was sealed
+        _retire_unsealed_approvals(conn)
     return added
+
+
+def _retire_unsealed_approvals(conn: sqlite3.Connection) -> None:
+    """Approvals stay in the history. This marker (governance.SYSTEM_TARGET) stops clients that read
+    the review list from showing them as current."""
+    conn.execute(
+        "INSERT INTO reviews (run_id, reviewer, decision, comment, target, created_at) "
+        "SELECT run_id, 'verishift', 'needs_changes', 'Approved before evidence was sealed; verify again', "
+        "'system:inputs-changed', ? FROM reviews WHERE decision = 'approve' AND id IN "
+        "(SELECT max(id) FROM reviews GROUP BY run_id)", (now(),))
 
 
 def init_db() -> None:
