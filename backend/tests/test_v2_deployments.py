@@ -2,12 +2,13 @@
 
 Nothing here reaches a mainframe and no job executes: the stand-in "writes" the stdout each test chooses.
 The sandbox is faked too, so tests that need deployable evidence state that they pretend it was real."""
+import json
 import os
 import subprocess
 
 import pytest
 
-from app import db, deployments
+from app import db, deployments, provenance
 from app.pipeline.contracts import Budget
 from app.projects import zosmf
 from app.reports import ComparisonPolicy
@@ -251,3 +252,49 @@ def test_utf8_text_outside_ascii_is_uploaded_byte_for_byte(api, monkeypatch, mai
     record = api.post(f"/api/deployments/{did}/approve", json=approval(current)).json()
     assert record["status"] == "deployed" and record["files"][0]["size"] == len(source.encode("utf-8"))
     assert record["files"][0]["sha256"] == current
+
+
+# ---------- approval is not verification ----------
+
+def real_summary(monkeypatch):
+    """As pretend_real, for the review gate: the double's verdicts are kept."""
+    monkeypatch.setattr(provenance, "execution_summary",
+                        lambda run: REAL_SUMMARY(run) | {"status": "real_sandbox", "coverage": "complete"})
+
+
+def state_of(api, rid):
+    return api.get(f"/api/runs/{rid}/evidence").json()["acceptance"]
+
+
+def test_approving_a_defective_candidate_is_only_an_acknowledgement(api, monkeypatch):
+    real_summary(monkeypatch)
+    rid, _ = verified(api, BAD)
+    assert state_of(api, rid) == {"verification_state": "failed", "human_decision": "approve",
+                                  "verified_acceptance": False}
+    assert api.get(f"/api/runs/{rid}/reviews").json()[-1]["verification_state"] == "failed"
+
+
+def test_mock_evidence_is_never_verified_acceptance(api):
+    rid, _ = verified(api)
+    assert state_of(api, rid) == {"verification_state": "mock", "human_decision": "approve",
+                                  "verified_acceptance": False}
+
+
+def test_approval_does_not_carry_to_new_evidence_or_a_new_candidate(api, monkeypatch, mainframe):
+    mainframe()
+    real_summary(monkeypatch)
+    pretend_real(monkeypatch)
+    rid, current = verified(api)
+    assert state_of(api, rid)["verified_acceptance"] is True
+    with db.connect() as c:
+        evidence = json.loads(c.execute("SELECT evidence FROM runs WHERE id = ?", (rid,)).fetchone()[0])
+        evidence["limitations"].append("a later revision of the evidence")
+        c.execute("UPDATE runs SET evidence = ? WHERE id = ?", (json.dumps(evidence), rid))
+    stale = state_of(api, rid)
+    assert stale["human_decision"] is None and stale["verified_acceptance"] is False
+    assert code(plan(api, rid, current)) == "not_deployable"
+
+    api.post(f"/api/runs/{rid}/candidate", json={"python_source": GOOD + "\n", "editor": "dev"})
+    wait(api, rid)
+    changed = state_of(api, rid)
+    assert changed["human_decision"] != "approve" and changed["verified_acceptance"] is False

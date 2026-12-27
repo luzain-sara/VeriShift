@@ -412,21 +412,25 @@ def retest_mutations(candidate: str, artifacts: MutationArtifacts, cases: list[T
                           line=m.line, col=m.col or 0, description=m.description,
                           source=artifacts.sources[m.id]) for m in artifacts.report.mutants]
     present = {case.id for case in cases}
-    carried = {m.id: m for m in artifacts.report.mutants
+    previous = {m.id: m for m in artifacts.report.mutants}
+    carried = {i for i, m in previous.items()
                if m.status == "killed" and m.killed_by and set(m.killed_by) <= present}
     return _score_plans(candidate, plans, cases, baseline=baseline, execute=execute,
-                        policy=policy, budget=budget, unresolved=list(artifacts.unresolved), carried=carried)
+                        policy=policy, budget=budget, unresolved=list(artifacts.unresolved),
+                        previous=previous, carried=carried)
 
 
-def _score_plans(candidate, plans, cases, *, baseline, execute, policy, budget, unresolved, carried=None):
+def _score_plans(candidate, plans, cases, *, baseline, execute, policy, budget, unresolved, previous=None, carried=()):
     mutants, sources = [], {}
     exhausted = False
     for plan in plans:
-        if carried and plan.id in carried:
-            mutants.append(carried[plan.id])
-            sources[plan.id] = plan.source
-            continue
-        if exhausted:
+        if plan.id in carried or exhausted:
+            # A mutant already scored is never dropped: that would shrink the denominator.
+            if previous and plan.id in previous:
+                mutants.append(previous[plan.id])
+                sources[plan.id] = plan.source
+                if plan.id not in carried:
+                    unresolved.append(f"{plan.id}: not rescored, budget exhausted; earlier verdict kept")
             continue
         if not plan.rule_ids:
             unresolved.append(f"{plan.id}: source-linked business-rule association unavailable")
@@ -436,6 +440,9 @@ def _score_plans(candidate, plans, cases, *, baseline, execute, policy, budget, 
         except BudgetExceeded:
             unresolved.append(f"{plan.id}: execution/time budget exhausted; remaining plans unexecuted")
             exhausted = True
+            if previous and plan.id in previous:
+                mutants.append(previous[plan.id])
+                sources[plan.id] = plan.source
             continue
         except ValueError as error:
             unresolved.append(f"{plan.id}: invalid executor evidence ({type(error).__name__}); not scored")

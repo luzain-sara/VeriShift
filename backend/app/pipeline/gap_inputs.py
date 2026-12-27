@@ -10,6 +10,7 @@ Not established without GnuCOBOL, so refused: ACCEPT straight into an item with 
 position, shorter or signed input to a numeric item, and group or table items."""
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
+from itertools import islice
 import re
 
 from .cobol_syntax import Program
@@ -231,15 +232,19 @@ def record_variants(program: Program, existing: list[str], limit: int) -> list[t
     found: dict[str, str] = {}
 
     def add(lines, at, changes, why):
+        if len(found) >= limit:
+            return
         line = lines[at]
         for match, value in sorted(changes, key=lambda c: c[0].start(), reverse=True):
             line = line[:match.start()] + value + line[match.end():]
         stdin = "\n".join([*lines[:at], line, *lines[at + 1:]])
-        if len(found) < limit and stdin not in existing:
+        if stdin not in existing:
             found.setdefault(stdin, why)
 
-    records = [(lines, at, tokens) for stdin in existing[:3] for lines in [stdin.split("\n")]
-               for at, line in enumerate(lines) if (tokens := list(_TOKEN.finditer(line)))][:3]
+    # bounded: large inputs are not varied, and only a few fields of a few records are
+    records = list(islice(((lines, at, tokens) for stdin in existing[:3] if len(stdin) <= 2000
+                           for lines in [stdin.split("\n")] for at, line in enumerate(lines)
+                           if (tokens := list(islice(_TOKEN.finditer(line), 8)))), 3))
     # a small value beside the largest limit still shows in a rounded result
     if constants:
         largest = format(constants[0], "f")

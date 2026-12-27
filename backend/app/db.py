@@ -200,7 +200,7 @@ V2_COLUMNS = {
     "runs": {"project_id": "INTEGER", "snapshot_id": "INTEGER", "module_path": "TEXT",
              "source_map": "TEXT", "candidate_version": "INTEGER"},
     "reviews": {"candidate_sha256": "TEXT", "suite_sha256": "TEXT", "candidate_version": "INTEGER",
-                "snapshot_id": "INTEGER"},
+                "snapshot_id": "INTEGER", "evidence_sha256": "TEXT", "verification_state": "TEXT"},
 }
 
 

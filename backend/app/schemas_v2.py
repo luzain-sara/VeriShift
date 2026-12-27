@@ -32,6 +32,9 @@ class Review(schemas.Review):
     suite_sha256: Optional[str] = None
     candidate_version: Optional[int] = None
     snapshot_id: Optional[int] = None
+    evidence_sha256: Optional[str] = None
+    # what the evidence showed when the decision was made; an approve is verified only when "verified"
+    verification_state: Optional[str] = None
 
 
 class CandidateEdit(schemas.CandidateEdit):
