@@ -1080,14 +1080,18 @@ export default function ProfileDropdown({
                       Add account
                     </button>
                   ) : null}
-                  <Separator />
-                  <HoldSignOut
-                    duration={holdDuration}
-                    onComplete={(via) => {
-                      onSignOut?.();
-                      closeMenu(via, true);
-                    }}
-                  />
+                  {onSignOut ? (
+                    <>
+                      <Separator />
+                      <HoldSignOut
+                        duration={holdDuration}
+                        onComplete={(via) => {
+                          onSignOut?.();
+                          closeMenu(via, true);
+                        }}
+                      />
+                    </>
+                  ) : null}
                 </motion.div>
               </div>
 

@@ -2,7 +2,7 @@ name: Engine validation (real Docker)
 
 on:
   push:
-    branches: [feature/engine, integration-engine-plus-v2, studio-final, studio-hardened-validation]
+    branches: [feature/engine, integration-engine-plus-v2, studio-final, studio-hardened-validation, member2-final]
   workflow_dispatch:
 
 permissions:
@@ -29,10 +29,10 @@ jobs:
           (cd zowe-adapter && npm ci --ignore-scripts)
           sh sandbox/build.sh
       - name: Studio build and tests
-        if: github.ref == 'refs/heads/studio-final' || github.ref == 'refs/heads/studio-hardened-validation'
+        if: github.ref == 'refs/heads/studio-final' || github.ref == 'refs/heads/studio-hardened-validation' || github.ref == 'refs/heads/member2-final'
         run: cd frontend && npm ci && npm run build && npm test
       - name: Studio in a real browser, against real Docker
-        if: github.ref == 'refs/heads/studio-final' || github.ref == 'refs/heads/studio-hardened-validation'
+        if: github.ref == 'refs/heads/studio-final' || github.ref == 'refs/heads/studio-hardened-validation' || github.ref == 'refs/heads/member2-final'
         run: |
           pip install playwright==1.66.1
           playwright install --with-deps chromium
