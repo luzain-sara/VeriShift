@@ -356,6 +356,13 @@ Rules the server enforces:
 - **Mutation:**
   - The counts must agree with the mutant statuses, and `score` must follow the formula.
   - A killed mutant must list `killed_by`; any other status must not.
+- **Mutant classification** (how the pipeline fills the report):
+  - `killed`: at least one test showed a confirmed difference. It stays killed even if another test failed to run; `killed_by` lists only the differing tests.
+  - `invalid`: the mutant did not compile, or failed at run time with no confirmed difference. A crash is not counted as a kill.
+  - `timeout`: stays in the denominator and is never counted as killed.
+  - `survived`: every test ran and matched.
+  - Mutants hit by an infrastructure failure or truncated output (inconclusive), and mutants never executed (untested), are **not** in `mutants` or `total`.
+- **Partial analysis:** `score` covers only the mutants in the report, so do not show it as complete without reading `limitations`. Whenever `mutation` is present, the first entry starts with `Mutation analysis:` or `PARTIAL mutation analysis:` and gives `planned`, `evaluated`, `killed`, `survived`, `timeout`, `invalid_compile`, `invalid_runtime`, `inconclusive`, `untested` and `not_rescored`. A partial run also ends `progress.message` with `Mutation analysis is partial.`
 - **Generated tests:** a test cannot be `accepted` unless `cobol_status == "ok"`.
 - **Evidence:** the `verification` and `mutation` sub-reports must have the same `candidate_sha256` and `execution_mode` as the evidence itself.
 

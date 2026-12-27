@@ -11,7 +11,7 @@ from .cobol_syntax import parse
 from .gaps import strengthen
 from .line_gaps import strengthen_lines
 from .intelligence import IntelligenceError, modernize
-from .mutation import mutate, retest_mutations
+from .mutation import accounting, is_partial, mutate, retest_mutations
 from .verification import BatchExecutor, missing_outputs, verify
 from .review import NOTHING_EXECUTED, SUITE_BINDING, observed_execution, test_suite_sha256
 from .semantics import refine_mappings
@@ -167,16 +167,20 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
                 raise RuntimeError('no execution evidence available')
             if status == 'completed':
                 check_cancelled()
+            notes = accounting(mutations) if mutations else []
             evidence = EvidenceReport(run_id=run_id, execution_mode=baseline.execution_mode,
                 candidate_sha256=source_sha256(candidate), verification=baseline,
                 mutation=mutations.report if mutations else None,
                 generated_tests=list(gap.generated_tests) if gap else [],
                 unsupported_constructs=original.unsupported_constructs or [],
-                limitations=list(dict.fromkeys(limitations)) + [SUITE_BINDING + test_suite_sha256(report_cases)])
+                # the summary goes first: readers that keep only a few limitations must see it
+                limitations=list(dict.fromkeys(notes[:1] + limitations + notes[1:])) + [SUITE_BINDING + test_suite_sha256(report_cases)])
             # Round-trip strict public validation before making the complete result visible.
             evidence = EvidenceReport.model_validate(evidence.model_dump(mode='json'))
             if status == 'completed':
                 message = 'Human review required; passing tests do not prove equivalence.'
+                if mutations and is_partial(mutations):
+                    message += ' Mutation analysis is partial.'
             elif observed_execution(baseline)['coverage'] == 'none':
                 message = 'No program was executed; analysis incomplete and this run cannot be approved.'
             else:
@@ -251,6 +255,7 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
             limitations.extend(gap.remaining_gaps)
             if list(gap.cases) != cases:
                 progress('reverifying')
+                previous_cases, previous_baseline = cases, baseline
                 checked = verify(cobol, candidate, list(gap.cases), execute=checked_execute, policy=policy, budget=budget)
                 if checked.execution_mode != baseline.execution_mode:
                     raise ValueError('final verification provenance differs')
@@ -260,7 +265,8 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
                     previous_mutations, mutations = mutations, None
                     progress('rescoring_mutations')
                     mutations = retest_mutations(candidate, previous_mutations, cases, baseline=baseline,
-                                                  execute=checked_execute, policy=policy, budget=budget)
+                                                  execute=checked_execute, policy=policy, budget=budget,
+                                                  previous_cases=previous_cases, previous_baseline=previous_baseline)
                     limitations.extend(mutations.unresolved)
                 else:
                     mutations = None

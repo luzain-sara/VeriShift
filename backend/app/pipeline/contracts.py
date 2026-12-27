@@ -125,6 +125,11 @@ class MutationArtifacts(Contract):
     report: MutationReport
     sources: dict[str, str]
     unresolved: tuple[str, ...] = ()
+    # The frozen report only holds scored mutants; these say what it leaves out.
+    inconclusive: tuple[str, ...] = ()       # executed, but not scoreable (infrastructure, truncation)
+    untested: tuple[str, ...] = ()           # planned, never executed
+    not_rescored: tuple[str, ...] = ()       # scored on the earlier tests only
+    crashed: dict[str, tuple[str, ...]] = {}  # invalid because of a runtime failure, and on which tests
 
     @model_validator(mode="after")
     def source_integrity(self):
