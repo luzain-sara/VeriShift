@@ -10,7 +10,7 @@ Companion to [FINAL_ENGINE_HANDOVER.md](FINAL_ENGINE_HANDOVER.md) (benchmark and
 | Studio: import, rules, verification, mutation, evidence, edit, re-verify, approve, reject, export | browser check, CI | validated | - |
 | Studio: refresh, run switching, double click, restart during a run, backend outage | browser check, CI | validated | - |
 | Studio: AI conversion, repair proposals, contract proposals | disabled without a key, with a reason; backend tests use a fake model | not validated live | key |
-| Studio: restoring an earlier candidate version | the backend has the routes; Studio has no control for it | not built (feature freeze) | - |
+| Studio: restoring an earlier candidate version (Review, "Roll back") | backend tests in CI; checked by hand in the browser on the laptop | validated, not in the browser script | - |
 | Approval bound to candidate and evidence revision | backend tests, banking validation, browser check | validated | - |
 | Connect contract | Connect's own live check, stand-in mainframe, CI: 14 passed, 4 skipped | partly validated: its approve, re-run and deploy steps were skipped | Vaishnavi |
 | Dataset, member and USS reading; deployment; JCL; remote Python | stand-in only | not validated on IBM Z | host access |
@@ -50,9 +50,10 @@ Order:
 - Base the extension on the API at `member2-final`; no route or field changed for this.
 - `dev/live-check.js`, "USS: read a file", asks for a file that does not exist and expects success. The correct
   answer is `404 mainframe_not_found`; count that as a pass. `tools/connect_check.py` allows only this one failure.
-- Without a Gemini key the backend does not verify an edited candidate by itself; request it
-  (`POST /api/runs/{id}/reverify`). The live check waits for automatic verification, so its four execution-dependent
-  steps are skipped. Please exercise Accept, Re-run and deployment against a verified run.
+- The four skipped live-check steps have one cause, in the check itself: after `editCandidate` it waits for automatic
+  verification, which needs a Gemini key (the edit answers `no_pipeline_registered`). Suggested change, untested: in
+  that case call `api.reverify(run.id, <sha of PYTHON>)` before waiting. The backend's explicit re-verification works
+  without a key, as `tools/banking_validation.py` shows in CI.
 - `verishift.apiBaseUrl` = `http://localhost:8000`, `verishift.studioUrl` = `http://localhost:5173`.
 
 ## For Luzain
