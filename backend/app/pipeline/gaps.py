@@ -10,7 +10,7 @@ import re
 from app.reports import ComparisonPolicy, GeneratedTest
 from app.schemas import ExecuteRequest, ExecResult, TestCase
 from .adapters import LoanRecord, parse_record, parse_transcript, serialize_records
-from .turns import take_turns
+from .turns import keep_for_reverification, room_for_own_check, take_turns
 from .contracts import (Budget, BudgetExceeded, Executor, GapResult, GeminiGateway,
                         MutationArtifacts, ProtocolSpec, RuleContract, TestWitness)
 from .intelligence import IntelligenceError, propose_tests
@@ -218,6 +218,7 @@ def strengthen(cobol_source: str, candidate: str, mutations: MutationArtifacts,
         distinguished = False
         for raw in proposals:
             try:
+                keep_for_reverification(budget, mutations.report.mutants, len(cases), len(strengthened) - len(cases))
                 budget.reserve(proposals=1)
                 record = parse_record(raw, protocol)
                 fingerprint = _key(record)
@@ -287,13 +288,20 @@ def strengthen(cobol_source: str, candidate: str, mutations: MutationArtifacts,
     for name in unfinished:
         remaining.append(f'{name}: proposal/execution/time budget exhausted; analysis incomplete')
         remaining.append(f'{name}: no execution-validated distinguishing test accepted')
+    added = len(strengthened) - len(cases)
     try:
-        checked = verify(cobol_source, candidate, strengthened, execute=execute, policy=policy, budget=budget)
-        if checked.execution_mode != mutations.report.execution_mode:
+        checked = None  # with nothing added, the suite is the one the baseline already verified
+        if added and room_for_own_check(budget, mutations.report.mutants, len(strengthened), added):
+            checked = verify(cobol_source, candidate, strengthened, execute=execute, policy=policy, budget=budget)
+        elif added:
+            remaining.append("Strengthened-suite check left to the pipeline's re-verification (execution budget)")
+        if checked is None:
+            pass
+        elif checked.execution_mode != mutations.report.execution_mode:
             raise ValueError('final verification provenance differs from mutation analysis')
-        if checked.mismatched:
+        if checked and checked.mismatched:
             remaining.append(f'candidate_defect: strengthened-suite reverification found {checked.mismatched} mismatch(es)')
-        if checked.errored:
+        if checked and checked.errored:
             remaining.append(f'Strengthened-suite reverification has {checked.errored} execution error(s)')
     except (BudgetExceeded, ValueError) as error:
         remaining.append(f'Strengthened-suite reverification incomplete ({type(error).__name__})')

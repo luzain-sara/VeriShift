@@ -158,3 +158,9 @@ def test_extreme_decimal_exponent_is_rejected_without_context_overflow():
     from app.pipeline.gaps import _number
     node = ast.parse("Decimal('1e999999999')", mode='eval').body
     assert _number(node) is None
+
+
+def test_the_search_leaves_room_to_reverify_what_it_adds():
+    result, _ = run(budget=Budget(max_executions=8))
+    assert not result.generated_tests  # nothing is tried that could not be verified afterwards
+    assert any('budget exhausted' in gap for gap in result.remaining_gaps)
