@@ -1,0 +1,33 @@
+# Changelog
+
+## 0.3.0
+
+- Fixed: **Accept Python** failed on the newest backend, which needs to be told
+  which evidence was reviewed.
+- **Re-run Verification** works where the backend supports it.
+- Read a member or a USS file without storing a copy (needs two backend routes
+  that are not implemented yet).
+
+## 0.2.0
+
+- Mainframe side bar: Data Sets, USS and Jobs; open a member or a job output
+  file; COBOL colouring. Connection state is shown.
+- Deploy an accepted run to USS, check it, run test cases and JCL members, and
+  read job output.
+- The backend's environment label is shown; stand-in and mock setups are marked
+  as not a real mainframe.
+- Edited Python can still be submitted after a restart.
+- Views reload when the backend address changes.
+- Mainframe features are tested with mocks only, never against a real mainframe.
+
+## 0.1.0
+
+- Verification Runs view with run details.
+- Modernize a COBOL file, with progress while the backend works.
+- Side-by-side COBOL and Python comparison, and an evidence page.
+- Accept, edit and reject, using the backend's review rules.
+- Projects (v2 backend): upload a COBOL folder, check dependencies and modernize a program.
+- Approval eligibility and trust come from the backend.
+- Key findings and rules with source references.
+- Mainframe connection test and dataset import (tested with mocks only).
+- Open a run in Studio; optional access token.

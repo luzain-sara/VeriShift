@@ -1,0 +1,462 @@
+{
+  "name": "verishift-connect",
+  "displayName": "VeriShift Connect",
+  "description": "VS Code extension for VeriShift code verification and review workflows.",
+  "version": "0.3.0",
+  "publisher": "team-nova",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onView:verishift.runs",
+    "onView:verishift.projects",
+    "onView:verishift.datasets",
+    "onView:verishift.uss",
+    "onView:verishift.jobs",
+    "onStartupFinished"
+  ],
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "check-types": "tsc --noEmit -p ./",
+    "test": "npm run compile && node --test \"dist/test/**/*.test.js\"",
+    "package": "npm run compile && vsce package --skip-license",
+    "mock-backend": "node dev/mock-backend.js"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "@types/vscode": "~1.85.0",
+    "@vscode/vsce": "^3.6.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.0"
+  },
+  "contributes": {
+    "configuration": {
+      "title": "VeriShift Connect",
+      "properties": {
+        "verishift.apiBaseUrl": {
+          "type": "string",
+          "default": "http://localhost:8000",
+          "description": "Base URL of the VeriShift backend API."
+        },
+        "verishift.studioUrl": {
+          "type": "string",
+          "default": "http://localhost:5173",
+          "description": "Address of the VeriShift Studio web application."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "verishift.helloWorld",
+        "title": "VeriShift: Show Welcome Message"
+      },
+      {
+        "command": "verishift.checkBackend",
+        "title": "VeriShift: Check Backend Connection"
+      },
+      {
+        "command": "verishift.refreshRuns",
+        "title": "VeriShift: Refresh Verification Runs",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "verishift.modernize",
+        "title": "Modernize with VeriShift",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.compare",
+        "title": "Compare COBOL and Python",
+        "category": "VeriShift",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "verishift.viewEvidence",
+        "title": "View Evidence",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.accept",
+        "title": "Accept Python...",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.editPython",
+        "title": "Edit Python",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.submitPython",
+        "title": "Submit Edited Python",
+        "category": "VeriShift",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "verishift.reject",
+        "title": "Reject Python...",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.openInStudio",
+        "title": "Open in Studio",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.setToken",
+        "title": "Set Access Token",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.newProject",
+        "title": "New Project",
+        "category": "VeriShift",
+        "icon": "$(add)"
+      },
+      {
+        "command": "verishift.refreshProjects",
+        "title": "Refresh Projects",
+        "category": "VeriShift",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "verishift.uploadFolder",
+        "title": "Upload COBOL Folder...",
+        "category": "VeriShift",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "verishift.checkDependencies",
+        "title": "Check Dependencies",
+        "category": "VeriShift",
+        "icon": "$(references)"
+      },
+      {
+        "command": "verishift.modernizeModule",
+        "title": "Modernize with VeriShift",
+        "category": "VeriShift",
+        "icon": "$(play)"
+      },
+      {
+        "command": "verishift.rerun",
+        "title": "Re-run Verification",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.testMainframe",
+        "title": "Test Mainframe Connection",
+        "category": "VeriShift",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "verishift.importMainframe",
+        "title": "Import from Mainframe...",
+        "category": "VeriShift",
+        "icon": "$(server)"
+      },
+      {
+        "command": "verishift.refreshMainframe",
+        "title": "Refresh Mainframe",
+        "category": "VeriShift",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "verishift.deploy",
+        "title": "Deploy to USS...",
+        "category": "VeriShift",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "verishift.deployments",
+        "title": "Deployment History...",
+        "category": "VeriShift",
+        "icon": "$(history)"
+      },
+      {
+        "command": "verishift.submitJcl",
+        "title": "Submit JCL Member...",
+        "category": "VeriShift",
+        "icon": "$(play)"
+      },
+      {
+        "command": "verishift.showJob",
+        "title": "Show Job",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.openMember",
+        "title": "Open Member",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.openSpool",
+        "title": "Open Output",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.openUssFile",
+        "title": "Open USS File",
+        "category": "VeriShift"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "verishift.refreshRuns",
+          "when": "view == verishift.runs",
+          "group": "navigation"
+        },
+        {
+          "command": "verishift.newProject",
+          "when": "view == verishift.projects",
+          "group": "navigation@1"
+        },
+        {
+          "command": "verishift.refreshProjects",
+          "when": "view == verishift.projects",
+          "group": "navigation@2"
+        },
+        {
+          "command": "verishift.submitJcl",
+          "when": "view == verishift.jobs",
+          "group": "navigation@0"
+        },
+        {
+          "command": "verishift.testMainframe",
+          "when": "view =~ /^verishift\\.(datasets|uss|jobs)$/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "verishift.refreshMainframe",
+          "when": "view =~ /^verishift\\.(datasets|uss|jobs)$/",
+          "group": "navigation@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "verishift.modernize",
+          "when": "resourceExtname =~ /^\\.(cbl|cob|cobol)$/i && resourceScheme != verishift",
+          "group": "verishift"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "verishift.modernize",
+          "when": "resourceExtname =~ /^\\.(cbl|cob|cobol)$/i && resourceScheme != verishift",
+          "group": "verishift"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "verishift.submitPython",
+          "when": "resource in verishift.editedDocuments",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "verishift.compare",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "inline"
+        },
+        {
+          "command": "verishift.compare",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "1_view@1"
+        },
+        {
+          "command": "verishift.viewEvidence",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "1_view@2"
+        },
+        {
+          "command": "verishift.openInStudio",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "1_view@3"
+        },
+        {
+          "command": "verishift.accept",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "2_review@1"
+        },
+        {
+          "command": "verishift.editPython",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "2_review@2"
+        },
+        {
+          "command": "verishift.reject",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "2_review@3"
+        },
+        {
+          "command": "verishift.uploadFolder",
+          "when": "view == verishift.projects && viewItem == verishift.project",
+          "group": "inline"
+        },
+        {
+          "command": "verishift.uploadFolder",
+          "when": "view == verishift.projects && viewItem == verishift.project",
+          "group": "1_project@1"
+        },
+        {
+          "command": "verishift.checkDependencies",
+          "when": "view == verishift.projects && viewItem == verishift.program",
+          "group": "inline"
+        },
+        {
+          "command": "verishift.checkDependencies",
+          "when": "view == verishift.projects && viewItem == verishift.program",
+          "group": "1_program@1"
+        },
+        {
+          "command": "verishift.modernizeModule",
+          "when": "view == verishift.projects && viewItem == verishift.program",
+          "group": "inline"
+        },
+        {
+          "command": "verishift.modernizeModule",
+          "when": "view == verishift.projects && viewItem == verishift.program",
+          "group": "1_program@0"
+        },
+        {
+          "command": "verishift.rerun",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "2_review@4"
+        },
+        {
+          "command": "verishift.importMainframe",
+          "when": "view == verishift.projects && viewItem == verishift.project",
+          "group": "1_project@2"
+        },
+        {
+          "command": "verishift.deploy",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "3_deploy@1"
+        },
+        {
+          "command": "verishift.deployments",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "3_deploy@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "verishift.uploadFolder",
+          "when": "false"
+        },
+        {
+          "command": "verishift.checkDependencies",
+          "when": "false"
+        },
+        {
+          "command": "verishift.modernizeModule",
+          "when": "false"
+        },
+        {
+          "command": "verishift.importMainframe",
+          "when": "false"
+        },
+        {
+          "command": "verishift.showJob",
+          "when": "false"
+        },
+        {
+          "command": "verishift.openMember",
+          "when": "false"
+        },
+        {
+          "command": "verishift.openSpool",
+          "when": "false"
+        },
+        {
+          "command": "verishift.openUssFile",
+          "when": "false"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "verishift",
+          "title": "VeriShift",
+          "icon": "./resources/verishift-icon.svg"
+        },
+        {
+          "id": "verishiftMainframe",
+          "title": "VeriShift Mainframe",
+          "icon": "./resources/mainframe-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "verishift": [
+        {
+          "id": "verishift.runs",
+          "name": "Verification Runs"
+        },
+        {
+          "id": "verishift.projects",
+          "name": "Projects"
+        }
+      ],
+      "verishiftMainframe": [
+        {
+          "id": "verishift.datasets",
+          "name": "Data Sets"
+        },
+        {
+          "id": "verishift.uss",
+          "name": "Unix System Services (USS)"
+        },
+        {
+          "id": "verishift.jobs",
+          "name": "Jobs"
+        }
+      ]
+    },
+    "languages": [
+      {
+        "id": "cobol",
+        "aliases": [
+          "COBOL"
+        ],
+        "extensions": [
+          ".cbl",
+          ".cob",
+          ".cobol",
+          ".cpy"
+        ]
+      }
+    ],
+    "grammars": [
+      {
+        "language": "cobol",
+        "scopeName": "source.cobol",
+        "path": "./syntaxes/cobol.tmLanguage.json"
+      }
+    ]
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Backend addresses set by an untrusted workspace are ignored.",
+      "restrictedConfigurations": [
+        "verishift.apiBaseUrl",
+        "verishift.studioUrl"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/luzain-sara/VeriShift.git",
+    "directory": "extension"
+  }
+}

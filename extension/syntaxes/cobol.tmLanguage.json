@@ -1,0 +1,14 @@
+{
+  "name": "COBOL",
+  "scopeName": "source.cobol",
+  "patterns": [
+    { "name": "comment.line.cobol", "match": "^.{6}[*/].*$" },
+    { "name": "comment.line.cobol", "match": "\\*>.*$" },
+    { "name": "string.quoted.double.cobol", "match": "\"[^\"]*\"?" },
+    { "name": "string.quoted.single.cobol", "match": "'[^']*'?" },
+    { "name": "keyword.control.division.cobol", "match": "(?i)(?<![\\w-])(IDENTIFICATION|ENVIRONMENT|DATA|PROCEDURE|WORKING-STORAGE|LINKAGE|FILE|INPUT-OUTPUT|CONFIGURATION|DIVISION|SECTION|PROGRAM-ID)(?![\\w-])" },
+    { "name": "keyword.other.cobol", "match": "(?i)(?<![\\w-])(ACCEPT|ADD|CALL|CLOSE|COMPUTE|CONTINUE|COPY|DISPLAY|DIVIDE|ELSE|END-IF|END-PERFORM|END-EVALUATE|END-READ|EVALUATE|EXIT|GOBACK|IF|INITIALIZE|MOVE|MULTIPLY|OPEN|PERFORM|READ|REPLACING|RETURN|REWRITE|SET|STOP|RUN|STRING|SUBTRACT|THEN|UNTIL|USING|VARYING|WHEN|WRITE|BY|TO|FROM|GIVING|ROUNDED|NOT|AND|OR)(?![\\w-])" },
+    { "name": "storage.type.cobol", "match": "(?i)(?<![\\w-])(PIC|PICTURE|VALUE|OCCURS|REDEFINES|COMP|COMP-3|BINARY|PACKED-DECIMAL|FD|SELECT|ASSIGN)(?![\\w-])" },
+    { "name": "constant.numeric.cobol", "match": "(?<![\\w-])\\d+(\\.\\d+)?(?![\\w-])" }
+  ]
+}
