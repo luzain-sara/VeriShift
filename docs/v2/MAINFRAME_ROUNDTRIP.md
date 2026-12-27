@@ -1,6 +1,8 @@
 # Mainframe round trip: audit, plan and API contract
 
-Branch `feature/engine`. Audience: Member 1 and Member 3.
+Audience: the Studio, VS Code extension and engine owners.
+
+Branch `feature/engine`, created from `rach/m2-backend` at `ade5b6a`; `rach/m2-backend` is unchanged, so merging `feature/engine` into it is a fast-forward. Not merged anywhere. Take it with `git fetch origin && git switch feature/engine`.
 
 ## Audit (start of this work, commit `ade5b6a`)
 
@@ -33,7 +35,7 @@ the backend has one shared token and no user accounts.
 
 | Method and path | Body | Answer |
 |---|---|---|
-| `GET /api/mainframe/capabilities` | | `{provider, deploy, run_python, uss_root, jcl_members, problem}` |
+| `GET /api/mainframe/capabilities` | | `{provider, environment, deploy, run_python, uss_root, jcl_members, problem}` |
 | `GET /api/mainframe/uss?path=` | | `{path, entries: [{name, type, size}], truncated}` |
 | `POST /api/runs/{run_id}/deployments` | `{expected_candidate_sha256, requested_by}` | 201 Deployment, `planned` |
 | `GET /api/runs/{run_id}/deployments` | | `[Deployment]` |
@@ -47,11 +49,11 @@ the backend has one shared token and no user accounts.
 | `POST /api/projects/{id}/import-zosmf` | new field `resolve_copybooks: true` | copybook sources act as libraries |
 
 **Deployment:** `id, run_id, snapshot_id, status, cobol_sha256, candidate_sha256, suite_sha256,
-evidence_sha256, directory, files[{name, sha256, size}], requested_by, approved_by, error_code, created_at,
+evidence_sha256, host, environment, directory, files[{name, sha256, size}], integrity, requested_by, approved_by, error_code, created_at,
 decided_at, current`. `status`: `planned`, `deploying`, `deployed`, `integrity_failed`, `failed`.
 `current: false` means the run's candidate or suite has changed since.
 
-**Job:** `id, kind (python|jcl_member), deployment_id, test_case_id, member, jobname, jobid, status, retcode,
+**Job:** `id, kind (python|jcl_member), deployment_id, test_case_id, member, environment, jobname, jobid, status, retcode,
 spool[{stepname, ddname, content, truncated}], parity, requested_by, error_code, created_at, finished_at`.
 `status`: `submitting`, `submitted`, `active`, `finished`, `failed`.
 `parity` (Python jobs): `{verdict: match|mismatch|error, channels: [...], diffs: [...]}` against the COBOL
@@ -64,6 +66,7 @@ environment:
 
 | Variable | Meaning |
 |---|---|
+| `ZOWE_ADAPTER_ENVIRONMENT` | label shown on capabilities, deployments and jobs, e.g. `IBM Z Trial`; default `unlabelled`; the stand-in sends `stand-in` |
 | `ZOWE_ADAPTER_USS_ROOT` | existing, short USS folder for deployments; without it nothing is written |
 | `ZOWE_ADAPTER_PYTHON` | full path of `python3` on z/OS; without it no Python job is submitted |
 | `ZOWE_ADAPTER_JOB_ACCOUNT`, `_JOB_CLASS` (`A`), `_JOB_MSGCLASS` (`H`) | job card |
@@ -113,3 +116,114 @@ To check on an authorized z/OS system, in this order, recording versions and eve
 - Deployed folders are never deleted. An interrupted upload or submission is recorded as `failed` and not
   retried: check USS and SDSF, because it may have reached the mainframe.
 - Job records are not part of the run export.
+
+## Authentication and what approval means
+
+Without `VERISHIFT_API_TOKEN` only loopback callers are answered. With it, send `Authorization: Bearer <token>`.
+It is **one shared token**: the backend does not authenticate people. `reviewer`, `requested_by` and `approver`
+are names the client typed and are recorded as given. Do not present them as verified identities.
+
+The review route lets a person `approve` a completed run that has mismatches (it records a judgement). Such a
+run is still refused deployment with `409 not_deployable`.
+
+## Errors
+
+| Status and `detail.code` | Meaning |
+|---|---|
+| 401 `unauthorized` | missing or wrong token |
+| 403 `path_not_allowed`, `jcl_not_allowed` | outside the USS root or JCL allowlist |
+| 404 `run_not_found`, `deployment_not_found`, `job_not_found`, `test_case_not_found`, `mainframe_not_found` | |
+| 409 `stale_candidate`, `not_deployable` (with `reasons`), `deployment_not_planned`, `deployment_not_deployed`, `integrity_failed`, `uss_folder_not_created` | state does not allow it |
+| 422 | invalid body (`confirm` must be `true`), `unsupported_test_case`, `uss_path_too_long` |
+| 502 `mainframe_*`, `integrity_failed`; 504 `mainframe_timeout` | the mainframe or adapter failed |
+| 503 `mainframe_not_configured` | provider, profile, USS root or Python path missing |
+
+`docs/openapi.json` lists the codes of every route.
+
+## Examples (fixtures)
+
+Real responses of this backend against the stand-in, with the sandbox faked. Each file holds the request and
+the response: `docs/v2/fixtures/` `mainframe_capabilities_standin`, `deploy_refused_mock_evidence`,
+`deployment_planned_standin`, `deployment_deployed_standin`, `uss_listing_standin`, `job_submitted_standin`,
+`job_finished_standin` (`.json`).
+
+## For the Studio owner
+
+- Read `capabilities` first. If `environment` is `stand-in`, show a permanent "stand-in, not a mainframe"
+  banner; always show `environment` next to a deployment or job.
+- In a run's review view add, only when `deploy` is true: "Plan deployment" (`POST .../deployments`), then a
+  separate confirmation that shows candidate digest, host, environment and directory before
+  `POST .../approve`. Never chain the two.
+- Show `parity.verdict` separately from job `status`: `finished` does not mean the program succeeded.
+
+## Encoding
+
+| Path | Handling | Tested |
+|---|---|---|
+| Dataset members | z/OSMF text transfer; `ZOWE_ADAPTER_ENCODING` sets the code page; backend reads UTF-8, else ISO8859-1; trailing blanks and columns 73-80 kept | stand-in |
+| Deployed `candidate.py`, inputs | binary upload of UTF-8, read back binary; SHA-256 equals the approved candidate | stand-in |
+| `run.sh` | text upload, so z/OSMF converts it to the system code page for the shell | stand-in only checks content |
+| Python on z/OS | `chtag -tc UTF-8`, `_BPXK_AUTOCVT=ON`, `_CEE_RUNOPTS=FILETAG(AUTOCVT,AUTOTAG) POSIX(ON)`, `PYTHONUTF8=1` | **not tested on z/OS** |
+| stdout, stderr, output files | downloaded binary and decoded as UTF-8; other encodings are a diff, never a match | fixture bytes |
+| JCL spool | z/OSMF text | **not tested on z/OS** |
+
+The digest describes the bytes stored in USS. Imported COBOL is converted, so its digest describes the
+converted text, not the EBCDIC record bytes. The variables follow IBM's
+[_BPXK variables](https://www.ibm.com/support/knowledgecenter/en/SSLTBW_2.3.0/com.ibm.zos.v2r3.bpxb200/bpxkenv.htm)
+and community guidance for IBM's Python SDK; check them against the Python version on the target.
+
+**First live test (harmless):** before any banking deployment, in USS run
+`printf 'print("caf\\u00e9 \\u20b9 ok")' > /tmp/v.py; chtag -tc UTF-8 /tmp/v.py` with the same three exports,
+run it, and check the output bytes with `od -x`.
+
+## Getting a real z/OS (needs a person)
+
+| Option | Cost | What is known |
+|---|---|---|
+| [Zowe IBM Z Trial](https://early-access.ibm.com/software/support/trial/cst/welcomepage.wss?siteId=936&tabId=2216&w=1) | free, IBM ID | 3 days, ready in about 2 hours. **Try first**. Page dated 2023; Python and JCL rights unconfirmed |
+| [IBM Z trials](https://www.ibm.com/products/z/trials) | free | catalogue of virtual z/OS trials |
+| [IBM Z Xplore](https://ibm.com/products/z/resources/zxplore) | free | teaches JCL, Python, USS; direct z/OSMF/Zowe use by our tools unconfirmed |
+| Wazi as a Service (IBM Cloud) | paid | not to be used without approval |
+
+Human steps: create an IBM ID, accept the terms, request the trial (time it so the 3 days cover the demo),
+read the emailed host, port and user, set up a Zowe profile and the certificate, create the USS folder, find
+`python3` (`which python3`). Then check in order: `POST /api/mainframe/test`, datasets, member import,
+`GET /api/mainframe/uss`, the harmless Python test, a JCL member, deployment, execution. Check the terms
+allow running your own code. Never commit the credentials.
+
+## Validation status
+
+CI (`.github/workflows/engine-validation.yml`, Ubuntu, real Docker, GnuCOBOL): 1294 tests ran, 0 failed, 3
+skipped (1 needs an old development database; 2 are Windows-only and pass on Windows). Without Docker, 16 are
+skipped: 13 in `test_docker_integration.py`, 1 in `test_v2_execution_provenance.py`, 1 in
+`test_v2_external_dataset.py`, 1 database migration. Those skips do not change deployment eligibility, which
+depends on a run's own evidence. Run them with `sh sandbox/build.sh` and then
+`python -m pytest -q -rs backend/tests` on a Docker host.
+
+| Banking (real sandbox) | ACCTPOST | INTPOST |
+|---|---|---|
+| Rules extracted | 19 | 8 |
+| COBOL and Python cases matching | 17 of 17 | 10 of 10 |
+| Mutants killed / survived | 14 / 1 | 5 / 5 |
+| Seeded defect | detected, deployment refused | detected, deployment refused |
+| Deployment | stand-in only | stand-in only |
+
+No model was called: the candidates are hand-written, and no test cases were generated by Gemini. Surviving
+mutants are open coverage gaps.
+
+| Capability | Live z/OS | Real Docker (local COBOL and Python) | Stand-in or fixture |
+|---|---|---|---|
+| Ingestion, dependencies, rules | no | yes | |
+| COBOL execution, Python execution, comparison, mutation | no | yes | |
+| Gemini translation | no | no (not run here) | fake client |
+| Dataset and copybook retrieval | no | | yes |
+| USS deployment, integrity | no | | yes |
+| JCL submission, job results, remote Python | no | | yes (nothing executes) |
+
+## Demonstration
+
+**Path A (real mainframe):** only after the checks above pass on the target. Then the "Demonstration flow".
+
+**Path B (local):** `python tools/banking_validation.py --stand-in --report banking-report.json`
+(see `samples/banking/README.md`). Say aloud: COBOL and Python really execute in Docker; the candidates are
+hand-written; the mainframe side is a stand-in that stores files and executes nothing.
