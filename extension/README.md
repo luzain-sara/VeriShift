@@ -17,7 +17,10 @@ Use VeriShift's COBOL-to-Python modernization from inside VS Code.
 3. Expand a run to see its progress, sources and results.
 4. Right-click a run to compare, view evidence, accept, edit, reject or open
    it in Studio. Re-running verification is not available yet.
-5. With a v2 backend, right-click a project to import dataset members from a
+5. The **Mainframe** view shows the backend's connection, the allowed datasets
+   and their members, and the USS folder. It only reads. USS browsing needs a
+   backend with the Zowe adapter's USS routes.
+6. With a v2 backend, right-click a project to import dataset members from a
    mainframe. The backend holds the mainframe credentials.
 
 After **Edit Python**, change the copy and click the upload button at the top

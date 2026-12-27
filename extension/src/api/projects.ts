@@ -1,5 +1,6 @@
 import {
     ImportResult,
+    MainframeCapabilities,
     MainframeList,
     MainframeSource,
     MainframeStatus,
@@ -7,7 +8,8 @@ import {
     Project,
     ProjectDetail,
     ProjectFile,
-    SourceFile
+    SourceFile,
+    UssEntry
 } from '../models/project';
 import { ApiError } from './request';
 
@@ -66,6 +68,20 @@ export class ProjectsApi {
             undefined, MAINFRAME_TIMEOUT_MS
         ) as { members: string[]; truncated: boolean };
         return { names: answer.members, truncated: answer.truncated };
+    }
+
+    /** What the mainframe path can do; contacts only the backend's adapter. */
+    async capabilities(): Promise<MainframeCapabilities> {
+        return await this.send(
+            '/api/mainframe/capabilities', undefined, MAINFRAME_TIMEOUT_MS
+        ) as MainframeCapabilities;
+    }
+
+    async uss(path: string): Promise<{ entries: UssEntry[]; truncated: boolean }> {
+        return await this.send(
+            `/api/mainframe/uss?path=${encodeURIComponent(path)}`,
+            undefined, MAINFRAME_TIMEOUT_MS
+        ) as { entries: UssEntry[]; truncated: boolean };
     }
 
     async importMainframe(

@@ -13,7 +13,8 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "onView:verishift.runs",
-    "onView:verishift.projects"
+    "onView:verishift.projects",
+    "onView:verishift.mainframe"
   ],
   "scripts": {
     "compile": "tsc -p ./",
@@ -153,6 +154,12 @@
         "title": "Import from Mainframe...",
         "category": "VeriShift",
         "icon": "$(server)"
+      },
+      {
+        "command": "verishift.refreshMainframe",
+        "title": "Refresh Mainframe",
+        "category": "VeriShift",
+        "icon": "$(refresh)"
       }
     ],
     "menus": {
@@ -174,8 +181,13 @@
         },
         {
           "command": "verishift.testMainframe",
-          "when": "view == verishift.projects",
-          "group": "mainframe"
+          "when": "view == verishift.mainframe",
+          "group": "navigation@1"
+        },
+        {
+          "command": "verishift.refreshMainframe",
+          "when": "view == verishift.mainframe",
+          "group": "navigation@2"
         }
       ],
       "explorer/context": [
@@ -313,6 +325,10 @@
         {
           "id": "verishift.projects",
           "name": "Projects"
+        },
+        {
+          "id": "verishift.mainframe",
+          "name": "Mainframe"
         }
       ]
     }

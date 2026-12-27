@@ -163,6 +163,19 @@ function route(method, url, body) {
     if (path === '/api/mainframe/test') {
         return { ok: true, host: 'mock-mainframe.invalid', datasets_visible: 2, truncated: false };
     }
+    if (path === '/api/mainframe/capabilities') {
+        return { provider: 'zowe', deploy: false, run_python: false, uss_root: '/u/mock', jcl_members: [], problem: null };
+    }
+    if (path === '/api/mainframe/uss') {
+        const folder = url.searchParams.get('path');
+        if (folder === '/u/mock') {
+            return { path: folder, truncated: false, entries: [
+                { name: 'mock-deploy', type: 'directory', size: 0 }, { name: 'readme.txt', type: 'file', size: 24 }] };
+        }
+        return folder === '/u/mock/mock-deploy'
+            ? { path: folder, truncated: false, entries: [{ name: 'main.py', type: 'file', size: PYTHON.length }] }
+            : fail(404, { code: 'mainframe_not_found', message: 'no such folder' });
+    }
     if (path === '/api/mainframe/datasets') {
         return { datasets: Object.keys(DATASETS), truncated: false };
     }

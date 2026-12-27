@@ -10,6 +10,7 @@ import {
 import { registerMainframe } from './commands/mainframe';
 import { registerProjects } from './commands/projects';
 import { registerReview } from './commands/review';
+import { MainframeProvider } from './views/MainframeProvider';
 import { ProjectsProvider } from './views/ProjectsProvider';
 import { RunPage } from './views/runDetails';
 import { RunSourceProvider } from './views/RunSourceProvider';
@@ -24,6 +25,8 @@ export function activate(context: vscode.ExtensionContext): void {
         apiClient, runsProvider, documents, context.globalState);
 
     const projects = new ProjectsProvider(apiClient.projects);
+
+    const mainframe = new MainframeProvider(apiClient.projects);
 
     const helloCommand = vscode.commands.registerCommand(
         'verishift.helloWorld',
@@ -97,7 +100,11 @@ export function activate(context: vscode.ExtensionContext): void {
         registerModernize(commands),
         registerModernizeModule(commands),
         ...registerProjects(commands, projects),
-        ...registerMainframe(commands, projects),
+        ...registerMainframe(commands, projects, mainframe),
+        vscode.window.createTreeView(
+            'verishift.mainframe', { treeDataProvider: mainframe }),
+        vscode.commands.registerCommand(
+            'verishift.refreshMainframe', () => mainframe.refresh()),
         vscode.window.createTreeView(
             'verishift.projects', { treeDataProvider: projects }),
         ...registerReview(commands),

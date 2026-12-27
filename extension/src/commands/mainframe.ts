@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { MainframeSource } from '../models/project';
+import { MainframeProvider } from '../views/MainframeProvider';
 import { ProjectItem, ProjectsProvider } from '../views/ProjectsProvider';
 import { CommandContext } from './context';
 
@@ -8,7 +9,8 @@ const MAX_SOURCES = 20;
 
 export function registerMainframe(
     context: CommandContext,
-    projects: ProjectsProvider
+    projects: ProjectsProvider,
+    mainframe: MainframeProvider
 ): vscode.Disposable[] {
     const api = context.api.projects;
 
@@ -26,6 +28,7 @@ export function registerMainframe(
     const test = context.register('verishift.testMainframe', async () => {
         await configuredHost();
         const result = await api.testMainframe();
+        mainframe.showSignedIn(result.host);
         vscode.window.showInformationMessage(
             `The backend signed in to ${result.host}. ` +
             `${result.datasets_visible} allowed datasets are visible.`);

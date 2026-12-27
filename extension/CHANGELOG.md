@@ -9,5 +9,6 @@
 - Projects (v2 backend): upload a COBOL folder, check dependencies and modernize a program.
 - Approval eligibility and trust come from the backend.
 - Key findings and rules with source references.
+- Mainframe view: connection state, datasets, members and USS folders (tested with mocks only).
 - Mainframe connection test and dataset import (tested with mocks only).
 - Open a run in Studio; optional access token.
