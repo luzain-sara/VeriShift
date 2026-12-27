@@ -22,7 +22,9 @@ const MAX_COMMAND = 72;  // one inline JCL record
 const sha256 = (data) => crypto.createHash("sha256").update(data).digest("hex");
 const invalid = () => new Refusal(422, "invalid_request");
 
-function roundtrip({ session, ussRoot, python, jobCard = {}, jcl = [] }) {
+function roundtrip({ session, ussRoot, python, jobCard = {}, jcl = [], environment }) {
+  const label = environment || "unlabelled";
+  if (!/^[A-Za-z0-9 ._-]{1,40}$/.test(label)) throw new Error("the environment label is invalid");
   const account = jobCard.account || "";
   const jobClass = jobCard.jobClass || "A";
   const msgClass = jobCard.msgClass || "H";
@@ -102,7 +104,7 @@ function roundtrip({ session, ussRoot, python, jobCard = {}, jcl = [] }) {
 
   return {
     "/v1/capabilities": async () => ({
-      uss_root: ussRoot || null, deploy: Boolean(ussRoot), run_python: Boolean(ussRoot && python), jcl_members: jcl,
+      environment: label, uss_root: ussRoot || null, deploy: Boolean(ussRoot), run_python: Boolean(ussRoot && python), jcl_members: jcl,
     }),
     "/v1/uss/list": async ({ path }) => {
       const target = inside(path);
@@ -144,6 +146,7 @@ function roundtrip({ session, ussRoot, python, jobCard = {}, jcl = [] }) {
       const script = [
         `cd ${work} || exit 98`,
         "export _BPXK_AUTOCVT=ON PYTHONUTF8=1 PYTHONIOENCODING=utf-8",
+        "export _CEE_RUNOPTS='FILETAG(AUTOCVT,AUTOTAG) POSIX(ON)'",
         ...["../candidate.py", "stdin.txt", ...inputs.map((f) => f.name)].map((f) => `chtag -tc UTF-8 ${f}`),
         `${python} ../candidate.py <stdin.txt >stdout.txt 2>stderr.txt`,
         "",

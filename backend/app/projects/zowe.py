@@ -155,7 +155,7 @@ def capabilities(connection) -> dict:
     document = _operate(connection, "capabilities", {})
     try:
         return {"deploy": bool(document["deploy"]), "run_python": bool(document["run_python"]),
-                "uss_root": document["uss_root"], "jcl_members": _names(document["jcl_members"])}
+                "environment": str(document["environment"]), "uss_root": document["uss_root"], "jcl_members": _names(document["jcl_members"])}
     except KeyError:
         raise _unexpected() from None
 

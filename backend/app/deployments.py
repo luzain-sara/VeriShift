@@ -22,9 +22,9 @@ MAX_DIFFS = 50
 _REMOTE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,63}")
 _RESERVED = {"run.sh", "stdin.txt", "stdout.txt", "stderr.txt"}
 _DEPLOYMENT_FIELDS = ("id", "run_id", "snapshot_id", "status", "cobol_sha256", "candidate_sha256", "suite_sha256",
-                      "evidence_sha256", "host", "directory", "files", "integrity", "requested_by", "approved_by",
+                      "evidence_sha256", "host", "environment", "directory", "files", "integrity", "requested_by", "approved_by",
                       "error_code", "created_at", "decided_at")
-_JOB_FIELDS = ("id", "kind", "deployment_id", "test_case_id", "member", "jobname", "jobid", "status", "retcode",
+_JOB_FIELDS = ("id", "kind", "deployment_id", "test_case_id", "member", "environment", "jobname", "jobid", "status", "retcode",
                "spool", "parity", "requested_by", "error_code", "created_at", "finished_at")
 
 
@@ -135,7 +135,9 @@ def list_for_run(run_id: int) -> list[dict]:
 
 def plan(run_id: int, expected_sha: str, requested_by: str) -> dict:
     """Record what would be deployed. Nothing is sent to the mainframe."""
-    host = connection().origin
+    profile = connection()
+    environment = zowe.capabilities(profile)["environment"]
+    host = profile.origin
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
         run = _run(c, run_id)
@@ -143,8 +145,9 @@ def plan(run_id: int, expected_sha: str, requested_by: str) -> dict:
         binding = _binding(run)
         cur = c.execute(
             "INSERT INTO deployments (run_id, snapshot_id, status, cobol_sha256, candidate_sha256, suite_sha256, "
-            "evidence_sha256, host, folder, requested_by, created_at) VALUES (?, ?, 'planned', ?, ?, ?, ?, ?, ?, ?, ?)",
-            (run_id, run["snapshot_id"], *binding.values(), host, "", requested_by, db.now()))
+            "evidence_sha256, host, environment, folder, requested_by, created_at) "
+            "VALUES (?, ?, 'planned', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (run_id, run["snapshot_id"], *binding.values(), host, environment, "", requested_by, db.now()))
         folder = f"d{cur.lastrowid}-{binding['candidate_sha256'][:8]}{secrets.token_hex(2)}"
         c.execute("UPDATE deployments SET folder = ? WHERE id = ?", (folder, cur.lastrowid))
         return _deployment(c, cur.lastrowid)
@@ -238,10 +241,11 @@ def submit_member(member: str, requested_by: str) -> dict:
     """Submit a JCL member that the adapter's operator has allowlisted."""
     profile = connection()
     member = member.upper()
-    if member not in zowe.capabilities(profile)["jcl_members"]:
+    offered = zowe.capabilities(profile)
+    if member not in offered["jcl_members"]:
         raise api_error(403, "jcl_not_allowed", "the JCL member is not on the adapter's allowlist")
     with db.connect() as c:
-        job_id = _new_job(c, kind="jcl_member", member=member, requested_by=requested_by)
+        job_id = _new_job(c, kind="jcl_member", member=member, environment=offered["environment"], requested_by=requested_by)
     return _submit(job_id, lambda: zowe.submit_member(profile, member))
 
 
@@ -267,7 +271,7 @@ def execute(deployment_id: int, test_case_id: str, requested_by: str) -> dict:
                 "output_files": compared.cobol.output_files, "outputs": outputs,
                 "policy": verification.policy.model_dump(mode="json")}
     with db.connect() as c:
-        job_id = _new_job(c, kind="python", deployment_id=deployment_id, test_case_id=test_case_id,
+        job_id = _new_job(c, kind="python", environment=record["environment"], deployment_id=deployment_id, test_case_id=test_case_id,
                           requested_by=requested_by, expected=json.dumps(expected))
     name = f"r{job_id}-{secrets.token_hex(2)}"
     _update("mainframe_jobs", job_id, work=f"{record['directory']}/{name}")
@@ -342,7 +346,7 @@ def uss_listing(path: str | None) -> dict:
 
 
 def capabilities() -> dict:
-    off = {"provider": None, "deploy": False, "run_python": False, "uss_root": None, "jcl_members": []}
+    off = {"provider": None, "environment": None, "deploy": False, "run_python": False, "uss_root": None, "jcl_members": []}
     try:
         profile = zosmf.profile()
         if profile.provider != "zowe":

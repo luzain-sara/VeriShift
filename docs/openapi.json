@@ -7521,6 +7521,18 @@
             ],
             "title": "Provider"
           },
+          "environment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the operator's label; 'stand-in' is not a mainframe",
+            "title": "Environment"
+          },
           "deploy": {
             "title": "Deploy",
             "type": "boolean"
@@ -7561,6 +7573,7 @@
         },
         "required": [
           "provider",
+          "environment",
           "deploy",
           "run_python",
           "uss_root",
@@ -8214,6 +8227,10 @@
             "title": "Host",
             "type": "string"
           },
+          "environment": {
+            "title": "Environment",
+            "type": "string"
+          },
           "directory": {
             "anyOf": [
               {
@@ -8299,6 +8316,7 @@
           "suite_sha256",
           "evidence_sha256",
           "host",
+          "environment",
           "directory",
           "files",
           "integrity",
@@ -9189,6 +9207,10 @@
             ],
             "title": "Member"
           },
+          "environment": {
+            "title": "Environment",
+            "type": "string"
+          },
           "jobname": {
             "anyOf": [
               {
@@ -9287,6 +9309,7 @@
           "deployment_id",
           "test_case_id",
           "member",
+          "environment",
           "jobname",
           "jobid",
           "status",

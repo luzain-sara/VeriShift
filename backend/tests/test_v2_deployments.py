@@ -7,8 +7,10 @@ import subprocess
 
 import pytest
 
-from app import deployments
+from app import db, deployments
 from app.pipeline.contracts import Budget
+from app.projects import zosmf
+from app.reports import ComparisonPolicy
 from app.schemas import ExecuteRequest, TestCase
 from tests.pipeline.test_core_integration import SyntheticLoanRuntime
 from tests.test_pipeline_runtime import CASES, COBOL, api, create, gemini, wait  # noqa: F401  (fixtures)
@@ -189,3 +191,63 @@ def test_only_the_copybooks_a_program_copies_are_imported(api, mainframe):
     body["sources"][1]["members"] = []
     missing = api.post(f"/api/projects/{project}/import-zosmf", json=body)
     assert code(missing) == "invalid_import" and "CALC" in missing.text
+
+
+def test_a_later_rejection_voids_the_plan(api, monkeypatch, mainframe):
+    mainframe()
+    rid, current = verified(api)
+    pretend_real(monkeypatch)
+    did = plan(api, rid, current).json()["id"]
+    api.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "reject",
+                                               "expected_candidate_sha256": current})
+    assert code(api.post(f"/api/deployments/{did}/approve", json=approval(current))) == "not_deployable"
+    assert api.get("/api/mainframe/uss").json()["entries"] == []
+
+
+def test_a_failed_transfer_is_recorded_and_never_retried(api, monkeypatch, mainframe):
+    mainframe()
+    rid, current = verified(api)
+    pretend_real(monkeypatch)
+    did = plan(api, rid, current).json()["id"]
+
+    def broken(*_):
+        raise zosmf.MainframeError(504, "mainframe_timeout", "no answer")
+    monkeypatch.setattr(deployments.zowe, "uss_create", broken)
+    assert code(api.post(f"/api/deployments/{did}/approve", json=approval(current))) == "mainframe_timeout"
+    record = api.get(f"/api/deployments/{did}").json()
+    assert (record["status"], record["error_code"]) == ("failed", "mainframe_timeout")
+    assert record["environment"] == "stand-in"
+    assert code(api.post(f"/api/deployments/{did}/approve", json=approval(current))) == "deployment_not_planned"
+
+
+def test_an_interrupted_upload_is_failed_at_the_next_start(api, monkeypatch, mainframe):
+    mainframe()
+    rid, current = verified(api)
+    pretend_real(monkeypatch)
+    did = plan(api, rid, current).json()["id"]
+    deployments._update("deployments", did, status="deploying")
+    db.init_db()
+    record = api.get(f"/api/deployments/{did}").json()
+    assert (record["status"], record["error_code"]) == ("failed", "interrupted")
+
+
+@pytest.mark.parametrize("encoded", ["TOTAL|1.00\n".encode("cp037"), b"TOTAL|1.00\r\n", "TOTAL|1.00\n".encode("utf-16")])
+def test_output_in_another_encoding_is_never_a_match(monkeypatch, encoded):
+    """Fixture bytes, not z/OS: EBCDIC, CRLF and UTF-16 output must not pass as the recorded UTF-8."""
+    monkeypatch.setattr(deployments.zowe, "uss_file",
+                        lambda connection, path: encoded if path.endswith("stdout.txt") else b"")
+    expected = {"stdout": "TOTAL|1.00\n", "stderr": "", "output_files": {}, "outputs": [],
+                "policy": ComparisonPolicy().model_dump(mode="json")}
+    verdict = deployments._parity(None, "/u/veri/x", expected, "CC 0000")["verdict"]
+    assert verdict == "mismatch"
+
+
+def test_utf8_text_outside_ascii_is_uploaded_byte_for_byte(api, monkeypatch, mainframe):
+    mainframe()
+    source = GOOD + "# caf\u00e9 \u20b9 [ ] | ^\n"
+    rid, current = verified(api, source=source)
+    pretend_real(monkeypatch)
+    did = plan(api, rid, current).json()["id"]
+    record = api.post(f"/api/deployments/{did}/approve", json=approval(current)).json()
+    assert record["status"] == "deployed" and record["files"][0]["size"] == len(source.encode("utf-8"))
+    assert record["files"][0]["sha256"] == current

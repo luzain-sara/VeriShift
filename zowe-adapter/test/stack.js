@@ -11,7 +11,7 @@ fake.listen(0, "127.0.0.1", () => {
     hostname: "127.0.0.1", port: fake.address().port, protocol: "http", type: "basic", user: USER, password: PASSWORD,
   });
   const adapter = createServer({ token: process.env.ZOWE_ADAPTER_TOKEN, session, allowed: ["IBMUSER.DEMO.**"], log: () => {},
-    ussRoot: "/u/veri", python: "/usr/lpp/python/bin/python3", jcl: ["IBMUSER.DEMO.JCL(RUNCBL)"] });
+    environment: "stand-in", ussRoot: "/u/veri", python: "/usr/lpp/python/bin/python3", jcl: ["IBMUSER.DEMO.JCL(RUNCBL)"] });
   adapter.listen(0, "127.0.0.1", () => console.log(adapter.address().port));
 });
 process.stdin.on("end", () => process.exit(0)).resume();  // ends with the test that started it

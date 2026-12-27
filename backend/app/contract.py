@@ -610,6 +610,7 @@ class MemberList(BaseModel):
 
 class Capabilities(BaseModel):
     provider: Optional[str]
+    environment: Optional[str] = Field(..., description="the operator's label; 'stand-in' is not a mainframe")
     deploy: bool
     run_python: bool
     uss_root: Optional[str]
@@ -650,6 +651,7 @@ class Deployment(BaseModel):
     suite_sha256: str
     evidence_sha256: str
     host: str
+    environment: str
     directory: Optional[str]
     files: list[DeployedFile]
     integrity: Optional[Integrity]
@@ -688,6 +690,7 @@ class Job(BaseModel):
     deployment_id: Optional[int]
     test_case_id: Optional[str]
     member: Optional[str]
+    environment: str
     jobname: Optional[str]
     jobid: Optional[str]
     status: Literal["submitting", "submitted", "active", "finished", "failed"]

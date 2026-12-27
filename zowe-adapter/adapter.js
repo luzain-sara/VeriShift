@@ -156,14 +156,14 @@ function operations({ session, allowed, encoding }) {
   };
 }
 
-function createServer({ token, session, allowed, encoding, ussRoot, python, jobCard, jcl, log = console.log }) {
+function createServer({ token, session, allowed, encoding, ussRoot, python, jobCard, jcl, environment, log = console.log }) {
   if (typeof token !== "string" || token.length < 16) throw new Error("the service token needs at least 16 characters");
   if (!allowed.length || !allowed.every((p) => DATASET.test(p.replace(/\.\*\*$/, "")))) {
     throw new Error("the dataset allowlist needs names, each optionally ending in .**");
   }
   const routes = {
     ...operations({ session, allowed, encoding }),
-    ...roundtrip({ session, ussRoot, python, jobCard, jcl }),
+    ...roundtrip({ session, ussRoot, python, jobCard, jcl, environment }),
   };
   const digest = (value) => crypto.createHash("sha256").update(value).digest();
   const expected = digest(`Bearer ${token}`);

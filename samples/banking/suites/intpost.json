@@ -1,0 +1,52 @@
+[
+ {
+  "id": "one-year",
+  "stdin": "1000.00|365\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "rounding",
+  "stdin": "333.33|7\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "half-cent",
+  "stdin": "50.00|1\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "zero-balance",
+  "stdin": "0|30\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "negative",
+  "stdin": "-100.00|30\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "zero-days",
+  "stdin": "100.00|0\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "max-days",
+  "stdin": "100.00|366\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "over-days",
+  "stdin": "100.00|367\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "bad",
+  "stdin": "x|1\nEND\n",
+  "origin": "initial"
+ },
+ {
+  "id": "running-total",
+  "stdin": "1000.00|30\n2500.00|31\nEND\n",
+  "origin": "initial"
+ }
+]

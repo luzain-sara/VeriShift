@@ -218,7 +218,11 @@ test("a Python run is built from the fixed template; no JCL is accepted from the
   const job = await call("/v1/jobs/run-python", run);
   assert.equal(job.body.jobid, "JOB00001");
   assert.ok(state.jobs[0].jcl.includes("SH /u/veri/d1/r1/run.sh") && !state.jobs[0].jcl.includes("EVIL"));
-  assert.ok(state.files.get("/u/veri/d1/r1/run.sh").toString().includes("../candidate.py <stdin.txt >stdout.txt"));
+  const script = state.files.get("/u/veri/d1/r1/run.sh").toString();
+  assert.ok(script.includes("../candidate.py <stdin.txt >stdout.txt"));
+  for (const part of ["_BPXK_AUTOCVT=ON", "PYTHONUTF8=1", "FILETAG(AUTOCVT,AUTOTAG)", "chtag -tc UTF-8 stdin.txt"]) {
+    assert.ok(script.includes(part), part);
+  }
   assert.equal((await call("/v1/jobs/run-python", run)).body.error, "folder_not_created");
   const named = { jobname: job.body.jobname, jobid: job.body.jobid };
   assert.equal((await call("/v1/jobs/status", named)).body.retcode, "CC 0000");

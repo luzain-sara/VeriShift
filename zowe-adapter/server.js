@@ -25,6 +25,7 @@ try {
   server = createServer({
     token: env.ZOWE_ADAPTER_TOKEN, session, encoding: env.ZOWE_ADAPTER_ENCODING,
     allowed: (env.ZOWE_ADAPTER_ALLOWED_DATASETS || "").split(",").map((p) => p.trim().toUpperCase()).filter(Boolean),
+    environment: env.ZOWE_ADAPTER_ENVIRONMENT,
     ussRoot: env.ZOWE_ADAPTER_USS_ROOT,
     python: env.ZOWE_ADAPTER_PYTHON,
     jobCard: {

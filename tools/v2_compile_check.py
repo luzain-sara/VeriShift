@@ -15,6 +15,8 @@ from app.projects.dependencies import resolve_module  # noqa: E402
 from app.schemas import Language, TestCase  # noqa: E402
 
 FIXTURES = (  # (folder, program inside it)
+    ("samples/banking", "ACCTPOST.cbl"),
+    ("samples/banking", "INTPOST.cbl"),
     ("samples/v2/loan_project", "LOANMAIN.cbl"),
     ("samples/v2/rules", "shipping_tiers.cbl"),
     ("samples/v2/rules", "unsupported_flow.cbl"),
