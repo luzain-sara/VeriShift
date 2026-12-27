@@ -14,6 +14,7 @@ from typing import Any, Callable
 from pydantic import Field
 
 from .. import bundle
+from ..projects.dependencies import linked_programs
 from . import usage
 from .contracts import (Budget, BudgetExceeded, Contract, GeminiGateway, Modernization,
                         GenericProtocol, ProtocolSpec, ResponseT, RuleContract)
@@ -223,11 +224,18 @@ def modernize(cobol_source: str, protocol: ProtocolSpec, rule_context: list[Rule
         raise ValueError("Business-rule context identifiers must be nonblank and unique")
     for rule in rule_context:
         rule.validate_sources(cobol_source)
-    prompt = _prompt(_protocol_instructions(protocol), {
+    data = {
         "cobol_source": cobol_source, "protocol": protocol.model_dump(mode="json"),
         "rule_context": [r.model_dump(mode="json") for r in rule_context],
-    })
-    result = gemini.generate(prompt, Modernization, budget=budget, max_tokens=16000)
+    }
+    programs = linked_programs(cobol_source)
+    if programs:
+        from .multifile import translate
+        result = translate(_prompt, _protocol_instructions(protocol), programs, data,
+                           gemini=gemini, budget=budget, max_tokens=16000)
+    else:
+        result = gemini.generate(_prompt(_protocol_instructions(protocol), data), Modernization,
+                                 budget=budget, max_tokens=16000)
     try:
         if any(not rule.id.strip() for rule in result.rules):
             raise ValueError('blank rule ID')
@@ -235,7 +243,8 @@ def modernize(cobol_source: str, protocol: ProtocolSpec, rule_context: list[Rule
     except ValueError:
         raise IntelligenceError("source_mapping", "Gemini source mappings are invalid for the supplied sources.") from None
     validate_candidate(result.candidate, protocol)
-    if isinstance(protocol, ProtocolSpec):  # the remapping knows the loan program's names
+    # the remapping knows the loan program's names, and would read a bundle's modules as one namespace
+    if isinstance(protocol, ProtocolSpec) and not programs:
         from .semantics import refine_mappings
         result = result.model_copy(update={'rules': tuple(refine_mappings(cobol_source, result.candidate, list(result.rules)))})
     uncertainties = list(result.uncertainties)
@@ -274,7 +283,12 @@ class RepairSuggestion(Contract):
 def suggest_repair(cobol_source: str, candidate: str, evidence: dict, protocol: ProtocolSpec,
                    rules: list[RuleContract], *, gemini: GeminiGateway, budget: Budget) -> RepairSuggestion:
     budget.reserve(repairs=1)
-    result = gemini.generate(_prompt(_protocol_instructions(protocol) +
+    behaviour = _protocol_instructions(protocol)
+    if candidate.startswith(bundle.HEADER):
+        behaviour = ("The candidate is a multi-module bundle. Return the whole bundle as `candidate`, keeping "
+                     "its first line, every '# verishift: file=' line, the module list and the entry unchanged. "
+                     + behaviour.replace("Generate a single Python", "The bundle as a whole is a Python"))
+    result = gemini.generate(_prompt(behaviour +
         " Suggest one repaired candidate using the supplied execution evidence. Do not claim the repair passed tests.",
         {"cobol_source": cobol_source, "candidate": candidate, "evidence": evidence,
          "rules": [r.model_dump(mode="json") for r in rules], "protocol": protocol.model_dump(mode="json")}),

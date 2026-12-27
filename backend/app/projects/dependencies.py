@@ -8,6 +8,7 @@ Supported for modernization: `COPY name.` or `COPY "name.ext".` alone on its lin
 exactly one file in the snapshot (nested copies allowed), and CALLs to programs contained in the
 same source file. The sandbox compiles a single source file, so other CALLs block."""
 from dataclasses import dataclass, field
+from typing import NamedTuple
 import re
 
 from .ingest import COPYBOOK_SUFFIXES, PROGRAM_SUFFIXES
@@ -113,7 +114,7 @@ def scan(content: str, default_format: str | None = None) -> Scan:
                 result.program_ids.append((at(j).text.upper(), token.line))
                 result.names.append(at(j).text)
         elif word == "END" and following and following.text.upper() == "PROGRAM" and at(i + 2):
-            result.ends.append(at(i + 2).text.upper())
+            result.ends.append((at(i + 2).text.upper(), token.line))
         elif word in ("ENTRY", "CANCEL"):
             result.unlinkable.append((word, token.line))
         elif word == "PROCEDURE" and following and following.text.upper() == "DIVISION":
@@ -145,6 +146,36 @@ def scan(content: str, default_format: str | None = None) -> Scan:
         if code.startswith(">>") and not _DIRECTIVE.match(code):
             result.unsupported.append(("compiler directive " + code.split()[0], number, True))
     return result
+
+
+class LinkedProgram(NamedTuple):
+    name: str               # PROGRAM-ID, upper case
+    start: int              # first and last line of the program in the linked text
+    end: int
+    calls: tuple[str, ...]  # other programs of the text that it CALLs
+
+
+def linked_programs(source: str) -> list[LinkedProgram] | None:
+    """The programs of a text holding several of them one after another, the first being the entry, as
+    resolve_module writes it. None for anything else: one program, nested or unclosed programs, or a
+    CALL that does not name another program of the text."""
+    result = scan(source)
+    ids, ends = result.program_ids, result.ends
+    names = [name for name, _ in ids]
+    if len(ids) < 2 or len(set(names)) != len(ids) or [name for name, _ in ends] != names:
+        return None
+    if any(not begin < end for (_, begin), (_, end) in zip(ids, ends)) or any(
+            not end < begin for (_, end), (_, begin) in zip(ends, ids[1:])):
+        return None
+    written = set(result.names)
+    if any(kind != "literal" or target not in written for target, _, kind in result.calls):
+        return None
+    programs, first = [], 1
+    for name, (_, last) in zip(names, ends):
+        called = [target.upper() for target, line, _ in result.calls if first <= line <= last]
+        programs.append(LinkedProgram(name, first, last, tuple(dict.fromkeys(c for c in called if c != name))))
+        first = last + 1
+    return programs
 
 
 def _stem(path: str) -> str:
@@ -407,7 +438,7 @@ def resolve_module(files: dict[str, str], module_path: str, cache: dict | None =
         if path != module_path or targets:
             if len(own.program_ids) != 1:
                 add(_issue("unsupported_call", path, 1, path, "a linked file must hold exactly one program"))
-            elif own.program_ids[0][0] not in own.ends and len(out) > start:
+            elif own.program_ids[0][0] not in [name for name, _ in own.ends] and len(out) > start:
                 out.append(f"       END PROGRAM {own.names[0]}.")
                 refs.append(None)
             for caller, word, line in unit_unlinkable:

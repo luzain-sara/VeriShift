@@ -8,6 +8,7 @@ execution remains the oracle."""
 from decimal import Decimal, InvalidOperation
 import hashlib
 
+from ..projects.dependencies import detect_format, linked_programs
 from .cobol_syntax import Program, Statement, parse
 from .contracts import is_loan_program
 from .line_derivation import derive_line_contracts
@@ -538,9 +539,44 @@ def _empty(limitation: str) -> dict:
     return {"extractor": EXTRACTOR, "rules": [], "data_items": [], "limitations": [limitation], "unsupported": []}
 
 
+def _data(program: Program) -> list[dict]:
+    return [{"name": i.name, "level": i.level, "line": i.line, "picture": i.picture, "category": i.category,
+             "signed": i.signed, "integer_digits": i.digits, "decimal_digits": i.decimals,
+             "condition_values": [v for _, v in i.values] if i.level == 88 else [], "parent": i.parent}
+            for i in program.items.values()]
+
+
+def _extract_linked(source: str, programs) -> dict:
+    """Each program is read on its own, with the others blanked so that line numbers stay those of the
+    whole text. Branch rules are kept; contracts are not derived, since CALLs can change variables."""
+    source_format = detect_format(source)[0]
+    lines = source.splitlines()
+    rules, data, unsupported = [], [], []
+    notes = ["No contract derived for linked programs: a CALL can change variables through its parameters."]
+    for unit in programs:
+        alone = "\n".join(line if unit.start <= n < unit.end else "" for n, line in enumerate(lines, 1))
+        try:
+            program = parse(alone, source_format)
+            found, _ = _extract_rules(program)
+        except (RecursionError, ValueError, KeyError, IndexError, StopIteration, AttributeError, TypeError) as error:
+            notes.append(f"{unit.name}: extraction failed ({type(error).__name__}); no rules were derived for it.")
+            continue
+        rules += found
+        data += _data(program)
+        unsupported += [{"line": line, "construct": f"{unit.name}: {construct}"} for line, construct in program.problems
+                        if construct != "CALL"]  # every CALL here names a linked program; the note above covers it
+    if len(rules) > MAX_RULES:
+        notes.append(f"Only the first {MAX_RULES} of {len(rules)} rules are listed.")
+    return {"extractor": EXTRACTOR, "rules": rules[:MAX_RULES], "data_items": data, "limitations": notes,
+            "unsupported": unsupported}
+
+
 def extract(source: str) -> dict:
     """Rules, data constraints and limitations of one (already expanded) program."""
     try:
+        programs = linked_programs(source)
+        if programs:
+            return _extract_linked(source, programs)
         program = parse(source)
         rules, by_statement = _extract_rules(program)
         notes = (_derive(program, by_statement) if is_loan_program(source)
@@ -551,9 +587,5 @@ def extract(source: str) -> dict:
     except (RecursionError, ValueError, KeyError, IndexError, StopIteration, AttributeError, TypeError) as error:
         # A parser defect must not break the run or its export; it is reported, never hidden.
         return _empty(f"Extraction failed on this source ({type(error).__name__}); no rules were derived.")
-    data = [{"name": i.name, "level": i.level, "line": i.line, "picture": i.picture, "category": i.category,
-             "signed": i.signed, "integer_digits": i.digits, "decimal_digits": i.decimals,
-             "condition_values": [v for _, v in i.values] if i.level == 88 else [], "parent": i.parent}
-            for i in program.items.values()]
-    return {"extractor": EXTRACTOR, "rules": rules, "data_items": data, "limitations": notes,
+    return {"extractor": EXTRACTOR, "rules": rules, "data_items": _data(program), "limitations": notes,
             "unsupported": [{"line": line, "construct": construct} for line, construct in program.problems]}

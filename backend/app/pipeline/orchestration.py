@@ -11,6 +11,10 @@ from .cobol_syntax import parse
 from .gaps import strengthen
 from .line_gaps import strengthen_lines
 from .intelligence import IntelligenceError, modernize
+from .. import bundle
+from ..projects.dependencies import linked_programs
+from .extraction import extract
+from .multifile import correspondence_note
 from .mutation import accounting, is_partial, mutate, retest_mutations
 from .verification import BatchExecutor, missing_outputs, verify
 from .review import NOTHING_EXECUTED, SUITE_BINDING, observed_execution, test_suite_sha256
@@ -32,7 +36,8 @@ class PipelineFailure(RuntimeError):
 # Sanitized IntelligenceError codes raised by the gateway and modernize(); anything else is reported generically.
 _INTELLIGENCE_CODES = frozenset({
     'configuration', 'dependency', 'input_budget', 'quota', 'transient', 'api_failure', 'token_overrun',
-    'invalid_response', 'candidate_syntax', 'candidate_protocol', 'candidate_dependency', 'source_mapping'})
+    'invalid_response', 'candidate_syntax', 'candidate_protocol', 'candidate_dependency', 'source_mapping',
+    'module_mapping', 'module_dependencies', 'module_names'})
 
 
 class RunCancelled(RuntimeError):
@@ -73,7 +78,7 @@ def _rules(metadata, cobol, candidate):
         rules.append(rule)
     if len({r.id for r in rules}) != len(rules):
         raise ValueError('duplicate rule IDs')
-    if candidate.strip() and bound_ids:
+    if candidate.strip() and bound_ids and bundle.layout(candidate) is None:
         refined = {r.id: r for r in refine_mappings(cobol, candidate, [r for r in rules if r.id in bound_ids])}
         rules = [refined.get(r.id, r) for r in rules]
     return rules
@@ -200,7 +205,13 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
             raise ValueError('run requires an explicit nonempty initial test suite')
         protocol = protocol_for(cobol)
         loan = isinstance(protocol, ProtocolSpec)
-        if not loan:
+        programs = linked_programs(cobol)
+        if not loan and programs:  # read program by program; parse() refuses the joined text
+            report = extract(cobol)
+            limitations.extend(f"Unsupported COBOL construct at line {item['line']}: {item['construct']}"
+                               for item in report['unsupported'])
+            limitations.extend(note for note in report['limitations'] if 'extraction failed' in note)
+        elif not loan:
             limitations.extend(f'Unsupported COBOL construct at line {line}: {construct}'
                                for line, construct in parse(cobol).problems)
         policy = ComparisonPolicy()
@@ -218,6 +229,9 @@ def _run_pipeline(run_id: int, *, store: RunStore, gemini: GeminiGateway,
         else:
             rules = _rules(original.business_rules, cobol, candidate)
             write(business_rules=[r.model_dump(mode='json') | {'candidate_sha256': source_sha256(candidate)} for r in rules])
+        note = correspondence_note(programs, candidate) if programs else None
+        if note:
+            limitations.append(note)
         limitations.extend(note for rule in rules for note in rule.uncertainties)
         limitations.extend(protocol.uncertainties)
         progress('comparing')

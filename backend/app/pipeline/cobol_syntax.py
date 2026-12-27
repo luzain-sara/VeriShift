@@ -529,8 +529,8 @@ class _Parser:
             node.writes = [(n, None) for n in names(operands)]
 
 
-def parse(source: str) -> Program:
-    source_format, _ = detect_format(source)
+def parse(source: str, source_format: str | None = None) -> Program:
+    source_format = source_format or detect_format(source)[0]
     coded = [(n, _code(line, source_format)) for n, line in enumerate(source.splitlines(), 1)]
     problems: list = []
     unreliable: list = []

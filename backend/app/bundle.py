@@ -28,6 +28,10 @@ class BundleError(ValueError):
     pass
 
 
+def is_device_name(name: str) -> bool:
+    return bool(_DEVICE.fullmatch(name))
+
+
 def _check_path(path: str) -> None:
     parts = path.split("/")
     names = [*parts[:-1], parts[-1][:-3]]

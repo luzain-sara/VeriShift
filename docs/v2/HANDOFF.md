@@ -164,7 +164,7 @@ penalty; total), then `RESULT: PASS`.
 | `Pipeline stopped (IntelligenceError: quota)` | Gemini rate limit; wait and rerun |
 | `... (IntelligenceError: api_failure)` | wrong model name, key without access, or no network |
 | `... (IntelligenceError: invalid_response)` | the model did not return the required JSON; record the model and send the export |
-| `... (IntelligenceError: candidate_syntax` / `candidate_protocol` / `candidate_dependency)` | the translation was rejected before execution; a real modernization defect to record |
+| `... (IntelligenceError: candidate_syntax` / `candidate_protocol` / `candidate_dependency` / `module_mapping` / `module_dependencies` / `module_names)` | the translation was rejected before execution; a real modernization defect to record |
 | `... (IntelligenceError: input_budget)` or `BudgetExceeded` | budget too small; check the three budget variables |
 | mismatches | the translation differs from COBOL. That is a finding, not a tool failure: keep the export |
 | every result `infra_error` | sandbox setup; on Linux install `acl` |

@@ -144,8 +144,24 @@ back to snapshot files.
 are in no `source_map` range. At most 20 programs, within the size limits above. Refused: dynamic `CALL`; a target
 that is missing or matches several files, or is a system routine (`SYSTEM`, `CBL_*`, `C$*`); a `CALL` whose letter case differs from the
 `PROGRAM-ID`; call cycles; `ENTRY` or `CANCEL` in linked programs; a linked file holding several programs; and
-mixed source formats. Rules and data flow are not derived from a source with several programs, so outside
-`loan-processing-v1` there are no line-based gap tests either, and a limitation says so.
+mixed source formats.
+
+Rules of a source with several programs are read program by program, with line numbers of the whole text. No
+contract is derived for them, since a `CALL` can change variables, and outside `loan-processing-v1` there are no
+line-based gap tests.
+
+**Automatic translation** of such a source gives a bundle with one module per program, named from its
+`PROGRAM-ID` (lower case, `-` as `_`, prefixed `cobol_` where that is not a safe module name); the entry program
+is the bundle's entry. Copybooks are translated inside the programs that use them and are traced by
+`source_map`, not turned into modules. A response whose modules do not match the programs one for one, whose
+imports differ from the `CALL` graph, or whose rule lines cross programs is refused. The correspondence is
+listed in the run's `limitations`. `data_items` can list the same name once per program.
+
+**Size limit.** Translation uses the same 16,000-token allowance as a single file, for the request (counted in
+bytes) and the answer together. About 4,800 of it is fixed overhead, so only small applications fit. A request
+that is too large fails with `input_budget`; an answer that runs out of room is cut off and fails with
+`invalid_response`. Nothing partial is accepted. Repair sends the COBOL and the candidate, so it reaches the
+limit sooner.
 
 A Python candidate with several modules is one `python_source` text:
 
@@ -163,8 +179,7 @@ The first line makes it a bundle; without it the text is a single file, as befor
 names ending in `.py` (at most 120 characters, no Windows device names), at most 50, none shadowing a standard library module; `from __future__` only in the first
 module. A bundle that breaks these rules, or has a module that does not parse, runs none of its code and counts
 as not executed. Line numbers in rules and mutants count from the start of the whole text; a traceback counts
-from the start of its module. Automatic translation produces single-file candidates only, so a bundle is supplied
-with `python_source`. A repair suggestion that changes the module list or entry is refused.
+from the start of its module. A repair suggestion that changes the module list or entry is refused.
 
 ## Dependency graph
 

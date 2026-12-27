@@ -74,8 +74,8 @@ def create(api, **kw):
     return r.json()
 
 
-def wait(api, rid, *, until=("completed", "failed")):
-    deadline = time.monotonic() + 20
+def wait(api, rid, *, until=("completed", "failed"), seconds=20):
+    deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         run = api.get(f"/api/runs/{rid}").json()
         if run["status"] in until:

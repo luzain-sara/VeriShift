@@ -6,7 +6,7 @@ from contextvars import ContextVar
 import os
 
 _calls: ContextVar[list | None] = ContextVar("gemini_calls", default=None)
-_OPERATIONS = {"Modernization": "translation", "TestProposals": "test_generation",
+_OPERATIONS = {"Modernization": "translation", "LinkedModernization": "translation", "TestProposals": "test_generation",
                "RepairSuggestion": "repair", "ContractSuggestions": "contract_suggestion"}
 
 

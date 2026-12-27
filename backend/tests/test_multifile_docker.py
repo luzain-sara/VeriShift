@@ -1,6 +1,9 @@
 """REAL sandbox runs of a multi-program COBOL application against a multi-module Python candidate.
 Only the handwritten fixtures in this file are executed. Skipped unless Docker is reachable."""
+import json
 import subprocess
+from functools import partial
+from types import SimpleNamespace
 
 import pytest
 
@@ -14,12 +17,15 @@ from app.projects.dependencies import resolve_module
 from app.reports import ComparisonPolicy
 from app.schemas import ExecuteRequest, Language, TestCase
 from tests.conftest import approval
-from tests.test_pipeline_runtime import api, gemini, wait  # noqa: F401 - fixtures
+from tests.test_pipeline_runtime import api, gemini, wait as _wait  # noqa: F401 - fixtures
 from tests.test_v2_governance import Repairer as FakeRepair, propose
 from tests.test_v2_projects import new_project
 
 ok, why = sandbox.docker_available()
 pytestmark = pytest.mark.skipif(not ok, reason=f"Docker unavailable: {why}")
+
+
+wait = partial(_wait, seconds=180)  # real containers: one per case for every mutant
 
 
 def fixed(text):
@@ -64,6 +70,19 @@ def candidate(threshold=30, imported="fees.penalty"):
             f"# verishift: file=fees/penalty.py\n"
             f"def fee(days):\n"
             f"    return 500 if days > {threshold} else 0\n")
+
+
+BILL = 'from penalty import fee\nprint(f"{fee(int(input())):03d}")\n'
+PENALTY = "def fee(days):\n    return 500 if days > 30 else 0\n"
+
+
+def translation():
+    """What the scripted model returns for PROJECT: one module per program, lines relative to each."""
+    cobol_line = next(n for n, line in enumerate(linked().splitlines(), 1) if "IF DAYS-LATE > 30" in line)
+    return {"explanation": "Synthetic, not real Gemini output.",
+            "modules": [{"path": "bill.py", "source": BILL}, {"path": "penalty.py", "source": PENALTY}],
+            "rules": [{"id": "R-LATE", "description": "late fee", "cobol_lines": [cobol_line], "python_lines": [2],
+                       "condition": "days > 30", "expected_behavior": "500", "boundaries": ["days = 30"]}]}
 
 
 CASES = [TestCase(id=f"D{d}", stdin=f"{d}\n") for d in (10, 30, 31)]
@@ -145,6 +164,7 @@ def test_project_run_is_approved_and_any_module_change_retires_the_approval(api,
 
     edit = {"python_source": candidate(threshold=29), "editor": "r"}  # only the helper module differs
     assert api.post(f"/api/runs/{run['id']}/candidate", json=edit).status_code in (200, 201)
+    wait(api, run["id"])  # the edit queued a re-verification; it must not outlive this test
     assert api.get(f"/api/runs/{run['id']}/export").json()["latest_human_decision"] == "needs_changes"
 
 
@@ -155,6 +175,7 @@ def test_repair_keeps_the_module_layout(api, monkeypatch):
         "name": "multi", "project_id": project, "snapshot_id": snapshot, "module_path": ENTRY,
         "python_source": candidate(threshold=29),
         "test_cases": [c.model_dump(mode="json") for c in CASES]}).json()["id"])
+    assert run["evidence"], (run["status"], run["progress"])
     assert run["evidence"]["verification"]["mismatched"] == 1, run["progress"]
     flattened = "def fee(days):\n    return 500 if days > 30 else 0\nprint(f\"{fee(int(input())):03d}\")\n"
     model = FakeRepair(monkeypatch, flattened)
@@ -206,3 +227,26 @@ def test_declared_input_and_output_files_work_from_a_helper_module():
     report = verify(linked_source, python, [case], execute=SandboxExecutor(), policy=POLICY, budget=Budget())
     assert report.matched == 1, report.model_dump_json()
     assert report.cases[0].python.output_files == {"out.txt": "042\n"}
+
+
+def test_linked_programs_are_translated_verified_challenged_and_approved(api, gemini, monkeypatch):
+    monkeypatch.setattr(sandbox, "DEFAULT_RUNNER", subprocess.run)
+    gemini.models.generate_content = lambda **kw: SimpleNamespace(usage_metadata=None, text=json.dumps(translation()))
+    project, snapshot = new_project(api, [{"path": p, "content": c} for p, c in PROJECT.items()])
+    run = wait(api, api.post("/api/runs", json={
+        "name": "auto", "project_id": project, "snapshot_id": snapshot, "module_path": ENTRY,
+        "test_cases": [c.model_dump(mode="json") for c in CASES]}).json()["id"])
+    assert run["status"] == "completed", (run["progress"], run["evidence"])
+    assert run["python_source"].startswith("# verishift: python-bundle entry=bill.py")
+    assert run["evidence"]["verification"]["matched"] == 3
+    killed = [m for m in run["evidence"]["mutation"]["mutants"] if m["status"] == "killed"]
+    assert any(m["rule_ids"] == ["R-LATE"] and "D30" in m["killed_by"] for m in killed), run["evidence"]["mutation"]
+    assert any(n.startswith("Module correspondence: ") for n in run["evidence"]["limitations"])
+    response = api.post(f"/api/runs/{run['id']}/reviews", json=approval(api, run["id"]))
+    assert response.status_code == 201, response.json()
+
+    edit = {"python_source": run["python_source"].replace("days > 30", "days >= 31"), "editor": "r"}
+    assert api.post(f"/api/runs/{run['id']}/candidate", json=edit).status_code in (200, 201)
+    again = wait(api, run["id"])
+    assert again["evidence"]["verification"]["matched"] == 3, again["progress"]
+    assert any(n.startswith("Module correspondence: ") for n in again["evidence"]["limitations"])
