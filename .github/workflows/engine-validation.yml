@@ -2,7 +2,7 @@ name: Engine validation (real Docker)
 
 on:
   push:
-    branches: [feature/engine, integration-engine-plus-v2]
+    branches: [feature/engine, integration-engine-plus-v2, studio-final]
   workflow_dispatch:
 
 permissions:
@@ -76,6 +76,14 @@ jobs:
           else
             python tools/banking_validation.py --gemini --report banking-gemini-report.json
           fi
+      - name: Studio build and tests
+        if: always()
+        run: cd frontend && npm ci && npm run build && npm test
+      - name: Studio in a real browser, against real Docker
+        if: always()
+        run: |
+          pip install playwright==1.66.1 && playwright install --with-deps chromium
+          python tools/studio_e2e.py --shots studio-shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -85,3 +93,4 @@ jobs:
             banking-gemini-report.json
             banking-generated/
             tests.xml
+            studio-shots/
