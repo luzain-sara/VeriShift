@@ -7344,7 +7344,7 @@
       "Acceptance": {
         "properties": {
           "verification_state": {
-            "description": "unverified, unavailable, mock, failed, inconclusive or verified",
+            "description": "unverified, unavailable, mock, unattested, failed, inconclusive or verified",
             "title": "Verification State",
             "type": "string"
           },

@@ -292,6 +292,10 @@ def test_approval_does_not_carry_to_new_evidence_or_a_new_candidate(api, monkeyp
         c.execute("UPDATE runs SET evidence = ? WHERE id = ?", (json.dumps(evidence), rid))
     stale = state_of(api, rid)
     assert stale["human_decision"] is None and stale["verified_acceptance"] is False
+    assert stale["verification_state"] == "unattested"  # changed outside the pipeline
+    api.post(f"/api/runs/{rid}/reviews", json={"reviewer": "r", "decision": "approve",
+                                               "expected_candidate_sha256": current})
+    assert state_of(api, rid)["verified_acceptance"] is False  # approving it again does not attest it
     assert code(plan(api, rid, current)) == "not_deployable"
 
     api.post(f"/api/runs/{rid}/candidate", json={"python_source": GOOD + "\n", "editor": "dev"})

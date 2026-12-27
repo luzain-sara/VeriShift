@@ -59,10 +59,24 @@ jobs:
       - name: Banking repository validation
         if: always()
         run: python tools/banking_validation.py --stand-in --report banking-report.json
+      # Runs only when the repository has a GEMINI_API_KEY secret; the key is never printed.
+      - name: Banking repository translated by Gemini
+        if: always()
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::warning title=Gemini translation NOT RUN::add the repository secret GEMINI_API_KEY"
+          else
+            python tools/banking_validation.py --gemini --report banking-gemini-report.json
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: engine-validation
           path: |
             banking-report.json
+            banking-gemini-report.json
+            banking-generated/
             tests.xml

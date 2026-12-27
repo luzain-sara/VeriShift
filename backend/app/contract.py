@@ -111,7 +111,8 @@ class EvidenceView(BaseModel):
 
 
 class Acceptance(BaseModel):
-    verification_state: str = Field(..., description="unverified, unavailable, mock, failed, inconclusive or verified")
+    verification_state: str = Field(..., description="unverified, unavailable, mock, unattested, failed, "
+                                    "inconclusive or verified")
     human_decision: Optional[str] = Field(..., description="The current review decision, if any")
     verified_acceptance: bool = Field(..., description="True only for a current approve of verified evidence. "
                                       "An approve without this is an acknowledgement, not verified acceptance.")

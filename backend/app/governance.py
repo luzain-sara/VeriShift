@@ -23,6 +23,19 @@ def evidence_sha(evidence: Optional[dict]) -> Optional[str]:
     return None if evidence is None else sha(json.dumps(evidence, sort_keys=True, separators=(",", ":")))
 
 
+def attested(run: dict) -> bool:
+    """True when the stored evidence is byte for byte what this server's pipeline wrote."""
+    digest = evidence_sha(run.get("evidence"))
+    return digest is not None and digest == run.get("attested_evidence_sha256")
+
+
+def approved_evidence(reviews: list[dict], run: dict) -> bool:
+    """True when the current decision is an approve made about exactly this evidence. Approvals
+    recorded before the binding existed stay visible but do not count here."""
+    return (current_decision(reviews, run) == "approve" and run.get("evidence") is not None
+            and reviews[-1].get("evidence_sha256") == evidence_sha(run["evidence"]))
+
+
 def record_version(conn, run_id: int, source: str, origin: str) -> None:
     """Call BEFORE runs.python_source is overwritten, in the same transaction. A new version is
     recorded only when the content changes; the replaced text of a pre-v2 run is kept first."""

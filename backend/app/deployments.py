@@ -56,10 +56,12 @@ def _blockers(conn, run: dict) -> list[str]:
         return [f"the run is {run['status']}, not completed"]
     reasons = []
     reviews = [dict(r) for r in conn.execute("SELECT * FROM reviews WHERE run_id = ? ORDER BY id", (run["id"],))]
-    if governance.current_decision(reviews, run) != "approve":
+    if not governance.approved_evidence(reviews, run):
         reasons.append("no current human approval of this candidate")
     if current_evidence(run) is None:
         return [*reasons, "no current evidence for this source, candidate and test suite"]
+    if not governance.attested(run):
+        reasons.append("the evidence was not produced by this server's verification pipeline")
     execution = execution_summary(run)
     if execution["status"] != "real_sandbox":
         reasons.append("the evidence is not from real sandbox execution")

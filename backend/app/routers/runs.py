@@ -277,6 +277,10 @@ def apply_update(run_id: int, body: RunResultsUpdate,
                                      "wait for it to finish")
         edited = bool(changed) and not internal and not any(k in fields for k in REPORT_KEYS)
         _set(c, run_id, fields, origin="pipeline" if internal else "patch")
+        if internal and "evidence" in fields:
+            # Only evidence the pipeline itself produced can ever count as verified; uploaded reports cannot.
+            c.execute("UPDATE runs SET attested_evidence_sha256 = ? WHERE id = ?",
+                      (governance.evidence_sha(_get(c, run_id)["evidence"]), run_id))
         if edited:
             what = " and ".join({"python_source": "Python candidate", "test_cases": "test cases"}[k] for k in changed)
             _invalidate(c, run_id, f"{what[0].upper()}{what[1:]} changed; previous reports cleared")
@@ -364,7 +368,7 @@ def _evidence_view(r: dict, reviews: list[dict]) -> dict:
                     if isinstance((rep := r.get(k)), dict) and "execution_mode" in rep})
     state, decision = verification_state(r), governance.current_decision(reviews, r)
     return {"acceptance": {"verification_state": state, "human_decision": decision,
-                           "verified_acceptance": state == "verified" and decision == "approve"},
+                           "verified_acceptance": state == "verified" and governance.approved_evidence(reviews, r)},
             "run_id": r["id"], "status": r["status"], "candidate_sha256": cand,
             "evidence": r["evidence"], "verification": r["verification"], "mutation": r["mutation"],
             "execution_modes": modes, "execution": execution_summary(r),
