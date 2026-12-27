@@ -125,21 +125,15 @@ Without `VERISHIFT_API_TOKEN` only loopback callers are answered. With it, send 
 It is **one shared token**: the backend does not authenticate people. `reviewer`, `requested_by` and `approver`
 are names the client typed and are recorded as given. Do not present them as verified identities.
 
-**An approve is not a verification.** A person may still `approve` a completed run that has mismatches; that
-records an acknowledgement. Verified acceptance is a separate, server-computed field.
+**On the integrated backend an approve requires verification.** It needs `expected_candidate_sha256` and
+`expected_evidence_revision` (from `trust.evidence_revision`), and is refused (409) for failed, mock, partial or
+uploaded evidence. A missing revision is 422. Reject and needs_changes are always accepted. Every new publication
+of evidence, including `POST /api/runs/{id}/reverify`, needs a new approve. Without a Gemini key an edit is not
+re-verified automatically: call `reverify`.
 
-### Contract changes (Studio and Connect)
-
-- `GET /api/runs/{id}/evidence` and the export's `evidence_view` now carry
-  `acceptance: {verification_state, human_decision, verified_acceptance}`.
-- `verification_state`: `verified`, `failed` (mismatch), `inconclusive`, `unavailable` (nothing ran), `mock`,
-  `unattested` (evidence not written by this server's pipeline) or `unverified` (no current evidence).
-- Review rows now carry `evidence_sha256` and the `verification_state` at the time of the decision.
-- An approve stops being current when the candidate, suite **or evidence** changes.
-- Deployment additionally requires attested evidence and an approve bound to that exact evidence.
-- Runs and approvals stored before this change must be reverified and approved again before deployment.
-- Show "Verified and approved" only when `verified_acceptance` is true. Otherwise show the state, and word an
-  approve as "Acknowledged, not verified".
+`GET /api/runs/{id}/evidence` carries `trust` (eligibility, blockers, revision) and `acceptance`
+(`verification_state`, `human_decision`, `verified_acceptance`). Deployment needs a current approve of that exact
+evidence revision.
 
 ## Errors
 
