@@ -114,6 +114,85 @@ function evidenceView(run) {
     };
 }
 
+const deployments = [];
+const jobs = [];
+
+// MOCK: no file is uploaded and no job runs. The real backend also refuses
+// evidence that did not come from real execution; this one cannot.
+function mockDeployments(method, path, body) {
+    let m;
+    if ((m = /^\/api\/runs\/(\d+)\/deployments$/.exec(path))) {
+        const run = runs.find((r) => r.id === Number(m[1]));
+        if (!run) { return fail(404, { code: 'run_not_found', message: 'run not found' }); }
+        if (method === 'GET') { return deployments.filter((d) => d.run_id === run.id); }
+        if (run.reviews.at(-1)?.decision !== 'approve') {
+            return fail(409, { code: 'not_deployable', message: 'MOCK: the candidate cannot be deployed: no current human approval' });
+        }
+        const deployment = { id: deployments.length + 1, run_id: run.id, status: 'planned',
+            candidate_sha256: sha(run.python_source), host: 'mock-mainframe.invalid', environment: 'mock', directory: null,
+            files: [], integrity: null, requested_by: body.requested_by, approved_by: null,
+            error_code: null, created_at: now(), current: true };
+        deployments.push(deployment);
+        return deployment;
+    }
+    if ((m = /^\/api\/deployments\/(\d+)(?:\/([a-z]+))?$/.exec(path))) {
+        const deployment = deployments.find((d) => d.id === Number(m[1]));
+        if (!deployment) { return fail(404, { code: 'deployment_not_found', message: 'deployment not found' }); }
+        if (m[2] === 'approve') {
+            Object.assign(deployment, { status: 'deployed', approved_by: body.approver,
+                directory: `/u/mock/mock-d${deployment.id}`,
+                files: [{ name: 'candidate.py', sha256: deployment.candidate_sha256, size: PYTHON.length }] });
+        }
+        if (m[2] === 'approve' || m[2] === 'verify') {
+            deployment.integrity = { result: 'match', checked_at: now() };
+        }
+        if (m[2] === 'executions') {
+            return addJob({ kind: 'python', deployment_id: deployment.id,
+                test_case_id: body.test_case_id, requested_by: body.requested_by });
+        }
+        return deployment;
+    }
+    if (path === '/api/mainframe/jobs') {
+        return method === 'GET' ? [...jobs].reverse()
+            : addJob({ kind: 'jcl_member', member: body.member, requested_by: body.requested_by });
+    }
+    if ((m = /^\/api\/mainframe\/jobs\/(\d+)(\/refresh)?$/.exec(path))) {
+        const job = jobs.find((j) => j.id === Number(m[1]));
+        if (!job) { return fail(404, { code: 'job_not_found', message: 'job not found' }); }
+        if (m[2] && job.status === 'submitted') {
+            job.status = 'active';
+        } else if (m[2] && job.status === 'active') {
+            Object.assign(job, { status: 'finished', retcode: 'CC 0000',
+                spool: ['JESMSGLG', 'JESJCL', 'JESYSMSG', 'SYSOUT'].map((ddname) => ({ stepname: ddname === 'SYSOUT' ? 'RUN' : 'JES2',
+                    ddname, content: `MOCK ${ddname}: no job ran\n`, truncated: false })),
+                parity: job.kind === 'python' ? { verdict: 'match', channels: ['stdout'], diffs: [] } : null });
+        }
+        return job;
+    }
+}
+
+function addJob(fields) {
+    const job = { id: jobs.length + 1, environment: 'mock', deployment_id: null, test_case_id: null, member: null,
+        jobname: `MOCKJOB${jobs.length + 1}`, jobid: `MOCK${jobs.length + 1}`, status: 'submitted',
+        retcode: null, spool: [], parity: null, error_code: null, created_at: now(), ...fields };
+    jobs.push(job);
+    return job;
+}
+
+// MOCK source, only so that there is something to read on screen.
+function mockMember(name, kind) {
+    const lines = kind === 'copybook'
+        ? [`      * MOCK copybook ${name}`, '       01  LOAN-RECORD.',
+            '           05  LOAN-ID         PIC 9(6).', '           05  LOAN-BALANCE    PIC 9(7)V99.']
+        : [`      * MOCK member ${name}`, '       IDENTIFICATION DIVISION.', `       PROGRAM-ID. ${name}.`,
+            '       DATA DIVISION.', '       WORKING-STORAGE SECTION.',
+            '       01  WS-BALANCE      PIC 9(7)V99 VALUE 1500.00.', '       01  WS-FEE          PIC 9(5)V99 VALUE 0.',
+            '       PROCEDURE DIVISION.', '           IF WS-BALANCE > 1000',
+            '               COMPUTE WS-FEE ROUNDED = WS-BALANCE * 0.02', '           END-IF',
+            "           DISPLAY 'FEE: ' WS-FEE", '           STOP RUN.'];
+    return lines.join('\n') + '\n';
+}
+
 function route(method, url, body) {
     const path = url.pathname;
     let m;
@@ -163,6 +242,33 @@ function route(method, url, body) {
     if (path === '/api/mainframe/test') {
         return { ok: true, host: 'mock-mainframe.invalid', datasets_visible: 2, truncated: false };
     }
+    if (path === '/api/mainframe/capabilities') {
+        return { provider: 'zowe', environment: 'mock', deploy: true, run_python: true, uss_root: '/u/mock', jcl_members: ['MOCK.APP.JCL(HELLO)'], problem: null };
+    }
+    const deployed = mockDeployments(method, path, body);
+    if (deployed) { return deployed; }
+    if (path === '/api/mainframe/uss') {
+        const folder = url.searchParams.get('path');
+        if (folder === '/u/mock') {
+            return { path: folder, truncated: false, entries: [
+                { name: 'mock-deploy', type: 'directory', size: 0 }, { name: 'readme.txt', type: 'file', size: 24 }] };
+        }
+        return folder === '/u/mock/mock-deploy'
+            ? { path: folder, truncated: false, entries: [{ name: 'main.py', type: 'file', size: PYTHON.length }] }
+            : fail(404, { code: 'mainframe_not_found', message: 'no such folder' });
+    }
+    // The two reads are PROPOSED routes (docs/API_REQUESTS.md).
+    if ((m = /^\/api\/mainframe\/datasets\/([^/]+)\/members\/([^/]+)$/.exec(path))) {
+        const dataset = decodeURIComponent(m[1]);
+        const member = decodeURIComponent(m[2]);
+        return DATASETS[dataset]?.includes(member)
+            ? { dataset, member, content: mockMember(member, dataset.endsWith('CPY') ? 'copybook' : 'program') }
+            : fail(404, { code: 'mainframe_not_found', message: 'no such member' });
+    }
+    if (path === '/api/mainframe/uss/file') {
+        const file = url.searchParams.get('path');
+        return { path: file, content: file.endsWith('.py') ? PYTHON : 'MOCK file: nothing was read\n' };
+    }
     if (path === '/api/mainframe/datasets') {
         return { datasets: Object.keys(DATASETS), truncated: false };
     }
@@ -185,7 +291,7 @@ function route(method, url, body) {
         if (m[2] === 'import-zosmf') {
             return addSnapshot(project, body.sources.flatMap((s) => s.members.map((name) => ({
                 path: `${s.dataset}/${name}.${s.kind === 'program' ? 'cbl' : 'cpy'}`,
-                content: `      * MOCK member ${name}\n${COBOL}`
+                content: mockMember(name, s.kind)
             }))));
         }
         const snapshot = project.snapshots.find((s) => s.id === Number(url.searchParams.get('snapshot_id')));

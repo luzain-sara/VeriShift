@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { VeriShiftApiClient } from '../api/client';
+import { deploymentText, jobText } from '../services/deploymentReport';
 import { evidenceMarkdown } from './evidenceReport';
 import { RunPage } from './runDetails';
 
@@ -16,10 +17,38 @@ export class RunSourceProvider implements vscode.TextDocumentContentProvider {
     constructor(private readonly apiClient: VeriShiftApiClient) {}
 
     async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
+        const member = /^\/member\/([^/]+)\/([^/.]+)\.(?:cbl|cpy)$/.exec(uri.path);
+        if (member) {
+            return this.apiClient.projects.member(member[1], member[2]);
+        }
+        if (uri.path.startsWith('/uss/')) {
+            return this.apiClient.projects.ussFile(uri.path.slice('/uss'.length));
+        }
+
         const file = /^\/project\/(\d+)\/(\d+)\/(.+)$/.exec(uri.path);
         if (file) {
             return this.apiClient.projects.file(
                 Number(file[1]), Number(file[2]), file[3]);
+        }
+
+        const record = /^\/(deployment|job)-(\d+)\.txt$/.exec(uri.path);
+        if (record) {
+            const { deployments } = this.apiClient;
+            return record[1] === 'job'
+                ? jobText(await deployments.job(Number(record[2])))
+                : deploymentText(await deployments.get(Number(record[2])));
+        }
+
+        const spool = /^\/spool-(\d+)-(\d+)\.txt$/.exec(uri.path);
+        if (spool) {
+            const job = await this.apiClient.deployments.job(Number(spool[1]));
+            const output = job.spool[Number(spool[2])];
+            if (!output) {
+                throw new Error(`Job ${job.id} has no such output file.`);
+            }
+            return output.truncated
+                ? `${output.content}\n(cut off by the backend)\n`
+                : output.content;
         }
 
         const match = /^\/run-(\d+)(\.cbl|\.py|-evidence\.md)$/.exec(uri.path);
@@ -71,6 +100,36 @@ export class RunSourceProvider implements vscode.TextDocumentContentProvider {
             await vscode.window.showTextDocument(
                 await this.load(page === 'cobol' ? cobol : python));
         }
+    }
+
+    async openDeployment(id: number): Promise<void> {
+        await vscode.window.showTextDocument(
+            await this.load(this.uri(`deployment-${id}.txt`)));
+    }
+
+    async openJob(id: number): Promise<void> {
+        await vscode.window.showTextDocument(
+            await this.load(this.uri(`job-${id}.txt`)));
+    }
+
+    async openSpool(jobId: number, index: number): Promise<void> {
+        await vscode.window.showTextDocument(
+            await this.load(this.uri(`spool-${jobId}-${index}.txt`)));
+    }
+
+    /** Reads the member from the mainframe; nothing is stored. */
+    async openMember(
+        dataset: string,
+        member: string,
+        suffix: '.cbl' | '.cpy'
+    ): Promise<void> {
+        await vscode.window.showTextDocument(await this.load(
+            this.uri(`member/${dataset}/${member}${suffix}`)));
+    }
+
+    async openUssFile(path: string): Promise<void> {
+        await vscode.window.showTextDocument(
+            await this.load(this.uri(`uss${path}`)));
     }
 
     async openProjectFile(

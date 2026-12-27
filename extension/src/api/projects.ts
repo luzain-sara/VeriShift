@@ -1,5 +1,6 @@
 import {
     ImportResult,
+    MainframeCapabilities,
     MainframeList,
     MainframeSource,
     MainframeStatus,
@@ -7,7 +8,8 @@ import {
     Project,
     ProjectDetail,
     ProjectFile,
-    SourceFile
+    SourceFile,
+    UssEntry
 } from '../models/project';
 import { ApiError } from './request';
 
@@ -66,6 +68,51 @@ export class ProjectsApi {
             undefined, MAINFRAME_TIMEOUT_MS
         ) as { members: string[]; truncated: boolean };
         return { names: answer.members, truncated: answer.truncated };
+    }
+
+    /** What the mainframe path can do; contacts only the backend's adapter. */
+    async capabilities(): Promise<MainframeCapabilities> {
+        return await this.send(
+            '/api/mainframe/capabilities', undefined, MAINFRAME_TIMEOUT_MS
+        ) as MainframeCapabilities;
+    }
+
+    async uss(path: string): Promise<{ entries: UssEntry[]; truncated: boolean }> {
+        return await this.send(
+            `/api/mainframe/uss?path=${encodeURIComponent(path)}`,
+            undefined, MAINFRAME_TIMEOUT_MS
+        ) as { entries: UssEntry[]; truncated: boolean };
+    }
+
+    // The two reads below are proposed routes: see docs/API_REQUESTS.md.
+
+    /** One member's text, without storing it anywhere. */
+    async member(dataset: string, member: string): Promise<string> {
+        return this.read(
+            `/api/mainframe/datasets/${encodeURIComponent(dataset)}` +
+            `/members/${encodeURIComponent(member)}`);
+    }
+
+    async ussFile(path: string): Promise<string> {
+        return this.read(
+            `/api/mainframe/uss/file?path=${encodeURIComponent(path)}`);
+    }
+
+    private async read(path: string): Promise<string> {
+        try {
+            const answer = await this.send(
+                path, undefined, MAINFRAME_TIMEOUT_MS) as { content: string };
+            return answer.content;
+        } catch (error) {
+            // A 404 with a code means the member or file does not exist.
+            if (error instanceof ApiError && error.status === 404 &&
+                !error.code) {
+                throw new ApiError('http',
+                    'This backend cannot show mainframe files yet.',
+                    404, 'route_missing');
+            }
+            throw error;
+        }
     }
 
     async importMainframe(

@@ -59,6 +59,18 @@ export interface MainframeList {
     truncated: boolean;
 }
 
+export interface MainframeCapabilities {
+    /** Null unless the Zowe adapter has a USS folder configured. */
+    uss_root: string | null;
+    problem: string | null;
+}
+
+export interface UssEntry {
+    name: string;
+    type: 'directory' | 'file' | 'other';
+    size: number;
+}
+
 export interface MainframeSource {
     dataset: string;
     members: string[];

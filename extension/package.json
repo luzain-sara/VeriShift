@@ -2,7 +2,7 @@
   "name": "verishift-connect",
   "displayName": "VeriShift Connect",
   "description": "VS Code extension for VeriShift code verification and review workflows.",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "publisher": "team-nova",
   "engines": {
     "vscode": "^1.85.0"
@@ -13,7 +13,11 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "onView:verishift.runs",
-    "onView:verishift.projects"
+    "onView:verishift.projects",
+    "onView:verishift.datasets",
+    "onView:verishift.uss",
+    "onView:verishift.jobs",
+    "onStartupFinished"
   ],
   "scripts": {
     "compile": "tsc -p ./",
@@ -139,7 +143,7 @@
       },
       {
         "command": "verishift.rerun",
-        "title": "Re-run Verification (not available yet)",
+        "title": "Re-run Verification",
         "category": "VeriShift"
       },
       {
@@ -153,6 +157,50 @@
         "title": "Import from Mainframe...",
         "category": "VeriShift",
         "icon": "$(server)"
+      },
+      {
+        "command": "verishift.refreshMainframe",
+        "title": "Refresh Mainframe",
+        "category": "VeriShift",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "verishift.deploy",
+        "title": "Deploy to USS...",
+        "category": "VeriShift",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "verishift.deployments",
+        "title": "Deployment History...",
+        "category": "VeriShift",
+        "icon": "$(history)"
+      },
+      {
+        "command": "verishift.submitJcl",
+        "title": "Submit JCL Member...",
+        "category": "VeriShift",
+        "icon": "$(play)"
+      },
+      {
+        "command": "verishift.showJob",
+        "title": "Show Job",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.openMember",
+        "title": "Open Member",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.openSpool",
+        "title": "Open Output",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.openUssFile",
+        "title": "Open USS File",
+        "category": "VeriShift"
       }
     ],
     "menus": {
@@ -173,9 +221,19 @@
           "group": "navigation@2"
         },
         {
+          "command": "verishift.submitJcl",
+          "when": "view == verishift.jobs",
+          "group": "navigation@0"
+        },
+        {
           "command": "verishift.testMainframe",
-          "when": "view == verishift.projects",
-          "group": "mainframe"
+          "when": "view =~ /^verishift\\.(datasets|uss|jobs)$/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "verishift.refreshMainframe",
+          "when": "view =~ /^verishift\\.(datasets|uss|jobs)$/",
+          "group": "navigation@2"
         }
       ],
       "explorer/context": [
@@ -274,6 +332,16 @@
           "command": "verishift.importMainframe",
           "when": "view == verishift.projects && viewItem == verishift.project",
           "group": "1_project@2"
+        },
+        {
+          "command": "verishift.deploy",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "3_deploy@1"
+        },
+        {
+          "command": "verishift.deployments",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "3_deploy@2"
         }
       ],
       "commandPalette": [
@@ -292,6 +360,22 @@
         {
           "command": "verishift.importMainframe",
           "when": "false"
+        },
+        {
+          "command": "verishift.showJob",
+          "when": "false"
+        },
+        {
+          "command": "verishift.openMember",
+          "when": "false"
+        },
+        {
+          "command": "verishift.openSpool",
+          "when": "false"
+        },
+        {
+          "command": "verishift.openUssFile",
+          "when": "false"
         }
       ]
     },
@@ -301,6 +385,11 @@
           "id": "verishift",
           "title": "VeriShift",
           "icon": "./resources/verishift-icon.svg"
+        },
+        {
+          "id": "verishiftMainframe",
+          "title": "VeriShift Mainframe",
+          "icon": "./resources/mainframe-icon.svg"
         }
       ]
     },
@@ -314,8 +403,43 @@
           "id": "verishift.projects",
           "name": "Projects"
         }
+      ],
+      "verishiftMainframe": [
+        {
+          "id": "verishift.datasets",
+          "name": "Data Sets"
+        },
+        {
+          "id": "verishift.uss",
+          "name": "Unix System Services (USS)"
+        },
+        {
+          "id": "verishift.jobs",
+          "name": "Jobs"
+        }
       ]
-    }
+    },
+    "languages": [
+      {
+        "id": "cobol",
+        "aliases": [
+          "COBOL"
+        ],
+        "extensions": [
+          ".cbl",
+          ".cob",
+          ".cobol",
+          ".cpy"
+        ]
+      }
+    ],
+    "grammars": [
+      {
+        "language": "cobol",
+        "scopeName": "source.cobol",
+        "path": "./syntaxes/cobol.tmLanguage.json"
+      }
+    ]
   },
   "allowScripts": {
     "esbuild@0.28.2": true

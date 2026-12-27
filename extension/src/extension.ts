@@ -7,9 +7,11 @@ import {
     registerModernize,
     registerModernizeModule
 } from './commands/modernize';
+import { registerDeployment } from './commands/deployment';
 import { registerMainframe } from './commands/mainframe';
 import { registerProjects } from './commands/projects';
 import { registerReview } from './commands/review';
+import { MainframeViews } from './views/MainframeProvider';
 import { ProjectsProvider } from './views/ProjectsProvider';
 import { RunPage } from './views/runDetails';
 import { RunSourceProvider } from './views/RunSourceProvider';
@@ -24,6 +26,9 @@ export function activate(context: vscode.ExtensionContext): void {
         apiClient, runsProvider, documents, context.globalState);
 
     const projects = new ProjectsProvider(apiClient.projects);
+
+    const mainframe = new MainframeViews(
+        apiClient.projects, apiClient.deployments);
 
     const helloCommand = vscode.commands.registerCommand(
         'verishift.helloWorld',
@@ -97,10 +102,27 @@ export function activate(context: vscode.ExtensionContext): void {
         registerModernize(commands),
         registerModernizeModule(commands),
         ...registerProjects(commands, projects),
-        ...registerMainframe(commands, projects),
+        ...registerMainframe(commands, projects, mainframe),
+        ...registerDeployment(commands, mainframe),
+        vscode.window.createTreeView(
+            'verishift.datasets', { treeDataProvider: mainframe.datasets }),
+        vscode.window.createTreeView(
+            'verishift.uss', { treeDataProvider: mainframe.uss }),
+        vscode.window.createTreeView(
+            'verishift.jobs', { treeDataProvider: mainframe.jobs }),
+        vscode.commands.registerCommand(
+            'verishift.refreshMainframe', () => mainframe.refresh()),
         vscode.window.createTreeView(
             'verishift.projects', { treeDataProvider: projects }),
-        ...registerReview(commands),
+        ...registerReview(commands, context.workspaceState),
+        // A different backend has different runs, projects and mainframe.
+        vscode.workspace.onDidChangeConfiguration((event) => {
+            if (event.affectsConfiguration('verishift.apiBaseUrl')) {
+                void runsProvider.refresh();
+                projects.refresh();
+                mainframe.refresh();
+            }
+        }),
         ...registerConnection(commands, context.secrets),
         vscode.workspace.registerTextDocumentContentProvider(
             RunSourceProvider.scheme, documents),
