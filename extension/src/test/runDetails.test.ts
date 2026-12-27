@@ -134,3 +134,30 @@ test('v2: partial execution cannot pass', () => {
 test('v2: complete real execution can pass', () => {
     assert.equal(row('Verification', {}, { execution }).icon, 'pass');
 });
+
+const trusted = {
+    server_generated: true, approval_eligible: true, approval_blockers: []
+};
+
+test('a completed run is not presented as eligible unless the backend says so', () => {
+    const trust = { ...trusted, approval_eligible: false,
+        approval_blockers: ['a', 'b'] };
+    const approval = row('Approval', {}, { trust });
+    assert.equal(approval.description, 'blocked');
+    assert.equal(approval.tooltip, 'a\nb');
+    assert.equal(row('Verification', {}, { trust }).icon, 'warning');
+});
+
+test('untrusted evidence is never summarised as a result', () => {
+    const trust = { server_generated: false, approval_eligible: false,
+        approval_blockers: ['unsealed'] };
+    for (const label of ['Verification', 'Mutation testing']) {
+        assert.equal(row(label, {}, { trust }).description, 'not trusted');
+    }
+});
+
+test('trusted, eligible evidence passes', () => {
+    assert.equal(row('Verification', {}, { trust: trusted }).icon, 'pass');
+    assert.match(row('Approval', {}, { trust: trusted }).description ?? '',
+        /can be accepted/);
+});

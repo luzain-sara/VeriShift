@@ -58,6 +58,13 @@ export function evidenceMarkdown(
             ''
         );
     }
+    if (view.trust?.server_generated === false && view.evidence) {
+        lines.push(
+            '> **Not trusted.** These results were not produced by the ' +
+            'backend\'s own verification. They cannot support an approval.',
+            ''
+        );
+    }
     lines.push(
         ...summary,
         '',
@@ -66,7 +73,11 @@ export function evidenceMarkdown(
         ''
     );
 
-    if (isV1(verification) && view.execution?.status !== 'not_run') {
+    lines.push(...section(
+        'Why it cannot be accepted', view.trust?.approval_blockers, escape));
+
+    if (isV1(verification) && view.execution?.status !== 'not_run' &&
+        view.trust?.server_generated !== false) {
         lines.push(...section(
             'Key findings',
             findings((verification as VerificationReport).cases, run.test_cases),

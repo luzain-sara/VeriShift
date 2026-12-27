@@ -31,6 +31,16 @@ export function registerReview(context: CommandContext): vscode.Disposable[] {
             .filter((row) => row.shows === 'evidence')
             .map((row) => `${row.label}: ${row.description}`);
 
+        if (evidence.trust && !evidence.trust.approval_eligible) {
+            await vscode.window.showErrorMessage(
+                `Run ${id} cannot be accepted.`,
+                {
+                    modal: true,
+                    detail: evidence.trust.approval_blockers.join('\n')
+                });
+            return;
+        }
+
         const confirmed = await vscode.window.showWarningMessage(
             `Accept the Python of "${run.name}" (run ${id})?`,
             {

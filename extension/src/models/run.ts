@@ -134,7 +134,16 @@ export interface Execution {
     cases_executed: number;
 }
 
+/** The backend's own judgement of the stored evidence (newer backends). */
+export interface Trust {
+    /** False when the evidence was not sealed by the server's pipeline. */
+    server_generated: boolean;
+    approval_eligible: boolean;
+    approval_blockers: string[];
+}
+
 export interface EvidenceView {
+    trust?: Trust;
     /** Only the v2 backend reports what was actually executed. */
     execution?: Execution;
     evidence: unknown;

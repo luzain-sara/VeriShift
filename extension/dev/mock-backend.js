@@ -100,6 +100,11 @@ function evidenceView(run) {
     const report = run.report;
     return {
         run_id: run.id, status: run.status, stale: false, stale_reasons: [],
+        trust: {
+            server_generated: Boolean(report),
+            approval_eligible: Boolean(run.eligible),
+            approval_blockers: run.eligible ? [] : ['MOCK: evidence is incomplete']
+        },
         verification: report, mutation: run.mutation || null,
         evidence: report && {
             schema_version: '1', verification: report, mutation: run.mutation || null,

@@ -5,6 +5,7 @@ import {
     CaseComparison,
     EvidenceView,
     MutationReport,
+    Trust,
     VerificationReport,
     VerificationRun
 } from '../models/run';
@@ -54,8 +55,27 @@ export function describeRun(
             }]
             : []),
         { ...verificationRow(run, view), shows: 'evidence' },
-        { ...mutationRow(run, view), shows: 'evidence' }
+        { ...mutationRow(run, view), shows: 'evidence' },
+        ...(view.trust
+            ? [{ ...approvalRow(view.trust), shows: 'evidence' as const }]
+            : [])
     ];
+}
+
+/** Eligibility comes from the backend, never from the run's status. */
+function approvalRow(trust: Trust): DetailRow {
+    return trust.approval_eligible
+        ? {
+            label: 'Approval',
+            description: 'can be accepted after review',
+            icon: 'unlock'
+        }
+        : {
+            label: 'Approval',
+            description: 'blocked',
+            tooltip: trust.approval_blockers.join('\n'),
+            icon: 'lock'
+        };
 }
 
 function progressRow(run: VerificationRun): DetailRow {
@@ -125,6 +145,7 @@ function verificationRow(run: VerificationRun, view: EvidenceView): DetailRow {
 
     const failed = matched !== total;
     const incomplete =
+        view.trust?.approval_eligible === false ||
         noOutput > 0 ||
         partial ||
         missing.length > 0 ||
@@ -196,6 +217,16 @@ function noResult(
             description: 'unknown report format',
             tooltip: 'This run has an old report that cannot be summarised.',
             icon: 'question'
+        };
+    }
+    // Whatever the report says, the backend does not vouch for it.
+    if (view.trust?.server_generated === false) {
+        return {
+            label,
+            description: 'not trusted',
+            tooltip: 'These results were not produced by the backend\'s own ' +
+                'verification, or changed afterwards.',
+            icon: 'warning'
         };
     }
     // A v2 report can name a sandbox although no program ran in it.
