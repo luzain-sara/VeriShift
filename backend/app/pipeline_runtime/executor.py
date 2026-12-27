@@ -24,7 +24,9 @@ class SandboxExecutor:
             return ExecuteResponse(language=request.language, results=b.results, mode="batch", compile=b.compile)
 
         # budget.timeout() shrinks as wall time runs out, and raises BudgetExceeded at zero.
-        results = [sandbox.run_case(request.language, request.source, case, min(wanted, budget.timeout()))
+        image = sandbox.resolve_image(request.language)  # once, not for every case
+        results = [sandbox.run_case(request.language, request.source, case, min(wanted, budget.timeout()),
+                                    image=image)
                    for case in request.test_cases]
         budget.remaining_seconds()  # a case cut short by the wall limit is not a program timeout
         return ExecuteResponse(language=request.language, results=results)

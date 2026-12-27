@@ -184,7 +184,9 @@ def test_truncated_verdict_is_allowed_and_not_counted_as_match():
 
 
 def test_leftover_processes_are_killed_only_inside_the_sandbox():
-    """The script is also run by a host shell in tests; an unguarded kill -1 there would hit the user."""
+    """An unguarded kill -1 in a host shell would hit every process of the user."""
     for language in Language:
         script = sandbox.build_isolated_script(language)
-        assert script.count("kill ") == 1 and '[ "$PPID" != 1 ] || kill -s KILL -- -1' in script
+        assert script.count("kill ") == 1 and sandbox._KILL_LEFTOVERS in script
+    assert sandbox._KILL_LEFTOVERS.startswith('if [ "$(cat /proc/1/comm 2>/dev/null)" = timeout ] && '
+                                              '[ "$(id -u)" = 10001 ]; then kill ')

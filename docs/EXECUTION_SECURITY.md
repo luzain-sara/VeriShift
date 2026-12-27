@@ -97,11 +97,18 @@ Python runs as `python -I -S`, so it ignores the user site directory and environ
    `VERISHIFT_API_TOKEN` exists, see [v2/API_V2.md](v2/API_V2.md)).
 6. The concurrency semaphore is per process. Running several uvicorn workers multiplies the limit.
 
+## Image identity and versions
+Each request resolves the image tag to its `sha256:` ID and runs that ID with `--pull never`; if the ID cannot be read,
+nothing runs. The compiler or interpreter version is read once per image ID, in a container of ours with the same
+restrictions and no program or input. It is recorded as `null` if it cannot be read. An ID identifies the local image;
+it does not make the image rebuildable, since the Dockerfiles do not pin their base images or packages.
+
 ## Retry
 A `docker run` is repeated at most once, in a new container, only when all of these hold: it exited by itself with
 code 125, no start marker appeared, the message is a known passing daemon error, and `docker ps -a` confirms the
 container is gone. Both attempts share one time limit; a retry that overruns is `infra_error`, not `timeout`. Timeouts,
-compile errors, program errors and mismatches are never retried. A successful retry is recorded only in the backend log.
+compile errors, program errors and mismatches are never retried. A result's `attempts` is 2 when it depended on a retried container (its own, or the shared COBOL compile). The reason
+is in the backend log. A compile that succeeded on retry is visible only through the cases' `attempts`.
 
 ## Verifying on a machine with Docker
 ```sh

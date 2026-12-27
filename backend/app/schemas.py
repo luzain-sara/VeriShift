@@ -60,6 +60,17 @@ class ExecResult(BaseModel):
         description='SHA-256 of the raw captured bytes of every output that is not valid UTF-8, keyed '
                     '"stdout", "stderr" or "file:<name>". The text fields only approximate those outputs. '
                     '{} means all captured output is valid UTF-8; null means it was not recorded.')
+    image_id: Optional[str] = Field(
+        default=None,
+        description='Immutable ID (sha256:...) of the image the program was run in. null: not recorded.')
+    runtime_version: Optional[str] = Field(
+        default=None,
+        description='Compiler (COBOL) or interpreter (Python) version reported by that image itself, read '
+                    'without any program present. null: not recorded.')
+    attempts: Optional[int] = Field(
+        default=None, ge=0,
+        description='Containers tried for this result, counting a shared compile: 0 none, 1 first attempt, '
+                    '2 retried after an infrastructure failure before the program started. null: not recorded.')
 
 
 class CompileResult(BaseModel):

@@ -25,7 +25,7 @@ import time
 import uuid
 from pathlib import Path, PurePosixPath
 from contextlib import contextmanager
-from typing import Callable
+from typing import Callable, NamedTuple
 
 from pydantic import BaseModel
 
@@ -125,6 +125,7 @@ class _Workspace:
         self.root = Path(tempfile.mkdtemp(prefix="verishift-"))
         self.language, self.runner, self.mode = language, runner, mode
         self.granted: list[Path] = []
+        self.image: str | None = None
 
     def writable(self, directory: Path, files: list[str] = ()) -> None:
         if _acl_needed(self.mode):
@@ -151,6 +152,8 @@ class _Workspace:
         name = f"verishift-{uuid.uuid4().hex[:12]}"
         cmd = build_docker_cmd(self.language, directory, name)
         cmd[-1] = _CLEANUP_SCRIPT
+        if self.image:
+            cmd[-4] = self.image
         try:  # no concurrency slot: a batch still holds its own while it cleans up
             proc = self.runner(cmd, input=b"", capture_output=True, timeout=settings.kill_timeout_seconds)
             if proc.returncode != 0:
@@ -215,12 +218,17 @@ _COLLECT_FUNCTION = (
 )
 
 
+# Only inside the sandbox: PID 1 is `timeout` and we are the sandbox user. kill -1 anywhere else
+# would signal every process of the user running the script. (A parent PID of 1 does not show
+# this: Git Bash reports it for a shell started by a Windows program.)
+_KILL_LEFTOVERS = ('if [ "$(cat /proc/1/comm 2>/dev/null)" = timeout ] && [ "$(id -u)" = ' + str(SANDBOX_UID)
+                   + ' ]; then kill -s KILL -- -1 2>/dev/null; fi; ')
+
+
 def _collect_script(outputs: list[str]) -> str:
     per = max(0, min(int(settings.max_output_bytes), int(settings.max_output_files_total_bytes)))
     sends = "".join(f"send {i} {shlex.quote('/work/' + name)}; " for i, name in enumerate(outputs))
-    # Only inside the sandbox, where the parent is `timeout` as PID 1: kill -1 anywhere else would
-    # signal every process of the user running the script.
-    return ("[ \"$PPID\" != 1 ] || kill -s KILL -- -1 2>/dev/null; full=ok; "
+    return (_KILL_LEFTOVERS + "full=ok; "
             "{ [ \"$(stat -f -c %a /work)\" = 0 ] || [ \"$(stat -f -c %d /work)\" = 0 ]; } && full=full; "
             f"left={int(settings.max_output_files_total_bytes)}; " + _COLLECT_FUNCTION.format(per=per)
             + 'echo "$m:outputs $full" >&2; ' + sends + 'echo "$m:end" >&2; ')
@@ -650,6 +658,7 @@ class _Attempt:
                  timeout: float) -> None:
         deadline = time.monotonic() + timeout
         self.proc, self.earlier = None, None
+        self.count = 1  # containers tried
         allowed = timeout
         while True:
             self.name = f"verishift-{uuid.uuid4().hex[:12]}"  # a fresh container every time
@@ -665,7 +674,7 @@ class _Attempt:
                 return
             # Logged, not added to a successful result: stderr is compared between COBOL and Python.
             log.warning("retrying once; docker failed before the program started: %s", said)
-            self.earlier = said
+            self.earlier, self.count = said, 2
 
     def history(self, stderr: str) -> str:
         """For a result that is still not a program's own: say that there was an earlier attempt."""
@@ -716,6 +725,76 @@ def docker_available(runner: Runner = subprocess.run) -> tuple[bool, str]:
     return True, _trunc(r.stdout).strip()
 
 
+# ---------------------------------------------------------------------------
+# Which image ran, and what is in it
+#
+# A tag can be re-pointed at any time, so it is resolved once per request to the image's immutable
+# ID, and that ID is what runs. The version is asked of the image itself, in a container that holds
+# no program and no input, never taken from a program's output.
+# ---------------------------------------------------------------------------
+
+class Image(NamedTuple):
+    id: str | None = None        # None with no error: a fake runner, nothing to resolve
+    version: str | None = None
+    error: str | None = None     # nothing may be run
+
+
+_IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
+_VERSION_PROBE = {
+    Language.cobol: ("cobc --version", re.compile(r"cobc \(GnuCOBOL\) [0-9][0-9A-Za-z.\-]{0,30}")),
+    Language.python: ("python -I -S -V", re.compile(r"Python [0-9][0-9A-Za-z.+]{0,30}")),
+}
+_versions: dict[tuple[str, Language], str] = {}  # successes only; an image ID never changes content
+_versions_lock = threading.Lock()
+
+
+def resolve_image(language: Language, runner: Runner | None = None) -> Image:
+    """The identity to run a request's programs in. Resolved again for every request, so a rebuilt
+    image is noticed; only the version is remembered, against the ID."""
+    runner, _ = _resolve(runner)
+    if runner is not subprocess.run:
+        return Image()
+    tag = settings.cobol_image if language == Language.cobol else settings.python_image
+    refused = "[verishift] the sandbox image could not be identified, so nothing was run"
+    try:
+        r = runner([settings.docker_bin, "image", "inspect", "--format", "{{.Id}}", tag],
+                   capture_output=True, timeout=settings.kill_timeout_seconds)
+    except FileNotFoundError as e:
+        return Image(error=f"docker not available: {e}")
+    except Exception as e:  # noqa: BLE001
+        return Image(error=f"{refused}: {e}")
+    found = _trunc(r.stdout or b"").strip()
+    if r.returncode != 0 or not _IMAGE_ID.fullmatch(found):
+        return Image(error=_why(f"{refused} (image {tag!r})", r.stderr or b""))
+    return Image(found, _runtime_version(language, found, runner))
+
+
+def _runtime_version(language: Language, image_id: str, runner: Runner) -> str | None:
+    with _versions_lock:
+        if (image_id, language) in _versions:
+            return _versions[image_id, language]
+    probe, expected = _VERSION_PROBE[language]
+    name = f"verishift-{uuid.uuid4().hex[:12]}"
+    with tempfile.TemporaryDirectory(prefix="verishift-") as empty:
+        cmd = _bounded_work(build_docker_cmd(language, Path(empty), name), Path(empty))
+        cmd[-4] = image_id
+        cmd[-1] = _guard_script(probe, name, settings.kill_timeout_seconds)
+        try:
+            with _slot():
+                proc = _run_in_slot(runner, cmd, name, b"", settings.kill_timeout_seconds)
+        except Exception as e:  # noqa: BLE001 - the version is then unrecorded, and asked again next time
+            log.warning("runtime version of %s not read: %s", image_id, type(e).__name__)
+            return None
+    lines = _trunc(proc.stdout or b"").strip().splitlines()
+    said = lines[0].strip() if lines else ""
+    if proc.returncode != 0 or not expected.fullmatch(said):
+        log.warning("runtime version of %s not recognised", image_id)
+        return None
+    with _versions_lock:
+        _versions[image_id, language] = said
+    return said
+
+
 def build_docker_cmd(language: Language, workdir: Path, name: str) -> list[str]:
     image = settings.cobol_image if language == Language.cobol else settings.python_image
     return [
@@ -727,6 +806,7 @@ def build_docker_cmd(language: Language, workdir: Path, name: str) -> list[str]:
         "--read-only",
         "--tmpfs", "/tmp:rw,exec,size=64m",
         "--log-driver", "none",  # output is read from the attached streams; keep no copy on disk
+        "--pull", "never",  # only the image that is already here
         "--memory", settings.memory_limit,
         "--memory-swap", settings.memory_limit,
         "--cpus", settings.cpu_limit,
@@ -759,8 +839,10 @@ def _write_files(directory: Path, files: dict[str, str]) -> None:
 
 
 def run_case(language: Language, source: str, case: TestCase,
-             timeout: float | None = None, runner: Runner | None = None) -> ExecResult:
-    """ISOLATED mode: one fresh container for this single test case."""
+             timeout: float | None = None, runner: Runner | None = None,
+             image: Image | None = None) -> ExecResult:
+    """ISOLATED mode: one fresh container for this single test case. `image` is from resolve_image,
+    so that a caller running many cases resolves it once."""
     runner, mode = _resolve(runner)
     timeout = timeout or settings.timeout_seconds
     try:
@@ -770,15 +852,23 @@ def run_case(language: Language, source: str, case: TestCase,
         _check_input_size(files)
     except ValueError as e:
         return ExecResult(test_case_id=case.id, status=ExecStatus.infra_error, stderr=str(e),
-                          execution_mode=mode)
+                          execution_mode=mode, attempts=0)
+
+    image = image or resolve_image(language, runner)
+    if image.error:
+        return ExecResult(test_case_id=case.id, status=ExecStatus.infra_error, stderr=image.error,
+                          execution_mode=mode, attempts=0)
+    ran_in = {"image_id": image.id, "runtime_version": image.version}
 
     with _workdir(language, runner, mode) as ws:
-        root = ws.root
+        root, ws.image = ws.root, image.id
         src, inputs = _write_source(root, language, source), root / "work"
         _write_files(inputs, files)
 
         def command(name: str, allowed: float) -> list[str]:
             cmd = _with_ro_mount(_bounded_work(build_docker_cmd(language, inputs, name), inputs), src, "/src")
+            if image.id:
+                cmd[-4] = image.id
             cmd[-1] = _guard_script(build_isolated_script(language, outs), name, allowed, _COPY_INPUTS)
             return cmd
 
@@ -789,10 +879,10 @@ def run_case(language: Language, source: str, case: TestCase,
                 attempt = _Attempt(runner, command, case.stdin.encode("utf-8"), timeout)
         except SandboxBusy as e:
             return ExecResult(test_case_id=case.id, status=ExecStatus.infra_error,
-                              stderr=str(e), execution_mode=mode)
+                              stderr=str(e), execution_mode=mode, attempts=0, **ran_in)
         except FileNotFoundError as e:
             return ExecResult(test_case_id=case.id, status=ExecStatus.infra_error,
-                              stderr=f"docker not available: {e}", execution_mode=mode)
+                              stderr=f"docker not available: {e}", execution_mode=mode, attempts=0, **ran_in)
         name, proc = attempt.name, attempt.proc
         dur = int((time.monotonic() - start) * 1000)
         if proc is None:
@@ -806,7 +896,7 @@ def run_case(language: Language, source: str, case: TestCase,
                               status=ExecStatus.timeout if timed_out else ExecStatus.infra_error,
                               stdout=out, stderr=err if timed_out else attempt.history(_why(reason, err)),
                               truncated=t1 or t2, execution_mode=mode, duration_ms=dur,
-                              undecoded_sha256=undecoded)
+                              undecoded_sha256=undecoded, attempts=attempt.count, **ran_in)
         docker_failed, err_bytes = _read_outcome(runner, proc, name)
         launched, err_bytes = _split_program(err_bytes, name)
         err_bytes, out_files, t_files, problems = _outputs_of(
@@ -830,13 +920,14 @@ def run_case(language: Language, source: str, case: TestCase,
         return ExecResult(test_case_id=case.id, status=status, exit_code=rc,
                           stdout=stdout, stderr=stderr, output_files=out_files,
                           duration_ms=dur, truncated=truncated, execution_mode=mode,
-                          undecoded_sha256=undecoded)
+                          undecoded_sha256=undecoded, attempts=attempt.count, **ran_in)
 
 
 def run_cases(language: Language, source: str, cases: list[TestCase],
               timeout: float | None = None, runner: Runner | None = None) -> list[ExecResult]:
     """ISOLATED mode for many cases: one fresh container PER case. Default and strongest option."""
-    return [run_case(language, source, c, timeout, runner) for c in cases]
+    image = resolve_image(language, runner)
+    return [run_case(language, source, c, timeout, runner, image) for c in cases]
 
 
 # ---------------------------------------------------------------------------
@@ -883,12 +974,19 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
     case_timeout = case_timeout or settings.timeout_seconds
     compile_timeout = compile_timeout or settings.compile_timeout_seconds
 
-    def fail(st: str, stderr: str, duration_ms: int = 0) -> BatchResult:
-        """The batch stopped before any case ran."""
+    image = Image()
+    compiled_after = 0  # containers the shared compile took; every case depends on it
+
+    def stamp(tried: int) -> dict:
+        return {"image_id": image.id, "runtime_version": image.version, "attempts": max(tried, compiled_after)}
+
+    def fail(st: str, stderr: str, duration_ms: int = 0, first_tried: int = 0) -> BatchResult:
+        """The batch stopped before any case completed. `first_tried`: containers used by the first case."""
         return BatchResult(
             execution_mode=mode, compile=CompileResult(status=st, stderr=stderr, duration_ms=duration_ms),
-            results=[ExecResult(test_case_id=c.id, status=ExecStatus(st), stderr=stderr, execution_mode=mode)
-                     for c in cases])
+            results=[ExecResult(test_case_id=c.id, status=ExecStatus(st), stderr=stderr, execution_mode=mode,
+                                **stamp(first_tried if i == 0 else 0))
+                     for i, c in enumerate(cases)])
 
     try:
         for c in cases:
@@ -906,6 +1004,8 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
         attempt). On a timeout stderr still carries the markers, for _overrun."""
         def command(name: str, allowed: float) -> list[str]:
             cmd = build_docker_cmd(language, workdir, name)
+            if image.id:
+                cmd[-4] = image.id
             if program:
                 cmd = _bounded_work(cmd, workdir)
             for target, host_dir in mounts.items():
@@ -924,9 +1024,12 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
     lim = int(settings.max_output_bytes) + 1
     results: list[ExecResult] = []
     comp = CompileResult(status="not_applicable")
+    image = resolve_image(language, runner)  # before taking the slot: reading a version takes one
+    if image.error:
+        return fail("infra_error", image.error)
     try:
         with _slot(), _workdir(language, runner, mode) as ws:
-            root = ws.root
+            root, ws.image = ws.root, image.id
             mounts = {"/src": _write_source(root, language, source)}
             if language == Language.cobol:
                 build = root / "build"
@@ -934,7 +1037,7 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
                 ws.writable(build)  # written by the compile step only; mounted read-only afterwards
                 proc, docker_failed, _, err, dur, attempt = run(
                     build, _COMPILE_SCRIPT.format(lim=lim), mounts, b"", compile_timeout)
-                name = attempt.name
+                name, compiled_after = attempt.name, attempt.count
                 if proc is None:
                     started, _, body = _split_markers(err, name)
                     reason = (f"{PROGRAM_NOT_STARTED}: compilation exceeded its {compile_timeout:g}s time limit."
@@ -975,22 +1078,25 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
                     results.append(ExecResult(
                         test_case_id=c.id, status=ExecStatus.timeout if timed_out else ExecStatus.infra_error,
                         stdout=stdout, stderr=stderr if timed_out else attempt.history(_why(reason, stderr)),
+                        **stamp(attempt.count),
                         duration_ms=dur, truncated=t1 or t2, execution_mode=mode,
                         undecoded_sha256=undecoded))
                     if not launched and not docker_available(runner)[0]:
                         # Docker is not answering: keep what is recorded, do not wait on every case.
                         results += [ExecResult(test_case_id=r.id, status=ExecStatus.infra_error,
-                                               stderr=_why(reason, "not attempted"), execution_mode=mode)
+                                               stderr=_why(reason, "not attempted"), execution_mode=mode, **stamp(0))
                                     for r in cases[i + 1:]]
                         break
                     continue
                 if docker_failed:
                     stderr = attempt.history(stderr)
                     if not results and language == Language.python:
-                        return fail("infra_error", stderr)
+                        return fail("infra_error", stderr, first_tried=attempt.count)
                     # Docker stopped working: keep finished cases, do not attempt the rest.
                     results += [ExecResult(test_case_id=r.id, status=ExecStatus.infra_error,
-                                           stderr=stderr, execution_mode=mode) for r in cases[i:]]
+                                           stderr=stderr, execution_mode=mode,
+                                           **stamp(attempt.count if j == i else 0))
+                                for j, r in enumerate(cases[i:], i)]
                     break
                 status = ExecStatus.ok if proc.returncode == 0 else ExecStatus.runtime_error
                 if not launched:
@@ -1002,7 +1108,7 @@ def run_batch(language: Language, source: str, cases: list[TestCase], *,
                     test_case_id=c.id, status=status,
                     exit_code=proc.returncode, stdout=stdout, stderr=stderr, output_files=out_files,
                     duration_ms=dur, truncated=t1 or t2 or t3, execution_mode=mode,
-                    undecoded_sha256=undecoded))
+                    undecoded_sha256=undecoded, **stamp(attempt.count)))
     except (SandboxBusy, SandboxSetupError) as e:
         return fail("infra_error", str(e))
     except FileNotFoundError as e:

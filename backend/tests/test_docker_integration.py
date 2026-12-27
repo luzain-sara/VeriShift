@@ -254,7 +254,7 @@ def test_writing_around_the_output_limit_does_not_grow_the_backend(monkeypatch):
                         lambda *a: kept.append(real(*a)) or kept[-1])
     r = sandbox.run_case(Language.python, "open('/proc/1/fd/1','wb').write(b'x' * 3_000_000)",
                          TestCase(id="around"))
-    assert r.truncated and len(r.stdout) == 1000 and len(kept[0].stdout) < 100_000
+    assert r.truncated and len(r.stdout) == 1000 and len(kept[-1].stdout) < 100_000
 
 
 def test_a_full_tmp_does_not_change_the_exit_code():
@@ -298,3 +298,30 @@ def test_the_limits_the_program_sees():
            "    print(open('/sys/fs/cgroup/' + name).read().strip())")
     r = sandbox.run_case(Language.python, src, TestCase(id="cg"))
     assert r.stdout.split("\n")[:4] == ["100000 100000", str(256 << 20), "0", "64"], r.stdout
+
+
+def test_the_kill_is_skipped_when_pid_1_is_not_the_sandbox_wrapper():
+    inner = "sleep 20 & " + sandbox._KILL_LEFTOVERS + "kill -0 $! && echo survived"
+    cmd = [sandbox.settings.docker_bin, "run", "--rm", "--network", "none", "--user", "10001:10001",
+           sandbox.settings.python_image, "sh", "-c", inner]
+    done = subprocess.run(cmd, capture_output=True, timeout=60)
+    assert done.stdout.strip() == b"survived", done.stderr
+
+
+@pytest.mark.parametrize("language", list(Language))
+def test_the_inspected_image_is_the_one_that_runs_and_is_recorded(language, monkeypatch):
+    monkeypatch.setattr(sandbox, "_versions", {})
+    ran, real = [], sandbox._bounded_run
+    monkeypatch.setattr(sandbox, "_bounded_run", lambda cmd, *a: ran.append(cmd) or real(cmd, *a))
+    tag = sandbox.settings.cobol_image if language == Language.cobol else sandbox.settings.python_image
+    inspected = subprocess.run([sandbox.settings.docker_bin, "image", "inspect", "--format", "{{.Id}}", tag],
+                               capture_output=True, text=True, timeout=30).stdout.strip()
+    source = "print('hi')" if language == Language.python else (SAMPLES / "hello.cbl").read_text()
+    case = TestCase(id="p", stdin="A\n")
+    first = sandbox.run_case(language, source, case)
+    [second] = sandbox.run_batch(language, source, [case]).results
+    for r in (first, second):
+        assert (r.status, r.image_id, r.attempts) == (ExecStatus.ok, inspected, 1), r.stderr
+        assert r.runtime_version.startswith({"python": "Python 3.", "cobol": "cobc (GnuCOBOL) "}[language.value])
+    assert all(cmd[-4] == inspected for cmd in ran)
+    assert sum("--version" in cmd[-1] or "-S -V" in cmd[-1] for cmd in ran) == 1  # asked once

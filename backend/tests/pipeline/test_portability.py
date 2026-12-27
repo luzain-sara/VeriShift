@@ -65,6 +65,9 @@ def test_only_the_reviewed_amendment_to_the_frozen_contract_is_accepted():
         amended = amended.replace(anchor, replacement)
     current = (ROOT / path).read_bytes()
     assert module.compatible_schema(current, amended) and not module.compatible_schema(current, pinned)
+    # a partial or altered version of the newest amendment is not one of the reviewed states
+    partial = current.replace(b'    runtime_version: Optional[str]', b'    runtime_version: str', 1)
+    assert partial != current and not module.compatible_schema(partial, amended)
     widened = current.replace(b'class ExecResult(BaseModel):', b'class ExecResult(BaseModel):\n    extra: int = 0', 1)
     assert widened != current and not module.compatible_schema(widened, amended)
 

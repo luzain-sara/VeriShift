@@ -35,6 +35,7 @@ def client(monkeypatch):
                     "time.sleep(60)")
             return [sys.executable, "-c", code, "image", "sh", "-c", "script"]
         monkeypatch.setattr(sandbox, "build_docker_cmd", command)
+        monkeypatch.setattr(sandbox, "resolve_image", lambda language, runner=None: sandbox.Image())
         monkeypatch.setattr(sandbox, "DEFAULT_RUNNER", subprocess.run)
         monkeypatch.setattr(settings, "docker_bin", "no-such-docker")  # for the kill after a timeout
     return use
@@ -164,7 +165,7 @@ def test_a_failed_docker_run_is_unchanged():
 
 @pytest.mark.skipif(shutil.which("sh") is None, reason="no POSIX sh")
 @pytest.mark.parametrize("present", [True, False])
-def test_no_launch_marker_without_something_to_launch(tmp_path, present):
+def test_no_launch_marker_without_something_to_launch(tmp_path, present, monkeypatch):
     """The real script, run by the local shell with its folders redirected. Not Docker."""
     folder = tmp_path / "with a space"  # as in many Windows user folders
     folder.mkdir()
@@ -172,8 +173,11 @@ def test_no_launch_marker_without_something_to_launch(tmp_path, present):
         (folder / "program.py").write_text("print('HI')", encoding="utf-8")
     # Redirect before _guard_script quotes the whole script, in one pass so that an inserted
     # path is never rewritten again.
-    inner = re.sub(r"/(?:work|src|tmp)\b", lambda _: shlex.quote(folder.as_posix()),
-                   sandbox.build_isolated_script(Language.python))
+    # A host shell never gets the output collection, which kills processes and reads /work.
+    monkeypatch.setattr(sandbox, "_collect_script", lambda outputs: "")
+    built = sandbox.build_isolated_script(Language.python)
+    assert "kill " not in built
+    inner = re.sub(r"/(?:work|src|tmp)\b", lambda _: shlex.quote(folder.as_posix()), built)
     script = sandbox._guard_script(inner, "probe", 30).removeprefix("exec ")
     done = subprocess.run([shutil.which("sh"), "-c", script], capture_output=True, timeout=60)
     assert b"probe:started" in done.stderr, done.stderr

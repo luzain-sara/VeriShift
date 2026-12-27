@@ -22,6 +22,21 @@ AMENDMENTS = {"backend/app/schemas.py": (
                     '"stdout", "stderr" or "file:<name>". The text fields only approximate those outputs. '
                     '{} means all captured output is valid UTF-8; null means it was not recorded.')
 '''),
+    # Phase 2F, approved by Luzain: where and how a result was produced.
+    (b"""                    '{} means all captured output is valid UTF-8; null means it was not recorded.')\n""",
+     b"""                    '{} means all captured output is valid UTF-8; null means it was not recorded.')
+    image_id: Optional[str] = Field(
+        default=None,
+        description='Immutable ID (sha256:...) of the image the program was run in. null: not recorded.')
+    runtime_version: Optional[str] = Field(
+        default=None,
+        description='Compiler (COBOL) or interpreter (Python) version reported by that image itself, read '
+                    'without any program present. null: not recorded.')
+    attempts: Optional[int] = Field(
+        default=None, ge=0,
+        description='Containers tried for this result, counting a shared compile: 0 none, 1 first attempt, '
+                    '2 retried after an infrastructure failure before the program started. null: not recorded.')
+"""),
 )}
 
 
@@ -41,11 +56,12 @@ def prepare(root: Path = ROOT) -> None:
             target = root / path if path in SCHEMAS else root / ".integration/legacy" / path
             data = subprocess.run(["git", "show", f"{commit}:{path}"], cwd=root,
                                   check=True, capture_output=True).stdout
-            pinned = data  # both the pinned contract and its reviewed amendment are acceptable
+            reviewed = [data]  # the pinned contract, then the state after each reviewed amendment
             for anchor, amended in AMENDMENTS.get(path, ()):
                 data = data.replace(anchor, amended, 1)
-            if target.exists() and target.read_bytes() not in (pinned, data):
-                if path not in SCHEMAS or not any(compatible_schema(target.read_bytes(), v) for v in (pinned, data)):
+                reviewed.append(data)
+            if target.exists() and target.read_bytes() not in reviewed:
+                if path not in SCHEMAS or not any(compatible_schema(target.read_bytes(), v) for v in reviewed):
                     raise RuntimeError(f"Refusing to overwrite semantically differing file: {target}")
             blobs.append((target, data))
     # Check every destination before writing any dependency.

@@ -66,7 +66,10 @@ Response 200 (`ExecuteResponse`):
       "output_files": {"REPORT.DAT": "..."},  // only files that exist; per-file and per-case aggregate limits
       "duration_ms": 41,
       "truncated": false,           // true if stdout, stderr or ANY output file hit a limit
-      "execution_mode": "docker"    // "docker" = real runner attempted; "mock" = fake runner (tests)
+      "execution_mode": "docker",   // "docker" = real runner attempted; "mock" = fake runner (tests)
+      "image_id": "sha256:...",     // optional; the immutable image the program ran in
+      "runtime_version": "Python 3.12.16",  // optional; asked of the image itself, never of the program
+      "attempts": 1                 // optional; 0 nothing tried, 1 first attempt, 2 retried once
     }
   ]
 }

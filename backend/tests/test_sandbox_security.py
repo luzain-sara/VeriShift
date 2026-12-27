@@ -343,6 +343,7 @@ def test_guard_script_in_a_real_shell(shell, program, limit, setup, expected, mo
         pytest.skip(f"no {shell} with GNU timeout on this machine")
     monkeypatch.setattr(sandbox, "GUARD_GRACE_SECONDS", 0.5)
     script = sandbox._guard_script(program, "verishift-abc", limit, setup)
+    assert "kill -s KILL -- -1" not in script  # never signal every process from a host shell
     env = {**os.environ, "PATH": str(Path(sh).parent) + os.pathsep + os.environ["PATH"]}
     p = subprocess.run([sh, "-c", script], capture_output=True, timeout=20, env=env)
     started, finished, err = sandbox._split_markers(p.stderr, "verishift-abc")
