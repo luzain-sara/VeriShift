@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
+import { ApiError } from '../api/request';
 import { CommandContext } from '../commands/context';
 import { ProgramPairs } from '../commands/pair';
 
@@ -132,7 +133,7 @@ test('a project program shows the newest run of that exact file', async () => {
     assert.equal(button.command!.command, 'verishift.modernizeModule');
 });
 
-function engine(available: boolean) {
+function engine(available: boolean, drops = 0) {
     const folder = mkdtempSync(path.join(tmpdir(), 'verishift-'));
     const calls: string[] = [];
     const saved = new Map<string, unknown>();
@@ -146,6 +147,9 @@ function engine(available: boolean) {
         createRun: async () => { calls.push('create'); return answer(); },
         translate: async () => { calls.push('translate'); },
         getRun: async () => {
+            if (drops-- > 0) {
+                throw new ApiError('offline', 'Cannot reach the backend.');
+            }
             const run = answer();
             python = 'print("generated")'; // ready on the next look
             return run;
@@ -171,6 +175,17 @@ test('a new program is generated once and its Python opens', async () => {
     assert.equal(shown.at(-1)[0].path, '/candidate/9/loanint.py');
 
     await pairs.open(loan);
+    assert.deepEqual(calls, ['create', 'translate']);
+});
+
+test('a dropped connection does not lose the Python being generated', async () => {
+    const { loan, pairs, calls } = engine(true, 2);
+    script([]);
+    shown.length = 0;
+
+    await pairs.open(loan);
+
+    assert.equal(shown.at(-1)[0].path, '/candidate/9/loanint.py');
     assert.deepEqual(calls, ['create', 'translate']);
 });
 

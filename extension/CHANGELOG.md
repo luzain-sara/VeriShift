@@ -3,6 +3,10 @@
 ## 0.5.0
 
 - Preview finds Python made earlier from the same files.
+- Python from a workflow run opens read-only, not as unsaved files.
+- A short loss of connection no longer ends the watch on a run, or loses
+  Python being generated beside a program.
+- Two job graph tabs cannot start runs at the same time.
 - Workflow runs are checked sooner, and watching stops after 15 minutes.
 - Right-click a COBOL file for its evidence, comparison, verification and Studio.
 - Run a discovered workflow on the backend, modernize it with the backend's

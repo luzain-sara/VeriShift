@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
-import { errorMessage } from '../api/request';
+import { ApiError, errorMessage } from '../api/request';
 import { VerificationRun } from '../models/run';
 import { candidateSha } from '../services/candidate';
 import { inspectProgram } from '../services/importCobol';
@@ -271,11 +271,22 @@ export class ProgramPairs {
         const { id } = await create();
         await this.context.api.translate(id);
         const end = Date.now() + GENERATION_LIMIT_MS;
+        let failures = 0;
         for (;;) {
-            const run = await this.context.api.getRun(id);
-            if (run.python_source || run.status === 'failed' ||
-                run.status === 'completed' || Date.now() > end) {
-                return pythonOf(run);
+            try {
+                const run = await this.context.api.getRun(id);
+                failures = 0;
+                if (run.python_source || run.status === 'failed' ||
+                    run.status === 'completed' || Date.now() > end) {
+                    return pythonOf(run);
+                }
+            } catch (error) {
+                // A dropped connection does not stop the run, so ask again.
+                const passing = error instanceof ApiError &&
+                    (error.kind === 'offline' || error.kind === 'timeout');
+                if (!passing || ++failures >= 3) {
+                    throw error;
+                }
             }
             await new Promise((done) => setTimeout(done, this.pollMs));
         }

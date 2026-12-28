@@ -6,12 +6,16 @@ import * as vscode from 'vscode';
 import { errorMessage } from '../api/request';
 import { extract, fromFolder, fromMainframe } from '../services/discovery';
 import { Resource, buildGraph } from '../services/jobGraph';
-import { runReport, submit, uploadFiles, waitForRun } from '../services/workflow';
+import {
+    runReport, storedCandidate, submit, uploadFiles, waitForRun
+} from '../services/workflow';
 import { jobGraphHtml } from '../views/jobGraphPage';
 import { CommandContext } from './context';
 
 export function registerJobs(context: CommandContext): vscode.Disposable {
     let output: vscode.OutputChannel | undefined;
+    // Shared, so two graph tabs cannot run at the same time.
+    let busy = false;
     return context.register('verishift.discoverJobs', async () => {
         const local = 'A folder on this computer';
         const choice = await vscode.window.showQuickPick(
@@ -64,7 +68,6 @@ export function registerJobs(context: CommandContext): vscode.Disposable {
             vscode.ViewColumn.One, { enableScripts: true, retainContextWhenHidden: true });
         panel.webview.html = jobGraphHtml(
             graph, origin, randomBytes(16).toString('hex'));
-        let busy = false;
         panel.webview.onDidReceiveMessage(async (message) => {
             if (message.action && busy) {
                 vscode.window.showInformationMessage('VeriShift: still working on the last request.');
@@ -190,8 +193,8 @@ async function execute(
                 });
             } else {
                 // Only Python made from exactly these files.
-                const earlier = (await api.workflowRuns(projectId)).find((item) =>
-                    item.has_candidate && item.snapshot_id === snapshotId);
+                const earlier = storedCandidate(
+                    await api.workflowRuns(projectId), snapshotId);
                 if (!earlier) {
                     throw new Error(
                         'There is no modernized Python for these files yet. ' +
@@ -211,21 +214,11 @@ async function execute(
             output.appendLine(runReport(run));
             output.show(true);
             if (run.side === 'python') {
-                await showPython(run.modules);
+                for (const program of Object.keys(run.modules ?? {})) {
+                    await context.documents.openWorkflowPython(run.id, program);
+                }
             }
         });
-}
-
-/** The generated Python, one editor per program, beside the graph. */
-async function showPython(
-    modules: { [program: string]: string } | null | undefined
-): Promise<void> {
-    for (const source of Object.values(modules ?? {})) {
-        const document = await vscode.workspace.openTextDocument(
-            { language: 'python', content: source });
-        await vscode.window.showTextDocument(document,
-            { viewColumn: vscode.ViewColumn.Two, preview: false });
-    }
 }
 
 async function save(

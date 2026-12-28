@@ -4,7 +4,10 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { fromFolder } from '../services/discovery';
 import { buildGraph } from '../services/jobGraph';
-import { runReport, submit, uploadFiles, waitForRun } from '../services/workflow';
+import { ApiError } from '../api/request';
+import {
+    runReport, storedCandidate, submit, uploadFiles, waitForRun
+} from '../services/workflow';
 
 test('the upload is the snapshot, the inputs and the manifest', () => {
     const resources = fromFolder(path.join(__dirname, '../../samples/bank-batch'));
@@ -27,6 +30,36 @@ test('watching a run that never finishes stops at the time limit', async () => {
     const api = { workflowRun: async () => ({ status: 'running' }) };
     const run = await waitForRun(api as any, 1, () => {}, () => false, 1, 20);
     assert.equal(run.status, 'running');
+});
+
+test('changed source is a different upload', () => {
+    const resources = fromFolder(path.join(__dirname, '..', '..', 'samples', 'bank-batch'));
+    const upload = (items: typeof resources) => uploadFiles(buildGraph(items), items, 'sample');
+    const changed = resources.map((item) => item.kind === 'cobol'
+        ? { ...item, text: item.text + '\n      * changed' } : item);
+    assert.notDeepEqual(upload(changed), upload(resources));
+});
+
+test('Preview never takes Python made from other files', () => {
+    const run = (id: number, snapshot_id: number, has_candidate: boolean) =>
+        ({ id, snapshot_id, has_candidate, status: 'completed' });
+    const runs = [run(4, 2, true), run(3, 1, false), run(2, 1, true), run(1, 1, true)];
+    assert.equal(storedCandidate(runs, 1)?.id, 2);
+    assert.equal(storedCandidate(runs, 3), undefined);
+});
+
+test('a dropped connection does not end the watch, but a lasting one does', async () => {
+    let calls = 0;
+    const down = new ApiError('offline', 'Cannot reach the backend.');
+    const flaky = { workflowRun: async () => {
+        if (++calls < 3) { throw down; }
+        return { status: 'completed' };
+    } };
+    const run = await waitForRun(flaky as any, 7, () => {}, () => false, 1);
+    assert.equal(run.status, 'completed');
+    const dead = { workflowRun: async () => { throw down; } };
+    await assert.rejects(
+        waitForRun(dead as any, 7, () => {}, () => false, 1), /workflow run 7/);
 });
 
 test('a workflow the backend cannot run is not run, and says why', async () => {

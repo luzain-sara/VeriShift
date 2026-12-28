@@ -29,6 +29,17 @@ export class RunSourceProvider implements vscode.TextDocumentContentProvider {
         if (uri.path.startsWith('/note/')) {
             return uri.query;
         }
+        // Read-only, so a preview never leaves unsaved files behind.
+        const module = /^\/workflow\/(\d+)\/([^/]+)\.py$/.exec(uri.path);
+        if (module) {
+            const run = await this.apiClient.projects.workflowRun(Number(module[1]));
+            const source = run.modules?.[module[2]];
+            if (!source) {
+                throw new Error(`Workflow run ${run.id} has no Python for ${module[2]}.`);
+            }
+            return source;
+        }
+
         // Named after the program, so the tab says loanint.py.
         const candidate = /^\/candidate\/(\d+)\/[^/]+\.py$/.exec(uri.path);
         if (candidate) {
@@ -139,6 +150,13 @@ export class RunSourceProvider implements vscode.TextDocumentContentProvider {
     ): Promise<void> {
         await vscode.window.showTextDocument(await this.load(
             this.uri(`member/${dataset}/${member}${suffix}`)));
+    }
+
+    /** One program's Python from a workflow run, beside the job graph. */
+    async openWorkflowPython(runId: number, program: string): Promise<void> {
+        await vscode.window.showTextDocument(
+            await this.load(this.uri(`workflow/${runId}/${program}.py`)),
+            { viewColumn: vscode.ViewColumn.Two, preview: false });
     }
 
     async openUssFile(path: string): Promise<void> {

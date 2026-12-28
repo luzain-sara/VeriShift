@@ -11,6 +11,17 @@ profile, no Zowe VS Code extension and no z/OSMF settings.
 **From sample files in our repository: one workflow is ready to demonstrate,**
 `bank-batch`. It is a sample written for this project, not mainframe code.
 
+## External sources
+
+**No complete external banking application has been confirmed.**
+
+- **IBM Z Xplore: blocked.** The Zowe CLI is not installed or signed in here, so
+  nothing was read from it.
+- **Public COBOL Programming Course:** separate exercises, not an interconnected
+  application. `CBL0010` does not run through VeriShift unchanged.
+
+Details: `IBM_ZXPLORE_BANKING_DISCOVERY.md`. The demo stays on `bank-batch`.
+
 ## Mainframe discovery
 
 | Category | Classification | Datasets and members |

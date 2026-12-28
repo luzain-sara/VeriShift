@@ -114,6 +114,7 @@ sign-in test is not kept: run it again.
 
 | You see | Do this |
 |---|---|
+| A run fails with "the 10s case time limit ran out" | The computer is busy or Docker is slow: **Re-run Verification**, or set `VERISHIFT_CASE_TIMEOUT` (up to 60) on the backend |
 | Backend not reachable | Start the backend; check `verishift.apiBaseUrl` |
 | Access token needed | **VeriShift: Set Access Token** |
 | This backend has no deployment support | The backend lacks the deployment routes |

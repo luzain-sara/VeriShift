@@ -1,7 +1,8 @@
 // Sends a discovered application to the backend and runs it. No 'vscode' import.
 import type { ProjectsApi } from '../api/projects';
+import { ApiError } from '../api/request';
 import { SourceFile } from '../models/project';
-import { WorkflowRun } from '../models/workflow';
+import { WorkflowRun, WorkflowRunSummary } from '../models/workflow';
 import { manifestDocument, snapshot } from './discovery';
 import { JobGraph, Resource } from './jobGraph';
 
@@ -53,6 +54,14 @@ export async function submit(
     };
 }
 
+/** The newest run whose Python was made from exactly this snapshot. */
+export function storedCandidate(
+    runs: WorkflowRunSummary[], snapshotId: number
+): WorkflowRunSummary | undefined {
+    // The backend lists the newest run first.
+    return runs.find((item) => item.has_candidate && item.snapshot_id === snapshotId);
+}
+
 export async function waitForRun(
     api: ProjectsApi,
     id: number,
@@ -62,11 +71,27 @@ export async function waitForRun(
     limitMs = 15 * 60_000
 ): Promise<WorkflowRun> {
     const end = Date.now() + limitMs;
+    let failures = 0;
     for (let polls = 1; ; polls++) {
-        const run = await api.workflowRun(id);
-        update(run);
-        if (!['queued', 'running'].includes(run.status) || cancelled() || Date.now() >= end) {
-            return run;
+        try {
+            const run = await api.workflowRun(id);
+            failures = 0;
+            update(run);
+            if (!['queued', 'running'].includes(run.status) || cancelled() || Date.now() >= end) {
+                return run;
+            }
+        } catch (error) {
+            // A dropped connection does not stop the run, so ask again.
+            const passing = error instanceof ApiError &&
+                (error.kind === 'offline' || error.kind === 'timeout');
+            if (!passing) {
+                throw error;
+            }
+            if (++failures >= 3 || cancelled()) {
+                throw new ApiError(error.kind,
+                    `Lost contact while watching workflow run ${id}. ` +
+                    `It may still be running. ${error.message}`);
+            }
         }
         await new Promise((done) => setTimeout(done,
             // Most runs take about a second; a translation takes far longer.
