@@ -409,6 +409,10 @@ Behaviour, bodies and error codes: [v2/API_V2.md](v2/API_V2.md).
 - `GET /api/mainframe/jobs`
 - `GET /api/mainframe/jobs/{job_id}`
 - `POST /api/mainframe/jobs/{job_id}/refresh`
+- `GET /api/projects/{project_id}/workflow`
+- `POST /api/workflow-runs`
+- `GET /api/workflow-runs/{run_id}`
+- `GET /api/projects/{project_id}/workflow-runs`
 - `GET /api/projects/{project_id}/files`
 - `GET /api/projects/{project_id}/files/content`
 - `GET /api/projects/{project_id}/dependencies`

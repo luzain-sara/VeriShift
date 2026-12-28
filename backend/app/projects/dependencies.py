@@ -221,7 +221,8 @@ def cap_issues(issues: list[dict]) -> list[dict]:
 
 def inventory(files: dict[str, str]) -> dict:
     """Programs, copybooks, dependency edges and unresolved references of one snapshot."""
-    paths = sorted(files)
+    # JCL and the workflow manifest are not COBOL and are not scanned
+    paths = sorted(p for p in files if p.casefold().endswith(COPYBOOK_SUFFIXES + PROGRAM_SUFFIXES))
     scans = {p: scan(files[p]) for p in paths}
     programs: dict[str, list[str]] = {}
     for path, result in scans.items():

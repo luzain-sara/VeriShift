@@ -851,9 +851,17 @@ def _write_files(directory: Path, files: dict[str, str]) -> None:
         (directory / fname).write_text(content, encoding="utf-8", newline="\n")
 
 
+def _with_bindings(cmd: list[str], bindings: dict[str, str]) -> list[str]:
+    """Add DD_<name>=/work/<file> to the container environment (GnuCOBOL's file name mapping;
+    Python programs read the same variables)."""
+    i = len(cmd) - 4  # before: image, "sh", "-c", script
+    flags = [part for dd, name in sorted(bindings.items()) for part in ("-e", f"DD_{dd}=/work/{name}")]
+    return [*cmd[:i], *flags, *cmd[i:]]
+
+
 def run_case(language: Language, source: str, case: TestCase,
              timeout: float | None = None, runner: Runner | None = None,
-             image: Image | None = None) -> ExecResult:
+             image: Image | None = None, bindings: dict[str, str] | None = None) -> ExecResult:
     """ISOLATED mode: one fresh container for this single test case. `image` is from resolve_image,
     so that a caller running many cases resolves it once."""
     runner, mode = _resolve(runner)
@@ -863,6 +871,11 @@ def run_case(language: Language, source: str, case: TestCase,
         files = {_safe_name(k): v for k, v in case.files.items()}
         outs = [_safe_name(o) for o in case.output_files]
         _check_input_size(files)
+        bound = {}
+        for dd, name in (bindings or {}).items():
+            if not re.fullmatch(r"[A-Z#$@][A-Z0-9#$@]{0,7}", dd):
+                raise ValueError(f"invalid DD name: {dd!r}")
+            bound[dd] = _safe_name(name)
     except ValueError as e:
         return ExecResult(test_case_id=case.id, status=ExecStatus.infra_error, stderr=str(e),
                           execution_mode=mode, attempts=0)
@@ -883,6 +896,7 @@ def run_case(language: Language, source: str, case: TestCase,
             if image.id:
                 cmd[-4] = image.id
             cmd[-1] = _guard_script(build_isolated_script(language, outs), name, allowed, _COPY_INPUTS)
+            cmd = _with_bindings(cmd, bound)
             return cmd
 
         start = time.monotonic()

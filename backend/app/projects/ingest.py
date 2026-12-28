@@ -15,7 +15,17 @@ MAX_PATH = 240
 MAX_DEPTH = 10
 PROGRAM_SUFFIXES = (".cbl", ".cob", ".cobol")
 COPYBOOK_SUFFIXES = (".cpy", ".copy")
-ALLOWED_SUFFIXES = PROGRAM_SUFFIXES + COPYBOOK_SUFFIXES
+JCL_SUFFIXES = (".jcl",)
+ALLOWED_SUFFIXES = PROGRAM_SUFFIXES + COPYBOOK_SUFFIXES + JCL_SUFFIXES
+WORKFLOW_MANIFEST = "manifest.json"  # written by Connect
+DATASET_SUFFIXES = (".txt", ".dat")    # input data, only inside a folder named "data"
+
+
+def allowed(path: str) -> bool:
+    key = path.casefold()
+    parts = key.split("/")
+    return (key.endswith(ALLOWED_SUFFIXES) or parts[-1] == WORKFLOW_MANIFEST
+            or (key.endswith(DATASET_SUFFIXES) and "data" in parts[:-1]))
 _RESERVED = re.compile(r"^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$", re.IGNORECASE)
 _FORBIDDEN_IN_SEGMENT = re.compile(r'[<>:"|?*\x00-\x1f\x7f]')
 _CONTROL_IN_CONTENT = re.compile(r"[\x00-\x08\x0b\x0e-\x1f\x7f]")
@@ -86,7 +96,7 @@ def validate_files(files: list[tuple[str, str]]) -> list[dict]:
             issues.append({"path": path, "reason": f"duplicate of {seen[key]} after normalization"})
             continue
         seen[key] = path
-        if not key.endswith(ALLOWED_SUFFIXES):
+        if not allowed(key):
             issues.append({"path": path, "reason": "unsupported file type; allowed: " + ", ".join(ALLOWED_SUFFIXES)})
             continue
         problem = _content_problem(content)

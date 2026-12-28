@@ -14,6 +14,7 @@ from pydantic.json_schema import models_json_schema
 
 from .security import _EXPENSIVE
 from .routers.projects import FileInfo, Snapshot
+from .workflows.model import Plan
 from .schemas import Progress, RunStatus
 from .schemas_v2 import EvidenceTrust
 from .schemas_v2 import Review, Run
@@ -749,10 +750,104 @@ class Job(BaseModel):
     finished_at: Optional[str]
 
 
+class WorkflowIssue(BaseModel):
+    code: str
+    message: str
+    path: Optional[str]
+    line: Optional[int]
+
+
+class WorkflowAnalysis(BaseModel):
+    project_id: int
+    snapshot_id: int
+    supported: bool
+    plan: Optional[Plan]
+    programs: dict[str, str]
+    issues: list[WorkflowIssue]
+
+
+class WorkflowRunQueued(BaseModel):
+    id: int
+    status: str
+
+
+class WorkflowDatasetRef(BaseModel):
+    dd: str
+    dsn: Optional[str]
+    sha256: str
+
+
+class WorkflowInput(WorkflowDatasetRef):
+    source: str = Field(alias="from")
+
+
+class WorkflowOutput(WorkflowDatasetRef):
+    content: str
+
+
+class WorkflowStep(BaseModel):
+    job: str
+    step: str
+    program: str
+    state: Literal["succeeded", "skipped_condition", "not_reached", "compile_error", "abended", "timeout",
+                   "missing_output", "invalid_output", "infra_error"]
+    reason: Optional[str]
+    rc: Optional[int]
+    exit_code: Optional[int]
+    duration_ms: int
+    stdout: str
+    stderr: str
+    execution_mode: Optional[Literal["docker", "mock"]]
+    image_id: Optional[str]
+    runtime_version: Optional[str]
+    source_sha256: str
+    inputs: list[WorkflowInput]
+    outputs: list[WorkflowOutput]
+
+
+class WorkflowDataset(BaseModel):
+    content: str
+    sha256: str
+    source: str = Field(alias="from")
+
+
+class WorkflowRunSummary(BaseModel):
+    id: int
+    snapshot_id: int
+    lane: Literal["original", "modernized"]
+    status: Literal["queued", "running", "completed", "failed", "incomplete"]
+    plan_sha256: str
+    candidate_sha256: Optional[str]
+    inputs_sha256: str
+    created_at: str
+    finished_at: Optional[str]
+
+
+class WorkflowProgress(BaseModel):
+    done: int
+    total: int
+
+
+class WorkflowRun(WorkflowRunSummary):
+    project_id: int
+    environment: Literal["gnucobol-sandbox", "python-sandbox"]
+    progress: WorkflowProgress
+    plan: Plan
+    modules: dict[str, str]
+    inputs: dict[str, str]
+    steps: list[WorkflowStep]
+    datasets: dict[str, WorkflowDataset]
+    error_code: Optional[str]
+
+
 _DEPLOYMENT = "/api/deployments/{deployment_id}"
 _JOB = "/api/mainframe/jobs/{job_id}"
 
 RESPONSES: dict[tuple[str, str], Any] = {
+    ("get", "/api/projects/{project_id}/workflow"): WorkflowAnalysis,
+    ("post", "/api/workflow-runs"): WorkflowRunQueued,
+    ("get", "/api/workflow-runs/{run_id}"): WorkflowRun,
+    ("get", "/api/projects/{project_id}/workflow-runs"): [WorkflowRunSummary],
     ("get", "/api/mainframe/capabilities"): Capabilities,
     ("get", "/api/mainframe/uss"): UssListing,
     ("get", "/api/mainframe/uss/file"): UssFileContent,
@@ -834,6 +929,14 @@ _OPEN = [*_RUN, "proposal_not_found"]
 
 # v2 routes: {"detail": {"code": ...}}.
 CODES: dict[tuple[str, str], dict[int, list[str]]] = {
+    ("get", "/api/projects/{project_id}/workflow"): {404: _SNAPSHOT},
+    ("post", "/api/workflow-runs"): {
+        404: [*_SNAPSHOT, "candidate_not_found"],
+        413: ["inputs_too_large", "candidate_too_large"],
+        422: ["unsupported_workflow", "invalid_candidate", "input_mismatch", "invalid_inputs"],
+        429: ["workflow_queue_full"]},
+    ("get", "/api/workflow-runs/{run_id}"): {404: ["workflow_run_not_found"]},
+    ("get", "/api/projects/{project_id}/workflow-runs"): {404: _PROJECT},
     ("post", "/api/runs"): {404: _FILE, 422: ["unsupported_dependency"]},
     ("get", "/api/projects/{project_id}"): {404: _PROJECT},
     ("post", "/api/projects/{project_id}/import"): {404: _PROJECT, 422: ["invalid_import"]},

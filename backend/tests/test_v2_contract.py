@@ -3,6 +3,7 @@ MOCKED Docker, fake Gemini, GitHub and z/OSMF: shapes only, never execution evid
 import json
 from pathlib import Path
 import re
+import time
 from typing import Union
 
 from pydantic import TypeAdapter
@@ -62,6 +63,28 @@ class Recorder:
             elif isinstance(detail, str):
                 assert expect in contract.STRING_ERRORS.get(key, {}), (key, expect, detail)
         return r.json()
+
+
+def workflow_calls(call, monkeypatch):
+    from app.executor import sandbox
+    from tests import workflow_fixture as fx
+    monkeypatch.setattr(sandbox, "run_case", fx.local_python)
+    P = "/api/projects/{project_id}"
+    pid = call("post", "/api/projects", {"name": "workflow"}, expect=201)["id"]
+    files = [{"path": p, "content": c} for p, c in fx.project_files().items()]
+    call("post", P + "/import", {"files": files}, project_id=pid, expect=201)
+    plan = call("get", P + "/workflow", project_id=pid)["plan"]
+    queued = call("post", "/api/workflow-runs", {
+        "project_id": pid, "lane": "modernized", "inputs": fx.SCENARIOS[0]["inputs"],
+        "candidate": {"plan": plan, "modules": fx.python_modules()}}, expect=202)
+    for _ in range(600):
+        run = call("get", "/api/workflow-runs/{run_id}", run_id=queued["id"])
+        if run["status"] not in ("queued", "running"):
+            break
+        time.sleep(0.05)
+    assert run["status"] == "completed", run["steps"]
+    call("get", P + "/workflow-runs", project_id=pid)
+    call("get", "/api/workflow-runs/{run_id}", run_id=999, expect=404)
 
 
 def test_every_route_matches_its_published_contract(api, gemini, github, server, monkeypatch):
@@ -180,6 +203,7 @@ def test_every_route_matches_its_published_contract(api, gemini, github, server,
     call("patch", R, {"test_cases": CASES}, run_id=rid)
     wait(api, rid)
 
+    workflow_calls(call, monkeypatch)
     every = {(m, p) for p, ops in SPEC["paths"].items() for m in ops}
     wait(api, rid)
     now = call("get", R + "/versions", run_id=rid)["current_candidate_sha256"]

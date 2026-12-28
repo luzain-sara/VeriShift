@@ -96,7 +96,7 @@ async def _reply(send, status: int, code: str, message: str, extra: list | None 
 # Operations that spend Gemini quota or download and store a source tree.
 _EXPENSIVE = re.compile(r"/api/(runs|execute|runs/\d+/(repair-proposals|contract-proposals|reverify|translate)|"
                         r"projects/\d+/(import|import-git|import-zosmf)|"
-                        r"deployments/\d+/(approve|executions)|mainframe/jobs)")
+                        r"deployments/\d+/(approve|executions)|mainframe/jobs|workflow-runs)")
 _WINDOW = 60.0
 
 

@@ -162,6 +162,24 @@ CREATE TABLE IF NOT EXISTS deployments (
   created_at TEXT NOT NULL,
   decided_at TEXT
 );
+CREATE TABLE IF NOT EXISTS workflow_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  snapshot_id INTEGER NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
+  lane TEXT NOT NULL,
+  status TEXT NOT NULL,
+  plan TEXT NOT NULL,
+  plan_sha256 TEXT NOT NULL,
+  modules TEXT NOT NULL,
+  candidate_sha256 TEXT,
+  inputs TEXT NOT NULL,
+  inputs_sha256 TEXT NOT NULL,
+  steps TEXT NOT NULL,
+  datasets TEXT NOT NULL,
+  error_code TEXT,
+  created_at TEXT NOT NULL,
+  finished_at TEXT
+);
 CREATE TABLE IF NOT EXISTS mainframe_jobs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   kind TEXT NOT NULL,
@@ -266,6 +284,8 @@ def init_db() -> None:
         c.executescript(SCHEMA)
         migrate(c)
         migrate_v2(c)
+        c.execute("UPDATE workflow_runs SET status = 'incomplete', error_code = 'interrupted' "
+                  "WHERE status IN ('queued', 'running')")
         # One backend process per database: a proposal still "generating" at startup was interrupted.
         c.execute("UPDATE repair_proposals SET status = 'failed', error_code = 'interrupted' "
                   "WHERE status = 'generating'")

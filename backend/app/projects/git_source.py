@@ -15,7 +15,7 @@ import urllib.request
 import zipfile
 import zlib
 
-from .ingest import (ALLOWED_SUFFIXES, MAX_FILE_BYTES, MAX_FILES, MAX_TOTAL_BYTES, ImportRejected, _content_problem,
+from .ingest import (ALLOWED_SUFFIXES, MAX_FILE_BYTES, MAX_FILES, MAX_TOTAL_BYTES, ImportRejected, _content_problem, allowed,
                      normalize_path, printable, validate_files)
 from .net import read_limited
 
@@ -140,7 +140,7 @@ def read_archive(data: bytes, ref: str, subdirectory: str = "") -> dict:
         if stat.S_ISLNK(entry.external_attr >> 16):
             skip(path, "symbolic link")
             continue
-        if not path.casefold().endswith(ALLOWED_SUFFIXES):
+        if not allowed(path):
             skip(path, "not a COBOL source or copybook")
             continue
         try:
