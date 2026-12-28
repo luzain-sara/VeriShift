@@ -25,6 +25,8 @@ export type RunSource =
 export type NewRun = RunSource & {
     name: string;
     test_cases?: TestCase[];
+    /** Only when the user supplies the Python; else it is translated. */
+    python_source?: string;
 };
 
 export class VeriShiftApiClient {
@@ -101,7 +103,9 @@ export class VeriShiftApiClient {
     }
 
     async createRun(run: NewRun): Promise<VerificationRun> {
-        return await this.request('/api/runs', run) as VerificationRun;
+        // The backend records which client sent the run; it does not verify it.
+        return await this.request('/api/runs',
+            { ...run, submitted_from: 'vscode' }) as VerificationRun;
     }
 
     /** Replaces the Python. The backend clears the evidence of the old one. */

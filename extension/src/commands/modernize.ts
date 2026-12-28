@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import { RunSource } from '../api/client';
 import { ApiError } from '../api/request';
 import { TestCase, VerificationRun } from '../models/run';
+import { candidateSha } from '../services/candidate';
 import { ImportPlan, inspectProgram } from '../services/importCobol';
 import { parseTestSuite } from '../services/testSuite';
 import { ProjectFileItem } from '../views/ProjectsProvider';
@@ -110,10 +111,11 @@ async function startRun(
     source: () => Promise<RunSource>,
     created: (run: VerificationRun) => Promise<void> = async () => {}
 ): Promise<void> {
-    const testCases = await chooseTestCases();
-    if (testCases === undefined) {
+    const inputs = await chooseInputs();
+    if (inputs === undefined) {
         return;
     }
+    const { testCases, python } = inputs;
     const name = await vscode.window.showInputBox({
         title: 'Name of the run',
         value: suggestedName,
@@ -130,7 +132,8 @@ async function startRun(
     const run = await context.api.createRun({
         name,
         ...await source(),
-        ...(testCases.length ? { test_cases: testCases } : {})
+        ...(testCases.length ? { test_cases: testCases } : {}),
+        ...(python === undefined ? {} : { python_source: python })
     });
     await context.refresh();
     await created(run);
@@ -158,6 +161,10 @@ async function startRun(
     if (context.followIfActive(run.id, run)) {
         return;
     }
+    if (python !== undefined) {
+        await verifySupplied(context, run.id, python);
+        return;
+    }
     // Never suggest that something is running when nothing is.
     vscode.window.showWarningMessage(
         `Run ${run.id} was saved but not started: this backend ` +
@@ -165,14 +172,50 @@ async function startRun(
     );
 }
 
-/** The test cases, [] to save without any, or undefined when cancelled. */
-async function chooseTestCases(): Promise<TestCase[] | undefined> {
+/** Without a model the backend stores supplied Python and waits to be asked. */
+async function verifySupplied(
+    context: CommandContext,
+    runId: number,
+    python: string
+): Promise<void> {
+    try {
+        await context.api.reverify(runId, candidateSha(python)!);
+    } catch (error) {
+        if (!(error instanceof ApiError) ||
+            (error.status !== 404 && error.status !== 503)) {
+            throw error;
+        }
+        vscode.window.showWarningMessage(
+            `Run ${runId} was saved, but it is NOT verified: ` +
+            (error.status === 404
+                ? 'this backend cannot re-run verification.'
+                : error.message));
+        return;
+    }
+    await context.refresh();
+    context.followIfActive(runId, await context.api.getRun(runId));
+}
+
+interface Inputs {
+    /** Empty to translate without verifying. */
+    testCases: TestCase[];
+    /** Set only when the user supplies the Python. */
+    python?: string;
+}
+
+/** What to submit with the COBOL, or undefined when cancelled. */
+async function chooseInputs(): Promise<Inputs | undefined> {
     const chooseFile = 'Choose a test suite (.json)';
+    const ownPython = 'Verify my own Python';
     const choice = await vscode.window.showQuickPick(
         [
             {
                 label: chooseFile,
                 detail: 'Translate to Python and verify with these test cases'
+            },
+            {
+                label: ownPython,
+                detail: 'No AI: choose a Python file and a test suite'
             },
             {
                 label: 'Save without test cases',
@@ -181,24 +224,41 @@ async function chooseTestCases(): Promise<TestCase[] | undefined> {
         ],
         {
             title: 'Modernize with VeriShift',
-            placeHolder: 'Which test cases should be used?',
+            placeHolder: 'What should be submitted with the COBOL?',
             ignoreFocusOut: true
         }
     );
     if (!choice) {
         return undefined;
     }
-    if (choice.label !== chooseFile) {
-        return [];
+    let python: string | undefined;
+    if (choice.label === ownPython) {
+        const text = await readChosen('Choose the Python to verify',
+            { Python: ['py'] });
+        if (text === undefined) {
+            return undefined;
+        }
+        python = text.replace(/\r\n/g, '\n');
+        if (!python.trim()) {
+            throw new Error('The Python file is empty.');
+        }
+    } else if (choice.label !== chooseFile) {
+        return { testCases: [] };
     }
 
-    const [file] = await vscode.window.showOpenDialog({
-        title: 'Choose a test suite',
-        filters: { 'Test suite': ['json'] }
-    }) ?? [];
-    if (!file) {
-        return undefined;
-    }
-    const bytes = await vscode.workspace.fs.readFile(file);
-    return parseTestSuite(new TextDecoder().decode(bytes));
+    const suite = await readChosen('Choose a test suite',
+        { 'Test suite': ['json'] });
+    return suite === undefined
+        ? undefined
+        : { testCases: parseTestSuite(suite), python };
+}
+
+/** The text of a file the user picks, or undefined when cancelled. */
+async function readChosen(
+    title: string,
+    filters: { [name: string]: string[] }
+): Promise<string | undefined> {
+    const [file] = await vscode.window.showOpenDialog({ title, filters }) ?? [];
+    return file && new TextDecoder().decode(
+        await vscode.workspace.fs.readFile(file));
 }

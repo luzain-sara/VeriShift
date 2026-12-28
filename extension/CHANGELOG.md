@@ -3,6 +3,8 @@
 ## 0.4.0
 
 - Open COBOL and Python side by side; Modernize now sends copybooks too.
+- Modernize can verify your own Python file, without an AI key.
+- Runs are marked as submitted from VS Code (`submitted_from`).
 - Import COBOL Program: preview, find copybooks and copy into the workspace.
 - Compile and run local COBOL with GnuCOBOL (real execution on this computer).
 - Open Assurance Workbench: COBOL, Python and a results panel side by side,
