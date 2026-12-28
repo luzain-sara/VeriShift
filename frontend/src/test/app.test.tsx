@@ -136,7 +136,7 @@ describe("editing and verification", () => {
   it("re-verifies the candidate the reviewer is looking at", async () => {
     const calls = backend({}, { "POST /api/runs/1/reverify": { run_id: 1, candidate_sha256: "cand", reverification: "queued" } });
     open("#/runs/1/evidence");
-    const button = await screen.findByRole("button", { name: "Run Verification" });
+    const button = await screen.findByRole("button", { name: "Re-verify Rule" });
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     await screen.findByText("Verification queued.");

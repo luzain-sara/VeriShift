@@ -43,6 +43,11 @@ export function AnalysisRun({ code, filename, message, stdout }: { code: string;
   );
 }
 
+const lineCount = (r: StageRule) => {
+  const n = r.refs.reduce((sum, x) => sum + x.end_line - x.start_line + 1, 0);
+  return n ? `${n} line${n === 1 ? "" : "s"}` : "";
+};
+
 export function RuleList({ rules, onSelect, selected }: { rules: StageRule[]; selected: string | null; onSelect: (r: StageRule) => void }) {
   // rules join the list one at a time, as in the design; they are all already extracted
   const [shown, setShown] = useState(1);
@@ -56,9 +61,9 @@ export function RuleList({ rules, onSelect, selected }: { rules: StageRule[]; se
     <ul>
       {rules.slice(0, shown).map((r) => (
         <li key={r.id} className="wf-rise">
-          <button aria-pressed={selected === r.id} onClick={() => onSelect(r)} title={r.title}>
+          <button aria-pressed={selected === r.id} onClick={() => onSelect(r)} title={[r.title, ...r.refs.map((x) => `${x.path}:${x.start_line}-${x.end_line}`)].join("\n")}>
             <b>{r.label}</b><span>{r.title}</span>
-            <small>{r.refs.map((x) => `${x.path.split("/").pop()}:${x.start_line}${x.end_line > x.start_line ? `-${x.end_line}` : ""}`).join(", ")}</small>
+            <small>{lineCount(r)}</small>
           </button>
         </li>
       ))}

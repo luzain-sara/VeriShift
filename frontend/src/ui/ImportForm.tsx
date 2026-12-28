@@ -3,6 +3,7 @@ import { Cable, FileUp, GitBranch } from "lucide-react";
 import { api } from "../api/client";
 import type { MainframeStatus } from "../api/types";
 import { errorText } from "../lib/runState";
+import AIFileTree from "../components/kokonutui/ai-file-tree";
 
 type Source = "upload" | "git" | "mainframe";
 export interface Picked { path: string; file: File }
@@ -68,12 +69,22 @@ export function ImportForm({ projectId, onDone, onCancel }: { projectId?: number
   const chooser = useRef<HTMLInputElement>(null);
   const folder = useRef<HTMLInputElement>(null);
   const creating = projectId === undefined;
+  // the picked files join the tree one at a time, as in the design; all of them are imported whatever is shown
+  const [shown, setShown] = useState(0);
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const visible = still ? files.length : Math.min(shown + 1, files.length);
+  useEffect(() => {
+    if (still || shown >= files.length) return;
+    const t = window.setTimeout(() => setShown((n) => n + 1), Math.min(260, 2600 / files.length));
+    return () => clearTimeout(t);
+  }, [shown, files.length, still]);
 
   useEffect(() => { if (source === "mainframe" && !mainframe) api.mainframeStatus().then(setMainframe).catch((e) => setError(errorText(e))); }, [source, mainframe]);
 
   const suggest = (value: string) => { if (value) setName((n) => n || value); };
   const take = (picked: { file: File; path: string }[], root: string) => {
     const sorted = sortPicked(picked);
+    setShown(0);
     setFiles(sorted.accepted);
     setIgnored(sorted.ignored);
     setHidden(sorted.hidden);
@@ -127,14 +138,14 @@ export function ImportForm({ projectId, onDone, onCancel }: { projectId?: number
           onDrop={(e) => { e.preventDefault(); setOver(false); void fromDrop(e.dataTransfer).then((d) => take(d.files, d.root)).catch(() => setError("The dropped items could not be read.")); }}>
           Drop .cbl, .cob or .cpy files or a folder here, or choose files
         </button>
-        <button type="button" className="link" onClick={() => folder.current?.click()}>Choose a folder</button>
+        <button type="button" className="btn ghost" style={{ alignSelf: "flex-start" }} onClick={() => folder.current?.click()}>Choose a folder</button>
         <input ref={chooser} type="file" multiple hidden aria-label="Files" accept=".cbl,.cob,.cpy" onChange={(e) => { take(fromInput(e.target.files), ""); e.target.value = ""; }} />
         <input ref={folder} type="file" multiple hidden aria-label="Folder" {...{ webkitdirectory: "" }} onChange={(e) => {
           take(fromInput(e.target.files), e.target.files?.[0]?.webkitRelativePath.split("/")[0] ?? ""); e.target.value = "";
         }} />
         {files.length > 0 && <>
-          <p className="note">{files.length} to import</p>
-          <ul className="picked" aria-label="Files to import">{files.map((f) => <li key={f.path}>{f.path}<small>{(f.file.size / 1024).toFixed(1)} KB</small></li>)}</ul>
+          <AIFileTree plain title="Project files" className="max-w-none" role="group" aria-label="Files to import"
+            files={files.slice(0, visible).map((f, i) => ({ path: f.path, status: "added" as const, additions: 0, deletions: 0, writing: !still && i === shown && shown < files.length }))} />
         </>}
         {ignored.length > 0 && <>
           <p className="note">{ignored.length} ignored (not COBOL or copybook files)</p>

@@ -9,7 +9,7 @@ import { FailureNote } from "./FailureNote";
 import { StartTranslation } from "./StartTranslation";
 import AITestResults from "../components/kokonutui/ai-test-results";
 import type { TestSuite } from "../components/kokonutui/ai-test-results";
-import { findings, status, VERDICTS } from "../lib/view";
+import { findings, rulesOf, status, VERDICTS } from "../lib/view";
 import { mutationOf, percent } from "../lib/evidence";
 import { verificationOf, situation } from "../lib/runState";
 import { COMPARING, MUTATING, counted, reported, stageOf } from "../lib/live";
@@ -116,7 +116,7 @@ function Verification() {
   const [text, setText] = useState(stored);
   useEffect(() => setText(stored), [run.id, stored]);
   const [error, setError] = useState<string | null>(null);
-  const idle = !s.busy && run.status !== "running" && !s.unsaved;
+  const idle = !s.busy && run.status !== "running" && !s.unsaved && !s.offline;
   const sha = s.view?.candidate_sha256;
   const report = verificationOf(run);
   const current = !!report && run.status === "completed" && !s.view?.stale;
@@ -141,7 +141,8 @@ function Verification() {
     }
   } else for (const c of report?.cases ?? []) put(c.test_case_id, { name: c.test_case_id, status: c.verdict === "match" ? "pass" : "fail",
     error: { message: VERDICTS[c.verdict].label, expected: c.cobol.stdout, received: c.python.stdout } });
-  const suites: TestSuite[] = [...groups].map(([name, tests]) => ({ id: name, name, tests }));
+  const titles = new Map(rulesOf(run).map((r) => [r.id, r.description]));
+  const suites: TestSuite[] = [...groups].map(([id, tests]) => ({ id, name: [id, titles.get(id)].filter(Boolean).join(" "), tests }));
   const mutation = mutationOf(run);
 
   const verify = () => {
@@ -157,7 +158,7 @@ function Verification() {
     <section className="wf-rise" data-active={(!!run.python_source && !mutating) || undefined}>
       <h3>Step 4: Verification</h3>
       <p>Run COBOL and Python on the same inputs and compare them.</p>
-      <button className="as-btn primary wf-wide" aria-label="Verify with these test cases" disabled={!idle || !sha || !text.trim()} onClick={verify}>
+      <button className="as-btn primary wf-wide" disabled={!idle || !sha || !text.trim()} onClick={verify}>
         <Play size={12} />{run.status === "running" ? "Verifying..." : "Run Verification"}
       </button>
       <details className="cases" open={!run.test_cases?.length || undefined}>

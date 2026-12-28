@@ -281,7 +281,7 @@ table.grid td small { display: block; color: var(--color-text-3); font-size: 11p
 .shell .topbar .views { margin: 0; justify-self: center; }
 .shell .top-actions { display: flex; align-items: center; gap: 6px; margin: 0; justify-self: end; }
 .shell .top-actions > .as-avatar { margin-left: 4px; }
-@media (max-width: 1600px) { .shell .as-sandbox, .shell .sim-flag { display: none; } .shell .as-top .as-btn span { display: none; } }
+@media (max-width: 1600px) { .shell .sim-flag { display: none; } .shell .as-top .as-btn span { display: none; } }
 .side-tabs { overflow-x: auto; }
 .side-tabs button { padding-inline: 8px; }
 

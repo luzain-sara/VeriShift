@@ -38,7 +38,11 @@ describe("projects page", () => {
     expect(screen.getByText("Enter a project name.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Folder"), { target: { files: ["repo/src/A.CBL", "repo/copy/B.Cpy", "repo/c.cob", "repo/jcl/RUN.JCL", "repo/README.md", "repo/.git/config"].map(picked) } });
     expect(screen.getByLabelText(/Project name/)).toHaveValue("repo");
-    expect(within(screen.getByRole("list", { name: "Files to import" })).getAllByRole("listitem").map((i) => i.textContent!.replace(/[\d.]+ KB/, ""))).toEqual(["src/A.CBL", "copy/B.Cpy", "c.cob"]);
+    const tree = within(screen.getByRole("group", { name: "Files to import" }));
+    await waitFor(() => expect(tree.getByTitle("c.cob")).toBeInTheDocument());
+    for (const name of ["A.CBL", "B.Cpy"]) expect(tree.getByTitle(name)).toBeInTheDocument();
+    for (const folder of ["src", "copy"]) expect(tree.getByText(folder)).toBeInTheDocument();
+    expect(tree.queryByTitle("RUN.JCL")).toBeNull();
     expect(screen.getByRole("list", { name: "Ignored files" })).toHaveTextContent("jcl/RUN.JCL");
     expect(screen.getByText(/1 files in hidden folders/)).toBeInTheDocument();
     fireEvent.click(create());

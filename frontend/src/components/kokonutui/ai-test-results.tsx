@@ -12,7 +12,7 @@
 
 import { Check, ChevronRight, Minus, RotateCcw, X } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { type ComponentProps, useEffect, useRef, useState } from "react";
+import { type ComponentProps, createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { cn } from "../../lib/utils";
 
 export type TestStatus = "pending" | "running" | "pass" | "fail" | "skip";
@@ -22,6 +22,8 @@ export interface TestCase {
   status: TestStatus;
   /** For a failure: the message, and the values the assertion compared. */
   error?: { message: string; expected?: string; received?: string };
+  /** Local addition: controls shown under a failure. */
+  extra?: ReactNode;
 }
 
 export interface TestSuite {
@@ -42,8 +44,14 @@ export interface AITestResultsProps
   command?: string;
   /** Runs the tests again. Shows a Run again action (⌘↵) once a run ends. */
   onRerun?: () => void;
+  /** Local additions: other words for the results, and the final tick count. */
+  labels?: Partial<typeof WORDS>;
+  slots?: number;
   className?: string;
 }
+
+const WORDS = { passed: "passed", failed: "failed", skipped: "skipped", expected: "+ Expected", received: "− Received", noun: "test", rerun: "Run again" };
+const Words = createContext(WORDS);
 
 const APPLE = /Mac|iPhone|iPad/;
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
@@ -182,9 +190,12 @@ export default function AITestResults({
   suites: suitesProp,
   command = "bun test",
   onRerun,
+  labels,
+  slots: slotsProp,
   className,
   ...props
 }: AITestResultsProps) {
+  const words = { ...WORDS, ...labels };
   const isDemo = suitesProp === undefined;
   const demo = useDemo(isDemo);
   const suites = suitesProp ?? demo.suites;
@@ -201,7 +212,7 @@ export default function AITestResults({
   // The demo only knows its tests as they start, so it reserves the bar.
   const slots = isDemo
     ? DEMO_SUITES.reduce((n, s) => n + s.tests.length, 0)
-    : all.length;
+    : slotsProp ?? all.length;
 
   let state = "passed";
   let headerStatus: TestStatus = "pass";
@@ -214,6 +225,7 @@ export default function AITestResults({
   }
 
   return (
+    <Words.Provider value={words}>
     <MotionConfig reducedMotion="user">
       <div
         data-state={state}
@@ -233,13 +245,13 @@ export default function AITestResults({
               {command}
             </code>
             <span className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11.5px] tabular-nums">
-              <Stat tone="pass">{`${passed} passed`}</Stat>
+              <Stat tone="pass">{`${passed} ${words.passed}`}</Stat>
               {failed > 0 ? (
-                <Stat tone="fail">{`${failed} failed`}</Stat>
+                <Stat tone="fail">{`${failed} ${words.failed}`}</Stat>
               ) : null}
               {skipped > 0 ? (
                 <span className="hidden sm:inline">
-                  <Stat tone="skip">{`${skipped} skipped`}</Stat>
+                  <Stat tone="skip">{`${skipped} ${words.skipped}`}</Stat>
                 </span>
               ) : null}
             </span>
@@ -271,10 +283,11 @@ export default function AITestResults({
         <p aria-live="polite" className="sr-only">
           {running
             ? ""
-            : `${passed} passed, ${failed} failed, ${skipped} skipped`}
+            : `${passed} ${words.passed}, ${failed} ${words.failed}, ${skipped} ${words.skipped}`}
         </p>
       </div>
     </MotionConfig>
+    </Words.Provider>
   );
 }
 
@@ -417,6 +430,7 @@ function Footer({
   onRerun?: () => void;
 }) {
   const mac = useIsMac();
+  const words = useContext(Words);
   const bar = useRef<HTMLDivElement>(null);
   const rerun = useRef(onRerun);
   rerun.current = running ? undefined : onRerun;
@@ -450,7 +464,7 @@ function Footer({
               : `Running ${Math.min(done + 1, total)} of ${total}`}
           </Shimmer>
         ) : (
-          `Ran ${total} ${total === 1 ? "test" : "tests"}${ms ? ` in ${(ms / 1000).toFixed(2)}s` : ""}`
+          `Ran ${total} ${words.noun}${total === 1 ? "" : "s"}${ms ? ` in ${(ms / 1000).toFixed(2)}s` : ""}`
         )}
       </span>
       {onRerun ? (
@@ -462,7 +476,7 @@ function Footer({
           type="button"
         >
           <RotateCcw aria-hidden="true" className="size-3.5" />
-          Run again
+          {words.rerun}
           <span
             aria-hidden="true"
             className="flex h-[18px] items-center rounded-[5px] bg-white px-1 font-sans text-[10.5px] text-zinc-500 shadow-[0_0_0_1px_rgb(0_0_0/0.08),0_1px_0_rgb(0_0_0/0.08)] dark:bg-white/[0.06] dark:text-zinc-400 dark:shadow-[0_0_0_1px_rgb(255_255_255/0.08),inset_0_1px_0_rgb(255_255_255/0.06)] [@media(pointer:coarse)]:hidden"
@@ -539,6 +553,7 @@ function SuiteIcon({ status }: { status: TestStatus }) {
 }
 
 function Suite({ suite }: { suite: TestSuite }) {
+  const words = useContext(Words);
   const failures = suite.tests.filter((t) => t.status === "fail");
   const running = suite.tests.some(
     (t) => t.status === "running" || t.status === "pending"
@@ -553,6 +568,8 @@ function Suite({ suite }: { suite: TestSuite }) {
     status = "running";
   } else if (failures.length > 0) {
     status = "fail";
+  } else if (!passed) {
+    status = "skip";
   }
 
   return (
@@ -585,7 +602,7 @@ function Suite({ suite }: { suite: TestSuite }) {
         <span className="ml-auto shrink-0 text-[11.5px] text-zinc-500 tabular-nums dark:text-zinc-400">
           {failures.length > 0 ? (
             <span className="text-rose-600 dark:text-rose-400">
-              {failures.length} of {suite.tests.length} failed
+              {failures.length} of {suite.tests.length} {words.failed}
             </span>
           ) : (
             `${passed} / ${suite.tests.length}`
@@ -656,12 +673,14 @@ function Test({ test }: { test: TestCase }) {
       {test.status === "fail" && test.error ? (
         <Diff error={test.error} />
       ) : null}
+      {test.status === "fail" ? test.extra : null}
     </li>
   );
 }
 
 /** The assertion, then what it expected against what it got. */
 function Diff({ error }: { error: NonNullable<TestCase["error"]> }) {
+  const words = useContext(Words);
   return (
     <div className="mr-2 mb-2 ml-5 overflow-hidden rounded-xl bg-zinc-50 font-mono text-[11.5px] leading-[19px] ring-1 ring-black/[0.04] dark:bg-zinc-950 dark:ring-white/[0.05]">
       <p className="break-words px-3 pt-2 pb-1.5 text-zinc-600 dark:text-zinc-300">
@@ -670,7 +689,7 @@ function Diff({ error }: { error: NonNullable<TestCase["error"]> }) {
       {error.expected === undefined ? null : (
         <p className="flex gap-3 bg-gradient-to-r from-emerald-500/[0.12] to-transparent px-3 dark:from-emerald-400/[0.14]">
           <span className="w-20 shrink-0 text-emerald-700 dark:text-emerald-400">
-            + Expected
+            {words.expected}
           </span>
           <span className="min-w-0 whitespace-pre-wrap text-zinc-900 [overflow-wrap:anywhere] dark:text-zinc-100">
             {error.expected}
@@ -680,7 +699,7 @@ function Diff({ error }: { error: NonNullable<TestCase["error"]> }) {
       {error.received === undefined ? null : (
         <p className="mb-2 flex gap-3 bg-gradient-to-r from-rose-500/[0.12] to-transparent px-3 dark:from-rose-400/[0.14]">
           <span className="w-20 shrink-0 text-rose-700 dark:text-rose-400">
-            − Received
+            {words.received}
           </span>
           <span className="min-w-0 whitespace-pre-wrap text-zinc-900 [overflow-wrap:anywhere] dark:text-zinc-100">
             {error.received}

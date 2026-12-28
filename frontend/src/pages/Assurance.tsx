@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from "react";
-import { Activity, AlertTriangle, Check, ChevronDown, ChevronRight, ExternalLink, Filter, Info, Pencil, Printer, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, ExternalLink, Filter, Info, Pencil, Printer, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { useStore } from "../state/store";
 import { cobolLocation, VERDICTS } from "../lib/view";
 import { moduleLine, modulesOf } from "../lib/bundle";
 import { useRuleCases, type StageRule } from "../lib/analysis";
-import { AddCase, Proposals, Repair } from "../ide/SidePanel";
+import { Repair } from "../ide/SidePanel";
+import { MutationCards } from "./MutationCards";
 import { go } from "../nav";
-import { gapRows, mutationOf, percent } from "../lib/evidence";
 import { verificationOf } from "../lib/runState";
 import { useGoto } from "../ide/useGoto";
 import "../styles/assurance.css";
@@ -28,9 +28,8 @@ export function Assurance() {
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState("");
   const [menu, setMenu] = useState(false);
-  const [open, setOpen] = useState(false);
 
-  const v = verificationOf(run), m = mutationOf(run), c = m?.completeness;
+  const v = verificationOf(run);
   const { rules, linked: linkedCases } = useRuleCases(run);
   const badOf = (id: string) => linkedCases(id).filter((x) => x.verdict !== "match").length;
   const failed = (r: StageRule) => badOf(r.id) > 0;
@@ -55,7 +54,6 @@ export function Assurance() {
     .sort((a, b) => (failedFirst ? badOf(b.id) - badOf(a.id) : 0));
   const failing = rules.filter(failed).length;
   const pct = results.length ? Math.floor((matched / results.length) * 100) : 0;
-  const gaps = gapRows(run).filter((g) => !chosen || !g.mutant.rule_ids.length || g.mutant.rule_ids.includes(chosen.id));
   const idle = !s.busy && !s.unsaved && run.status !== "running";
   const canVerify = idle && !!run.python_source && !!run.test_cases?.length;
   const proposed = s.session!.repairs.find((r) => r.status === "proposed");
@@ -180,27 +178,7 @@ export function Assurance() {
           </div>
         )}
 
-        <section className="as-card">
-          <button className="as-mutation" aria-expanded={open} onClick={() => setOpen(!open)}>
-            <Activity size={14} /><b>Mutation Testing:</b>
-            {m ? <>
-              <span>{`${c?.planned ?? m.total} mutants generated · ${m.killed} killed${m.score !== null ? ` (${percent(m.score)})` : ""} · ${m.survived} survived${!c ? " · completeness not recorded" : !c.complete ? " · PARTIAL analysis" : ""}`}</span>
-              <span className="as-bar short"><i style={{ width: `${(m.score ?? 0) * 100}%` }} /></span>
-              <span>{gaps[0] ? <>Surviving mutant: <code>{gaps[0].mutant.description}</code></> : "No survivors"}</span>
-            </> : <span>No mutation report.</span>}
-            <ChevronRight className="as-chevron" size={14} />
-          </button>
-          {open && <div className="as-mutants">
-            {c && <p>Planned {c.planned}, evaluated {c.evaluated}, timeout {c.timeout}, invalid {c.invalid}, inconclusive {c.inconclusive}, untested {c.untested}, not rescored {c.not_rescored}; score over {c.score_denominator}.</p>}
-            {m?.mutants.map((x) => <p key={x.id}><b>{x.id}</b><button className="link" onClick={() => goto.python(x.line, "/assurance")}>{x.description}</button><span className={`as-chip ${x.status === "killed" ? "ok" : "warn"}`}>{x.status}</span>{gaps.find((g) => g.mutant.id === x.id)?.reason && <span>{gaps.find((g) => g.mutant.id === x.id)!.reason}</span>}</p>)}
-            <p>A surviving mutant is a gap in the tests, not a confirmed defect.</p>
-            <div className="as-actions">
-              <button className="as-btn" disabled={!canVerify} title="Mutation testing runs as part of verification" onClick={() => void s.actions.reverify()}>Run mutation testing</button>
-              <button className="as-btn" disabled={!idle || !m} onClick={() => void s.actions.proposeTests()}>Generate targeted tests</button>
-            </div>
-            {v && <div className="side-body"><Proposals /><AddCase /></div>}
-          </div>}
-        </section>
+        <MutationCards key={run.id} />
 
         <h2 className="as-h2">Differential Evidence &amp; Test Cases Explorer</h2>
         <div className="as-tools">

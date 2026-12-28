@@ -225,7 +225,7 @@ export interface RepairProposal {
   diff: string | null; error_code: string | null; model: string | null;
   verification_after: { status: string; execution_mode?: string | null; total?: number | null; matched?: number | null } | null;
 }
-export interface TestProposal { test_case: Partial<TestCase> & Record<string, unknown>; rationale: string[]; target_mutant_ids: string[]; expected_source: string; status: string }
+export interface TestProposal { test_case: Partial<TestCase> & Record<string, unknown>; rationale: string[]; target_mutant_ids: string[]; expected?: Record<string, string> | null; expected_source: string; status: string }
 export interface SourceRef { path: string; start_line: number; end_line: number }
 export interface RunRule {
   rule_id: string | null; description: unknown; expected_behavior: unknown; extraction: string; reference_status: string;

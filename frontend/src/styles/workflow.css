@@ -10,7 +10,7 @@
 .wf-modes button { display: flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 6px; }
 .wf-modes button[aria-pressed="true"] { background: var(--color-bg); color: var(--color-text); }
 .wf-modes button:disabled { opacity: 0.45; }
-.wf-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: none; padding: 0 14px 8px; }
+.wf-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: none; padding: 0 14px 8px; max-height: 66px; overflow-y: auto; }
 .wf-chips button { flex: none; padding: 3px 9px; border: 1px solid var(--color-line); border-radius: 6px; font-size: 11px; transition: background-color 200ms; }
 .wf-chips button[aria-pressed="true"] { background: color-mix(in oklab, var(--color-warn) 18%, transparent); }
 .wf .editors .ed { animation: wf-in 500ms var(--ease) both; }

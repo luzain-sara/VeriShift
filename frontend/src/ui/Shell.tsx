@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ChevronDown, FlaskConical, GitBranch, GitCommitHorizontal, PanelBottom, PanelLeft, PanelRight, Play, Settings2, Square } from "lucide-react";
+import { ChevronDown, GitBranch, GitCommitHorizontal, PanelBottom, PanelLeft, PanelRight, Play, Settings2, Square } from "lucide-react";
 import { Mark, Wordmark } from "./Brand";
 import { ThemeToggle } from "./ThemeToggle";
 import { ViewTabs } from "./ViewTabs";
@@ -52,14 +52,16 @@ export function Shell({ path, projectId, children }: { path: string; projectId: 
     if (m === "project" && menu !== m) api.projects().then(setProjects).catch(() => setProjects([]));
     setMenu(menu === m ? null : m);
   };
-  const assurance = path === "/assurance";
   const run = s.run;
   const converted = !!run?.python_source?.trim();
   const candidate = run ? `v${run.candidate_version ?? 1} ${s.view?.candidate_sha256?.slice(0, 8) ?? "no candidate"}` : "";
   const name = run?.name ?? opened ?? "Projects";
   const file = (code && s.active.replace(/^[a-z]+\//, "")) || (run?.module_path ?? "");
   const language = file.endsWith(".py") ? "Python" : file.endsWith(".json") ? "JSON" : "COBOL";
-  const sandbox = s.offline ? "Backend unreachable" : !s.health ? "Connecting" : s.health.docker.available ? "Sandbox: Docker" : "Sandbox: Docker unavailable";
+  // availability as the health endpoint last reported it; it does not say that a container is running
+  const docker = s.offline ? "unknown" : !s.health ? "checking" : s.health.docker.available ? "connected" : "unavailable";
+  const sandbox = { unknown: "Docker status unknown", checking: "Checking Docker", connected: "Docker connected", unavailable: "Docker unavailable" }[docker];
+  const dockerStatus = <span className="as-sandbox" role="status" data-state={docker} title={s.offline ? "The backend cannot be reached." : s.health?.docker.detail}><i aria-hidden="true" />{sandbox}</span>;
   const stages = code && run ? pipelineStages(run, s.session?.decision ?? null) : null;
   const now = stages?.find((x) => x.state !== "completed");
   const person = s.reviewer.trim() || "Local reviewer";
@@ -98,10 +100,8 @@ export function Shell({ path, projectId, children }: { path: string; projectId: 
           </div>
           <ViewTabs route={path + query} views={views} badge={issues > 0 && <span className="as-chip bad"> {issues} Issues</span>} />
           <div className="top-actions">
-            <span className="as-sandbox" data-off={s.offline || !s.health?.docker.available} title={s.health?.docker.detail}>{sandbox}</span>
+            {dockerStatus}
             {cancel}
-            {(run || source) && <button title={blocked ?? "Run the current candidate and tests again"} aria-label="Run Verification" className={code ? "as-btn" : "as-btn primary"} disabled={!!blocked} onClick={verify}><Play size={12} />{code ? "Run Verification" : "Run Full Verification"}</button>}
-            {run && (assurance || converted) && <button title="Mutation testing runs as part of verification" aria-label="Run Mutation Testing" className="as-btn" disabled={!!blocked} onClick={verify}><FlaskConical size={13} /><span>Run Mutation Testing</span></button>}
             <ThemeToggle />
             {code && (run || source) && panels}
             {code ? settings : <div className="menu-wrap">{settingsMenu}</div>}
@@ -125,7 +125,7 @@ export function Shell({ path, projectId, children }: { path: string; projectId: 
           </div>
           <ViewTabs route={path + query} views={views} />
           <div className="top-actions">
-            <span className="sim-flag" title={s.health?.docker.detail}>{sandbox}</span>
+            {dockerStatus}
             {cancel}
             {run && <button className="btn small" disabled={!!blocked} title={blocked ?? undefined} onClick={verify}><Play size={12} />{run.verification && !s.view?.stale ? "Re-verify" : "Verify"}</button>}
             {run && <button className="btn small ghost" disabled={!!blocked} title="Mutation testing runs as part of verification" onClick={verify}>Mutation test</button>}
