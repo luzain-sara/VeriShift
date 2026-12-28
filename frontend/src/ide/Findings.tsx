@@ -38,7 +38,8 @@ export function Findings() {
   return (
     <div className={s.view?.stale ? "is-stale" : ""}>
       <h3>Behavior differences and errors</h3>
-      {!f.failed.length && <p className="note">{s.run?.verification ? "No differences in the recorded cases. This does not prove equivalence." : "Nothing has been verified yet."}</p>}
+      {f.notExecuted > 0 && <p className="note tone-warn">{f.notExecuted} test case{f.notExecuted === 1 ? " was" : "s were"} not executed, so nothing was compared for {f.notExecuted === 1 ? "it" : "them"}.</p>}
+      {!f.failed.length && !f.notExecuted && <p className="note">{s.run?.verification ? "No differences in the recorded cases. This does not prove equivalence." : "Nothing has been verified yet."}</p>}
       {f.failed.map((c) => (
         <button key={c.test_case_id} className="finding bad" onClick={() => s.set({ selectedCase: c.test_case_id, bottom: "output", bottomOpen: true })}>
           <b>{c.test_case_id}: {VERDICTS[c.verdict].label}</b>

@@ -1,6 +1,6 @@
 import json
 from datetime import datetime, timezone
-from typing import Annotated, Callable, Optional
+from typing import Annotated, Callable, Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Path, Query, Response
 from fastapi.responses import JSONResponse
@@ -69,6 +69,8 @@ class NewRun(RunCreate):
     project_id: Optional[int] = Field(default=None, ge=1, le=project_store.MAX_ID)
     snapshot_id: Optional[int] = Field(default=None, ge=1, le=project_store.MAX_ID)
     module_path: Optional[str] = None
+    submitted_from: Optional[Literal["studio", "github", "vscode"]] = Field(
+        default=None, description="which client created the run; recorded as reported, not verified")
 
     @model_validator(mode="after")
     def _one_source(self):
@@ -245,12 +247,13 @@ def create_run(body: NewRun, background: BackgroundTasks):
             d["cobol_source"], source_map = _module_source(c, d["project_id"], d["snapshot_id"], d["module_path"])
         cur = c.execute(
             "INSERT INTO runs (name, cobol_source, business_rules, test_cases, unsupported_constructs, "
-            "created_at, project_id, snapshot_id, module_path, source_map) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "created_at, project_id, snapshot_id, module_path, source_map, submitted_from) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (d["name"], d["cobol_source"],
              *(json.dumps(d[k]) if d[k] is not None else None
                for k in ("business_rules", "test_cases", "unsupported_constructs")),
              db.now(), d["project_id"], d["snapshot_id"], d["module_path"],
-             json.dumps(source_map) if source_map is not None else None))
+             json.dumps(source_map) if source_map is not None else None, d["submitted_from"]))
         run_id = cur.lastrowid
         if d["python_source"] is not None:
             _set(c, run_id, {"python_source": d["python_source"]}, origin="supplied")

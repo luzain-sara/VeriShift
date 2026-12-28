@@ -131,8 +131,8 @@ def main() -> int:
                     source = source.replace('amount > Decimal("500.00")', 'amount >= Decimal("500.00")')
                 page.get_by_label("Run name").fill(f"{stem}{' defect' if defect else ''}")
                 page.get_by_label("Test cases (required)").fill((BANK / "suites" / f"{stem}.json").read_text("utf-8"))
-                page.get_by_label("Python candidate (optional").fill(source)
-                page.get_by_role("button", name="Start modernization").click()
+                page.get_by_label("Python candidate (required)").fill(source)
+                page.get_by_role("button", name="Create verification run").click()
                 page.wait_for_url("**run=*")
                 return int(page.url.split("run=")[1])
 
@@ -274,6 +274,75 @@ def main() -> int:
                 expect(page.get_by_text("Behavioral verification complete:")).to_be_visible()
                 return "project and run switching keep their own results"
 
+            def reject():
+                open_review()
+                page.get_by_role("button", name="Reject", exact=True).click()
+                expect(status()).to_have_text("Rejected")
+                view = api(f"/api/runs/{state['run']}/evidence")
+                assert view["acceptance"]["verified_acceptance"] is False, view["acceptance"]
+                return "rejected is not verified acceptance"
+
+            def views_and_menus():
+                page.goto(f"{base}/overview?project={state['project']}")
+                page.get_by_text("Dependencies, runs, checkpoints and import").click()
+                expect(page.get_by_role("table", name="Dependencies")).to_be_visible()
+                page.goto(f"{base}/workspace?run={state['run']}")
+                terminal = page.get_by_label("Terminal command")
+                terminal.fill("status")
+                terminal.press("Enter")
+                expect(page.get_by_text(f"run {state['run']}: completed")).to_be_visible()
+                page.get_by_role("button", name="Settings").click()
+                page.get_by_label("Wrap long lines").click()
+                page.get_by_role("button", name="Settings").click()
+                page.get_by_role("button", name="Account").click()
+                expect(page.get_by_role("menuitem", name="All projects")).to_be_visible()
+                expect(page.get_by_text("Sign out")).to_have_count(0)  # there is no sign-in to sign out of
+                page.get_by_role("menuitem", name="All projects").click()
+                page.wait_for_url("**/projects")
+                return "dependencies, terminal, settings and account menu work"
+
+            def started(run):
+                page.get_by_role("button", name="Verify with these test cases").click()
+                for _ in range(600):
+                    status_now = api(f"/api/runs/{run}")["status"]
+                    if status_now != "pending":
+                        break
+                    time.sleep(0.1)
+                assert status_now == "running", f"the run was not observed running: {status_now}"
+
+            def refresh_and_switch_while_running():
+                other = state["run"]  # a finished run to switch to
+                run = create_run("acctpost")
+                started(run)
+                page.reload()
+                expect(page.get_by_role("button", name="Cancel run")).to_be_visible()
+                page.goto(f"{base}/workspace?run={other}")
+                expect(page.get_by_text("Behavioral verification complete:")).to_be_visible()
+                expect(page.get_by_role("button", name="Cancel run")).to_have_count(0)
+                page.goto(f"{base}/workspace?run={run}")
+                expect(page.get_by_text("Behavioral verification complete:")).to_be_visible(timeout=slow)
+                state["run"] = run
+                return "progress survived a reload; the other run kept its own state"
+
+            def restart_while_running():
+                nonlocal backend
+                run = create_run("acctpost")
+                started(run)
+                quiet[0] = True
+                backend.kill()
+                backend.wait(20)
+                backend = start_backend()
+                wait_for(f"http://127.0.0.1:{API}/api/health")
+                after = api(f"/api/runs/{run}")
+                assert after["status"] == "failed", after["status"]
+                page.reload()
+                expect(page.get_by_text("Interrupted by a backend restart").first).to_be_visible()
+                state["run"] = run
+                open_review()
+                expect(accept()).to_be_disabled()
+                quiet[0] = False
+                return "the interrupted run is failed, explained and cannot be accepted"
+
             def backend_down():
                 nonlocal backend
                 quiet[0] = True
@@ -293,7 +362,9 @@ def main() -> int:
                     ("re-verify then re-approve", reverify_needs_new_approval),
                     ("409 on a stale screen", stale_screen_conflict), ("edit invalidates approval", edit_invalidates),
                     ("defective candidate", defect), ("verify INTPOST and test proposals", second_program),
-                    ("switch projects and runs", switching), ("backend outage", backend_down)]:
+                    ("switch projects and runs", switching), ("reject", reject), ("views and menus", views_and_menus),
+                    ("refresh and switch while running", refresh_and_switch_while_running),
+                    ("restart while running", restart_while_running), ("backend outage", backend_down)]:
                 check(name, action)
             browser.close()
     finally:

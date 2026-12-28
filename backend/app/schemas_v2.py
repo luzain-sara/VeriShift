@@ -37,11 +37,12 @@ class Run(schemas.Run):
     module_path: Optional[str] = None
     source_map: Optional[list[dict]] = None  # line ranges of cobol_source -> snapshot files
     candidate_version: Optional[int] = None
+    submitted_from: Optional[str] = None  # client-reported; left out when the client did not say
 
     @model_serializer(mode="wrap")
     def _omit_for_single_source_runs(self, handler):
         data = handler(self)
-        for name in ("trust", "source_files"):
+        for name in ("trust", "source_files", "submitted_from"):
             if getattr(self, name) is None:
                 data.pop(name, None)
         if self.project_id is None:

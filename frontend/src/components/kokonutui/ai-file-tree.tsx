@@ -17,6 +17,7 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  X,
 } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { type ComponentProps, createContext, useContext, useEffect, useRef, useState } from "react";
@@ -45,10 +46,13 @@ export interface AIFileTreeProps
   /** Local additions: a plain listing of a project, without change counts. */
   title?: string;
   plain?: boolean;
+  /** Local addition: offers to take a file out of the listing. */
+  onRemove?: (path: string) => void;
   className?: string;
 }
 
 const Plain = createContext(false);
+const Remove = createContext<((path: string) => void) | undefined>(undefined);
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 const INDENT = 14;
@@ -289,6 +293,7 @@ export default function AIFileTree({
   onSelect,
   title = "Changed files",
   plain = false,
+  onRemove,
   className,
   ...props
 }: AIFileTreeProps) {
@@ -314,6 +319,7 @@ export default function AIFileTree({
 
   return (
     <Plain.Provider value={plain}>
+    <Remove.Provider value={onRemove}>
     <MotionConfig reducedMotion="user">
       <div
         data-state={writing ? "writing" : "done"}
@@ -388,6 +394,7 @@ export default function AIFileTree({
         </p>
       </div>
     </MotionConfig>
+    </Remove.Provider>
     </Plain.Provider>
   );
 }
@@ -525,13 +532,15 @@ function File({
   const { file } = node;
   const badge = BADGE[file.status];
   const plain = useContext(Plain);
+  const remove = useContext(Remove);
   const { Icon, tint } = iconOf(node.name);
   return (
-    <motion.li {...rowEnter} className="list-none overflow-hidden">
+    <motion.li {...rowEnter} className="relative list-none overflow-hidden">
       <button
         aria-current={selected ? "true" : undefined}
         className={cn(
           "relative isolate flex h-7 w-full items-center gap-1.5 overflow-hidden rounded-lg pr-2 text-left text-[13px] outline-hidden transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-violet-500/40",
+          remove && "pr-8",
           selected
             ? "bg-violet-500/[0.08] text-zinc-950 ring-1 ring-violet-500/15 ring-inset dark:bg-violet-400/[0.12] dark:text-white dark:ring-violet-400/20"
             : "text-zinc-600 hover:bg-zinc-50 dark:text-zinc-400 dark:hover:bg-white/[0.04]"
@@ -574,6 +583,16 @@ function File({
           {badge.letter}
         </span>
       </button>
+      {remove ? (
+        <button
+          aria-label={`Remove ${file.path}`}
+          className="absolute top-1 right-1.5 flex size-5 items-center justify-center rounded-md text-zinc-400 outline-hidden hover:bg-zinc-100 hover:text-zinc-700 focus-visible:ring-2 focus-visible:ring-violet-500/40 dark:hover:bg-white/[0.08] dark:hover:text-zinc-200"
+          onClick={() => remove(file.path)}
+          type="button"
+        >
+          <X aria-hidden="true" className="size-3" />
+        </button>
+      ) : null}
     </motion.li>
   );
 }

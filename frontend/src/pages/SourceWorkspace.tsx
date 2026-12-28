@@ -13,6 +13,7 @@ import { Tree } from "../ide/Explorer";
 import { Terminal } from "../ide/BottomPanel";
 import type { SideTab } from "../state/store";
 import { Splitter, useSize } from "../ui/Splitter";
+import { RunForm, type RunMode } from "../ui/RunForm";
 import "../styles/workflow.css";
 
 export function SourceWorkspace({ projectId }: { projectId: number }) {
@@ -32,6 +33,7 @@ export function SourceWorkspace({ projectId }: { projectId: number }) {
   const [rule, setRule] = useState<{ id: string; path: string; from: number; to: number; n: number } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [mode, setMode] = useState<RunMode>("modernize");
   const [bottom, setBottom] = useSize("vs.bottom", () => window.innerHeight * 0.18, 90, 480);
   useEffect(() => { markOpened(projectId); }, [projectId]);
 
@@ -120,6 +122,7 @@ export function SourceWorkspace({ projectId }: { projectId: number }) {
         </div>
         <div className="side-body" ref={pane}>{s.side !== "actions" ? <p className="note">Nothing to show until the repository is converted.</p> : <div className="wf-steps">
           <Ingested files={source.files.length} lines={lines} />
+          {source.origins.slice(-1).map((o) => <p key={o.commit_sha} className="note">From <a href={`${o.repository}/tree/${o.commit_sha}`} target="_blank" rel="noreferrer">{o.repository.replace("https://github.com/", "")}</a> at {o.commit_sha.slice(0, 8)} ({o.ref}){o.skipped_count ? `; ${o.skipped_count} other files not imported` : ""}.</p>)}
           {entry && <Extraction rules={rules} reading={reading} error={error} notes={[...new Set(analyses.flatMap((a) => a.report.limitations))]} selected={rule?.id ?? null} onSelect={select} onAgain={again} active={reading} />}
           {!source.entries.length && !entry && (
             <section>
@@ -148,13 +151,24 @@ export function SourceWorkspace({ projectId }: { projectId: number }) {
                   </label>
                 </div>
               )}
-              <p>Ready for Python translation.</p>
+              <div className="wf-modes" role="group" aria-label="Mode">
+                <button type="button" aria-pressed={mode === "modernize"} onClick={() => setMode("modernize")}>Modernize and verify</button>
+                <button type="button" aria-pressed={mode === "existing"} onClick={() => setMode("existing")}>Verify existing Python</button>
+              </div>
+              <p>{!module.supported ? "This program cannot be converted or verified yet." : mode === "modernize" ? "Ready for Python translation." : "Ready for your Python candidate."}</p>
               <p className="note">Scope: {used.join(", ")}.</p>
+              {analysis.deps.edges.some((e) => used.includes(e.from)) && <ul className="plain" aria-label="Module dependencies">
+                {analysis.deps.edges.filter((e) => used.includes(e.from)).map((e) => <li key={`${e.from}:${e.line}:${e.name}`} className={e.status === "resolved" ? "" : "tone-bad"}>
+                  {e.kind.toUpperCase()} {e.name}: {e.status === "resolved" ? e.to.join(", ") : e.status} <small>({e.from}:{e.line})</small>
+                </li>)}
+              </ul>}
               {outside.length > 0 && <p className="note tone-warn">Not in this conversion: {outside.join(", ")}.</p>}
               {module.issues.map((i) => <p key={i.code + i.line} className={`note ${i.blocking ? "tone-bad" : ""}`}>{i.path}:{i.line} {i.message}</p>)}
-              {noTranslator && <p className="note tone-bad" role="alert">The backend has no translator: {SETUP}.</p>}
+              {mode === "modernize" && noTranslator && <p className="note tone-bad" role="alert">The backend has no translator: {SETUP}.</p>}
               {failed && <p className="note tone-bad" role="alert">{failed}</p>}
-              <button className="as-btn primary wf-wide" disabled={sending || !module.supported || noTranslator} onClick={() => void convert()}>{sending ? "Converting..." : "Convert Repository to Python"}</button>
+              {mode === "modernize"
+                ? <button className="as-btn primary wf-wide" disabled={sending || !module.supported || noTranslator} onClick={() => void convert()}>{sending ? "Converting..." : "Convert Repository to Python"}</button>
+                : module.supported && <RunForm key={entry} only="existing" project={{ id: projectId, snapshot: source.snapshot, module: entry! }} />}
             </section>
           )}
         </div>}</div></div>
