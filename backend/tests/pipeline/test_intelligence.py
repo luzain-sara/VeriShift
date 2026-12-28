@@ -76,8 +76,9 @@ def test_missing_python_mapping_explicitly_flagged():
 def test_invalid_mapping_is_rejected():
     data = payload()
     data['rules'][0]['cobol_lines'] = [999]
+    still_wrong = {'rules': [{'id': 'R1', 'cobol_lines': [999], 'python_lines': [1]}]}
     with pytest.raises(IntelligenceError) as caught:
-        modernize('source', ProtocolSpec(), [], gemini=ScriptedGemini([data]), budget=Budget())
+        modernize('source', ProtocolSpec(), [], gemini=ScriptedGemini([data, still_wrong]), budget=Budget())
     assert caught.value.code == 'source_mapping'
 
 

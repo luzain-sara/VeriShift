@@ -68,12 +68,94 @@ def modules(bill=BILL, penalty=PENALTY):
     (changed(modules=modules(penalty="import bill\n" + PENALTY)), "module_dependencies"),
     (changed(modules=modules(bill="import requests\n" + BILL)), "candidate_dependency"),
     (changed(rules=[translation()["rules"][0] | {"cobol_lines": [1, len(linked().splitlines())]}]), "source_mapping"),
-    (changed(rules=[translation()["rules"][0] | {"python_lines": [99]}]), "source_mapping"),
+    (changed(rules=[translation()["rules"][0] | {"python_first": "no such line"}]), "source_mapping"),
 ])
 def test_a_translation_that_does_not_correspond_is_refused(answer, code):
     with pytest.raises(IntelligenceError) as refused:
         translate(answer)
     assert refused.value.code == code
+
+
+class Answers(Model):
+    """Gives the translation first, then each correction in turn."""
+    def __init__(self, *answers):
+        super().__init__(None)
+        self.answers = list(answers)
+
+    def _generate(self, **kw):
+        self.answer = self.answers.pop(0)
+        return super()._generate(**kw)
+
+
+def anchors(**lines):
+    rule = translation()["rules"][0]
+    return {"rules": [{"id": rule["id"], "cobol_lines": rule["cobol_lines"],
+                       "python_lines": [2]} | lines]}
+
+
+BAD_ANCHOR = changed(rules=[translation()["rules"][0] | {"python_first": "return 0  # not in the module"}])
+
+
+def test_the_model_is_given_the_line_numbers():
+    prompt = translate(translation())[1]
+    first = linked().splitlines()[0]
+    assert json.dumps(f"1| {first}")[1:-1] in prompt and "do not count lines yourself" in prompt
+
+
+def test_an_invalid_line_reference_is_corrected_once():
+    model = Answers(BAD_ANCHOR, anchors())
+    result = modernize(linked(), GenericProtocol(), [], gemini=model.gateway(), budget=Budget())
+    good = translate(translation())[0]
+    assert result.candidate == good.candidate and result.rules == good.rules
+    assert any("corrected by a second model request" in note for note in result.uncertainties)
+    assert len(model.prompts) == 2 and "not in the module" in model.prompts[1] and "1| " in model.prompts[1]
+
+
+@pytest.mark.parametrize("correction", [
+    anchors(python_lines=[98]), anchors(python_lines=[]), anchors(id="another-rule"),
+    anchors(cobol_lines=[2, 1]), {"rules": []},
+])
+def test_a_correction_that_is_still_invalid_is_refused(correction):
+    model = Answers(BAD_ANCHOR, correction)
+    with pytest.raises(IntelligenceError) as refused:
+        modernize(linked(), GenericProtocol(), [], gemini=model.gateway(), budget=Budget())
+    assert refused.value.code == "source_mapping" and len(model.prompts) == 2
+
+
+def test_a_correction_without_budget_keeps_the_first_refusal():
+    model = Answers(BAD_ANCHOR)
+    with pytest.raises(IntelligenceError) as refused:
+        modernize(linked(), GenericProtocol(), [], gemini=model.gateway(), budget=Budget(max_api_calls=1))
+    assert refused.value.code == "source_mapping" and len(model.prompts) == 1
+
+
+def test_a_single_program_reference_is_corrected_too():
+    rule = {"id": "R1", "description": "Synthetic.", "cobol_lines": [999], "python_lines": [1],
+            "condition": "none", "expected_behavior": "preserve"}
+    model = Answers({"explanation": "Synthetic.", "candidate": "print(1)\n", "rules": [rule]},
+                    {"rules": [{"id": "R1", "cobol_lines": [1], "python_lines": [1]}]})
+    result = modernize(PENALTY_COBOL, GenericProtocol(), [], gemini=model.gateway(), budget=Budget())
+    assert result.rules[0].cobol_lines == (1,) and len(model.prompts) == 2
+
+
+REPEATED = PENALTY + "\n\ndef unused():\n    return 500 if days > 30 else 0\n"
+
+
+def test_the_server_finds_the_quoted_lines_whatever_numbers_the_model_gave():
+    wrong = changed(rules=[translation()["rules"][0] | {"python_lines": [1]}])
+    result, _ = translate(wrong)
+    [rule] = result.rules
+    assert [result.candidate.splitlines()[n - 1] for n in rule.python_lines] == ["    return 500 if days > 30 else 0"]
+    assert not any("second model request" in note for note in result.uncertainties)
+
+
+@pytest.mark.parametrize("first", ["return 500 if days > 30 else 0", "no such line", ""])
+def test_an_ambiguous_or_missing_quote_is_corrected_once_never_guessed(first):
+    rule = translation()["rules"][0] | {"python_first": first, "python_last": first, "python_lines": [1]}
+    answer = changed(modules=modules(penalty=REPEATED), rules=[rule])
+    model = Answers(answer, anchors(python_lines=[2]))
+    result = modernize(linked(), GenericProtocol(), [], gemini=model.gateway(), budget=Budget())
+    assert len(model.prompts) == 2 and any("second model request" in note for note in result.uncertainties)
 
 
 def test_a_single_program_is_translated_as_before():

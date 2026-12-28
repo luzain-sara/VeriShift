@@ -86,7 +86,8 @@ def translation():
     cobol_line = next(n for n, line in enumerate(linked().splitlines(), 1) if "IF DAYS-LATE > 30" in line)
     return {"explanation": "Synthetic, not real Gemini output.",
             "modules": [{"path": "bill.py", "source": BILL}, {"path": "penalty.py", "source": PENALTY}],
-            "rules": [{"id": "R-LATE", "description": "late fee", "cobol_lines": [cobol_line], "python_lines": [2],
+            "rules": [{"id": "R-LATE", "description": "late fee", "cobol_lines": [cobol_line], "python_lines": [],
+                       "python_first": PENALTY.splitlines()[1], "python_last": PENALTY.splitlines()[1],
                        "condition": "days > 30", "expected_behavior": "500", "boundaries": ["days = 30"]}]}
 
 

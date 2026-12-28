@@ -257,6 +257,64 @@ def validate_candidate(candidate: str, protocol: ProtocolSpec) -> None:
             raise IntelligenceError("candidate_dependency", "Dynamic code execution is unsupported in candidates.")
 
 
+NUMBERED = (" Every line of cobol_source starts with its line number and '| '. The number is not part of the "
+            "source. Take cobol_lines from these numbers; do not count lines yourself.")
+ANCHORS_CORRECTED = ("Rule line references were invalid at first and were corrected by a second model request; "
+                     "review them.")
+
+
+def _numbered(text: str) -> str:
+    return "\n".join(f"{number}| {line}" for number, line in enumerate(text.splitlines(), 1))
+
+
+class RuleAnchor(Contract):
+    id: str
+    cobol_lines: tuple[int, ...]
+    python_lines: tuple[int, ...] = ()
+
+
+class AnchorCorrection(Contract):
+    rules: tuple[RuleAnchor, ...]
+
+
+def _anchored(result, check, modules: list[dict], cobol: str, *, gemini: GeminiGateway, budget: Budget):
+    """`check(result)`, with one request to correct the rules' line references when they are invalid.
+
+    Only line numbers can change, and the corrected ones pass the same validation or the run fails."""
+    try:
+        return check(result)
+    except IntelligenceError as error:
+        if error.code != "source_mapping" or not result.rules or any(not r.id.strip() for r in result.rules):
+            raise
+        data = {"problem": str(error), "cobol_source": _numbered(cobol), "modules": modules,
+                "rules": [{"id": r.id, "description": r.description, "cobol_lines": list(r.cobol_lines),
+                           "python_lines": list(r.python_lines)}
+                          | {k: getattr(r, k) for k in ("python_first", "python_last") if hasattr(r, k)}
+                          for r in result.rules]}
+        task = ("Correct only the line references of these business rules. Return every rule once, with the "
+                "same id, in the same order. Every source line starts with its line number and '| '. "
+                "cobol_lines are the numbers of the COBOL lines that implement the rule, all within one program. "
+                "python_lines are the numbers of the lines that implement it in the module of that program. "
+                "List every such line number once, in ascending order, not only the first and last.")
+        try:
+            answer = gemini.generate(_prompt(task, data), AnchorCorrection, budget=budget,
+                                     max_tokens=max(1, min(16000, budget.tokens_left())))
+            if [a.id for a in answer.rules] != [r.id for r in result.rules] or any(
+                    (r.python_lines or getattr(r, "python_first", "").strip()) and not a.python_lines for r, a in zip(result.rules, answer.rules)):
+                raise error
+            rules = tuple(RuleContract.model_validate(r.model_dump(exclude={"python_first", "python_last"}) | {
+                "cobol_lines": a.cobol_lines, "python_lines": a.python_lines})
+                for r, a in zip(result.rules, answer.rules))
+        except (BudgetExceeded, ValueError):  # no room for it, or unordered numbers: the first refusal stands
+            raise error from None
+        except IntelligenceError as failed:
+            if failed.code in ("input_budget", "invalid_response"):
+                raise error from None
+            raise
+        checked = check(result.model_copy(update={"rules": rules}))
+        return checked.model_copy(update={"uncertainties": (*checked.uncertainties, ANCHORS_CORRECTED)})
+
+
 def modernize(cobol_source: str, protocol: ProtocolSpec, rule_context: list[RuleContract], *,
               gemini: GeminiGateway, budget: Budget) -> Modernization:
     if not cobol_source.strip():
@@ -267,23 +325,29 @@ def modernize(cobol_source: str, protocol: ProtocolSpec, rule_context: list[Rule
     for rule in rule_context:
         rule.validate_sources(cobol_source)
     data = {
-        "cobol_source": cobol_source, "protocol": protocol.model_dump(mode="json"),
+        "cobol_source": _numbered(cobol_source), "protocol": protocol.model_dump(mode="json"),
         "rule_context": [r.model_dump(mode="json") for r in rule_context],
     }
+    def check(translated: Modernization) -> Modernization:
+        try:
+            if any(not rule.id.strip() for rule in translated.rules):
+                raise ValueError('blank rule ID')
+            translated.validate_sources(cobol_source)
+        except ValueError as error:
+            raise IntelligenceError("source_mapping",
+                                    "Gemini source mappings are invalid for the supplied sources.") from error
+        return translated
+
+    instructions = _protocol_instructions(protocol) + NUMBERED
     programs = linked_programs(cobol_source)
     if programs:
         from .multifile import translate
-        result = translate(_prompt, _protocol_instructions(protocol), programs, data,
+        result = translate(_prompt, instructions, programs, data, cobol_source, check,
                            gemini=gemini, budget=budget, max_tokens=16000)
     else:
-        result = gemini.generate(_prompt(_protocol_instructions(protocol), data), Modernization,
-                                 budget=budget, max_tokens=16000)
-    try:
-        if any(not rule.id.strip() for rule in result.rules):
-            raise ValueError('blank rule ID')
-        result.validate_sources(cobol_source)
-    except ValueError:
-        raise IntelligenceError("source_mapping", "Gemini source mappings are invalid for the supplied sources.") from None
+        translated = gemini.generate(_prompt(instructions, data), Modernization, budget=budget, max_tokens=16000)
+        result = _anchored(translated, check, [{"source": _numbered(translated.candidate)}], cobol_source,
+                           gemini=gemini, budget=budget)
     validate_candidate(result.candidate, protocol)
     # the remapping knows the loan program's names, and would read a bundle's modules as one namespace
     if isinstance(protocol, ProtocolSpec) and not programs:

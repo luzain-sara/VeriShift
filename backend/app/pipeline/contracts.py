@@ -238,6 +238,9 @@ class Budget:
             raise ValueError("case_timeout must be in (0, 60]")
         object.__setattr__(self, "_started", self.clock())
 
+    def tokens_left(self) -> int:
+        return self.max_tokens - self._used.get("tokens", 0)
+
     def remaining_seconds(self) -> float:
         remaining = self.wall_seconds - (self.clock() - self._started)
         if remaining <= 0:
