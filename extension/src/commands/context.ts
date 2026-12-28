@@ -34,6 +34,10 @@ export class CommandContext {
 
     /** The run that was right-clicked, or one the user picks from a list. */
     async pickRunId(argument: unknown): Promise<number | undefined> {
+        // The Assurance panel passes the number of the run it shows.
+        if (typeof argument === 'number') {
+            return argument;
+        }
         if (argument instanceof RunItem) {
             return argument.run.id;
         }

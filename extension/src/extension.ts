@@ -11,6 +11,7 @@ import { registerDeployment } from './commands/deployment';
 import { registerMainframe } from './commands/mainframe';
 import { registerProjects } from './commands/projects';
 import { registerReview } from './commands/review';
+import { registerAssurance } from './commands/assurance';
 import { registerWorkbench } from './commands/workbench';
 import { MainframeViews } from './views/MainframeProvider';
 import { ProjectsProvider } from './views/ProjectsProvider';
@@ -98,6 +99,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
     context.subscriptions.push(
         output,
+        ...registerAssurance(commands),
         ...registerWorkbench(apiClient, mainframe, documents),
         helloCommand,
         checkBackendCommand,

@@ -70,6 +70,27 @@ const runs = [
 runs[2].test_cases[0].output_files = ['OUT.DAT'];
 runs.push(makeRun(4, 'MOCK not verified', 'pending', null, { python_source: null }));
 
+// MOCK fee program for demonstrations. The numbers below are made up.
+const FEECALC = [
+    '       IDENTIFICATION DIVISION.', '       PROGRAM-ID. FEECALC.', '',
+    '       DATA DIVISION.', '       WORKING-STORAGE SECTION.',
+    '       01 LATE-DAYS        PIC 9(3).', '       01 FEE-CENTS        PIC 9(6).', '',
+    '       PROCEDURE DIVISION.', '           ACCEPT LATE-DAYS.', '           EVALUATE TRUE',
+    '               WHEN LATE-DAYS <= 5', '                   MOVE 0 TO FEE-CENTS',
+    '               WHEN LATE-DAYS <= 15', '                   MOVE 250 TO FEE-CENTS',
+    '               WHEN OTHER', '                   MOVE 1000 TO FEE-CENTS',
+    '           END-EVALUATE.', '           DISPLAY FEE-CENTS.', '           STOP RUN.', ''
+].join('\n');
+runs.push(makeRun(5, 'MOCK FEECALC late fee', 'completed',
+    ['0', '5', '6', '15', '16', '90'].map((days) => testCase(`D${days}`, 'match')), {
+        cobol_source: FEECALC, eligible: true,
+        python_source: ['days = int(input())', '', 'if days <= 5:', '    fee = 0', 'elif days <= 15:',
+            '    fee = 250', 'else:', '    fee = 1000', '', 'print(f"{fee:06d}")', ''].join('\n'),
+        mutation: { schema_version: '1', execution_mode: 'mock', total: 5, killed: 4, survived: 1,
+            timeout: 0, invalid: 0, suspected_equivalent: 0,
+            mutants: [{ id: 'M1', line: 14, description: 'MOCK: changed a boundary', status: 'survived', rule_ids: [] }] }
+    }));
+
 const projects = [{ id: 1, name: 'MOCK loan project', description: '', snapshots: [] }];
 const DATASETS = {
     'MOCK.APP.CBL': ['LOANFEE', 'INTCALC'],

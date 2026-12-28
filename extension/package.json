@@ -218,6 +218,17 @@
         "command": "verishift.copyName",
         "title": "Copy Name",
         "category": "VeriShift"
+      },
+      {
+        "command": "verishift.openWorkbench",
+        "title": "Open Assurance Workbench",
+        "category": "VeriShift",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "verishift.saveRun",
+        "title": "Save Run Files to Workspace",
+        "category": "VeriShift"
       }
     ],
     "menus": {
@@ -368,6 +379,21 @@
         {
           "command": "verishift.copyName",
           "when": "viewItem == verishift.member || viewItem == verishift.ussEntry"
+        },
+        {
+          "command": "verishift.openWorkbench",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "inline"
+        },
+        {
+          "command": "verishift.openWorkbench",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "1_view@0"
+        },
+        {
+          "command": "verishift.saveRun",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "1_view@4"
         }
       ],
       "commandPalette": [

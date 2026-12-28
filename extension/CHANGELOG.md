@@ -2,6 +2,8 @@
 
 ## 0.4.0
 
+- Open Assurance Workbench: COBOL, Python and a results panel side by side.
+- Save a run's COBOL, Python, tests and evidence into the workspace.
 - Deployment History section, and datasets grouped into Programs, Copybooks and JCL.
 - F12 on a COPY line opens the copybook; JCL colouring; Copy Name.
 - A VeriShift output log and a connection item in the status bar.
