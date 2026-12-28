@@ -18,6 +18,11 @@ BANK = next((p for p in (ROOT / "extension" / "samples" / "bank-batch",
              if (p / "manifest.json").exists()), None)
 
 
+CONDITIONAL = next((p for p in (ROOT / "extension" / "samples" / "conditional-batch",
+                                ROOT / ".integration" / "connect" / "extension" / "samples" / "conditional-batch")
+                    if (p / "manifest.json").exists()), None)
+
+
 def _program(name: str, assign: str, body: str) -> str:
     return f"""IDENTIFICATION DIVISION.
 PROGRAM-ID. {name}.
@@ -163,6 +168,100 @@ for line in open("POSTIN").read().splitlines():
 print(f"TOTAL {total // 100}.{total % 100:02d}")
 """,
 }
+
+
+# ----- Connect's conditional sample. The Python is hand-written, NOT an AI translation -----
+
+def conditional_files() -> dict[str, str]:
+    return {p.relative_to(CONDITIONAL).as_posix(): p.read_text(encoding="utf-8")
+            for p in sorted(CONDITIONAL.rglob("*"))
+            if p.is_file() and p.relative_to(CONDITIONAL).parts[0] in (
+                "jcl", "cobol", "copybooks", "data", "manifest.json")}
+
+
+def conditional_scenarios() -> dict[str, dict[str, str]]:
+    listed = json.loads((CONDITIONAL / "scenarios.json").read_text(encoding="utf-8"))
+    return {s["id"]: s["datasets"] for s in listed}
+
+
+def conditional_expected(name: str) -> str:
+    return (CONDITIONAL / "expected" / name).read_text(encoding="utf-8")
+
+
+CONDITIONAL_PYTHON = {
+    "TXNVAL": """import sys
+bad = 0
+for line in open("TXNIN").read().splitlines():
+    if not line[5:12].isdigit():
+        bad += 1
+        print("REJECTED " + line[:5])
+print(f"BAD RECORDS {bad:03d}")
+sys.exit(8 if bad else 0)
+""",
+    "TXNTOT": """total = sum(int(line[5:12]) for line in open("TXNIN").read().splitlines())
+open("TOTOUT", "w").write(f"{total:09d}\\n")
+print("TOTAL WRITTEN")
+""",
+}
+
+
+# ----- skip propagation: FILTER -> MIDDLE (left out when FILTER returns 8) -> LAST -----
+
+def chain_files(last_reads: str) -> dict[str, str]:
+    """LAST depends on MIDDLE either through MIDDLE's dataset (DEMO.TWO) or only by declaration."""
+    files = project_files()
+    jobs = [("FILTER", "FILTER", "DEMO.IN", "DEMO.MID", {}),
+            ("MIDDLE", "TOTAL", "DEMO.MID", "DEMO.TWO", {"max_rc": 4}),
+            ("LAST", "TOTAL", last_reads, "DEMO.OUT", {} if last_reads == "DEMO.TWO" else {"after": ["MIDDLE"]})]
+    links = [{"from": writer, "to": job, "dataset": source} for job, _, source, _, _ in jobs
+             for writer, _, _, target, _ in jobs if target == source]
+    files["manifest.json"] = json.dumps(MANIFEST | {"links": links, "jobs": [
+        {"name": job, "order": i, "jcl": f"jcl/{job}.jcl", "steps": [_step(program, source, target)], **extra}
+        for i, (job, program, source, target, extra) in enumerate(jobs, 1)]})
+    del files["jcl/TOTAL.jcl"]
+    for job, program, source, target, _ in jobs:
+        files[f"jcl/{job}.jcl"] = _jcl(job, program, source, target)
+    return files
+
+
+def step_skip_files() -> dict[str, str]:
+    """One job: TWO is skipped, THREE tests the skipped step, FOUR needs what TWO did not write."""
+    def step(name, program, source, target, cond=""):
+        return (f"//{name} EXEC PGM={program}{cond}\n//NUMIN DD DSN={source},DISP=SHR\n"
+                f"//NUMOUT DD DSN={target},DISP=(NEW,CATLG)\n")
+
+    files = {p: t for p, t in project_files().items() if p.startswith(("cbl/", "copybooks/"))}
+    files["jcl/ONEJOB.jcl"] = ("//ONEJOB JOB\n" + step("ONE", "FILTER", "DEMO.IN", "DEMO.MID")
+                               + step("TWO", "TOTAL", "DEMO.MID", "DEMO.TWO", ",COND=(8,NE,ONE)")
+                               + step("THREE", "TOTAL", "DEMO.MID", "DEMO.THREE", ",COND=(0,NE,TWO)")
+                               + step("FOUR", "TOTAL", "DEMO.TWO", "DEMO.FOUR"))
+    return files
+
+
+# (files, input, [(step, status, return code)], datasets that must / must not exist)
+SKIP_CASES = {
+    "middle_job_skipped_successor_needs_its_data": (
+        lambda: chain_files("DEMO.TWO"), "",
+        [("FILTER", "completed", 8), ("MIDDLE", "bypassed", None), ("LAST", "not_executed", None)]),
+    "middle_job_skipped_successor_has_its_own_data": (
+        lambda: chain_files("DEMO.MID"), "",
+        [("FILTER", "completed", 8), ("MIDDLE", "bypassed", None), ("LAST", "completed", 0)]),
+    "nothing_skipped": (
+        lambda: chain_files("DEMO.TWO"), "010\n020\n",
+        [("FILTER", "completed", 0), ("MIDDLE", "completed", 0), ("LAST", "completed", 0)]),
+    "middle_step_skipped": (
+        step_skip_files, "010\n",
+        [("ONE", "completed", 0), ("TWO", "bypassed", None), ("THREE", "completed", 0),
+         ("FOUR", "not_executed", None)]),
+}
+
+
+def check_skips(done, expected) -> None:
+    name = lambda s: s.step_id.split(".")[0 if s.step_id.endswith(".RUN") else 1]
+    assert [(name(s), s.status, s.return_code) for s in done.steps] == expected, [s.stderr for s in done.steps]
+    for s in done.steps:
+        if s.status == "not_executed":
+            assert "input was not produced: DEMO.TWO" in s.stderr and not s.outputs
 
 
 # ----- running a prepared workflow through the shared runner -----

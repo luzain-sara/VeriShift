@@ -37,10 +37,11 @@ jobs:
           pip install playwright==1.66.1
           playwright install --with-deps chromium
           python tools/studio_e2e.py --shots studio-shots
-      - name: Fetch Connect's bank sample for the workflow tests (pinned commit)
+      - name: Fetch Connect's workflow samples (pinned commits)
         run: |
           git checkout 7a94b1db2f38628d2e205d6d92238e3ebadb294f -- extension/samples/bank-batch   # history is already complete (fetch-depth 0)
-      - name: Workflow evidence (real Docker, Connect's bank sample)
+          git checkout b7f1c828c7f123e3458ebcf1d5b5ccbcda7397c2 -- extension/samples/conditional-batch
+      - name: Workflow evidence (real Docker, Connect's samples)
         run: python tools/workflow_evidence.py
       - name: All backend tests, nothing skipped for Docker or Node
         run: |

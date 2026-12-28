@@ -239,3 +239,10 @@ def test_routes_refuse_bad_requests(client, body, code):
     project = import_project(client)
     response = client.post("/api/workflow-runs", json={"project_id": project, **body})
     assert response.json()["detail"]["code"] == code, response.text
+
+
+@pytest.mark.parametrize("case", fx.SKIP_CASES)
+def test_a_skip_blocks_only_the_steps_that_need_its_output(case):
+    files, numbers, expected = fx.SKIP_CASES[case]
+    fx.check_skips(fx.run(files(), "python", fx.python_modules(), {"DEMO.IN": numbers},
+                          run_step=fx.local_python)[1], expected)

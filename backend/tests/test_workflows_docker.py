@@ -106,3 +106,40 @@ def test_the_modernization_route_previews_its_candidate_in_the_sandbox(client, m
         "datasets": {"DEMO.IN": "007\n"}}))
     assert preview["candidate_sha256"] == run["candidate_sha256"]
     assert preview["datasets"]["DEMO.OUT"]["content"] == "00007\n"
+
+
+@pytest.mark.parametrize("side", ["cobol", "python"])
+@pytest.mark.parametrize("case", fx.SKIP_CASES)
+def test_skip_propagation_in_the_sandbox(case, side):
+    files, numbers, expected = fx.SKIP_CASES[case]
+    fx.check_skips(real(fx.run(files(), side, fx.python_modules(), {"DEMO.IN": numbers})[1]), expected)
+
+
+@pytest.mark.skipif(fx.CONDITIONAL is None, reason="Connect's conditional-batch sample is not in this checkout")
+@pytest.mark.parametrize("side", ["cobol", "python"])
+@pytest.mark.parametrize("scenario", ["validation-fails", "validation-passes"])
+def test_connect_conditional_sample_through_the_public_routes(client, scenario, side):
+    from tests.test_workflows import finished
+    project = client.post("/api/projects", json={"name": f"cond-{scenario}-{side}"}).json()["id"]
+    files = [{"path": p, "content": c} for p, c in fx.conditional_files().items()]
+    assert client.post(f"/api/projects/{project}/import", json={"files": files}).status_code == 201
+    body = {"project_id": project, "side": side, "datasets": fx.conditional_scenarios()[scenario]}
+    if side == "python":
+        body["modules"] = fx.CONDITIONAL_PYTHON
+    run = finished(client, client.post("/api/workflow-runs", json=body))
+    assert run["status"] == "completed", run["steps"]
+    validate, total = run["steps"]
+    assert validate["execution_mode"] == "docker"
+    assert validate["stdout"] == fx.conditional_expected(f"{scenario}.VALIDATE.sysout.txt")
+    if scenario == "validation-fails":
+        assert (validate["state"], validate["rc"]) == ("succeeded", 8)
+        assert (total["status"], total["state"], total["reason"], total["rc"]) == (
+            "bypassed", "skipped_condition", "condition_false", None)
+        assert "DEMO.VAL.TOTAL" not in run["datasets"]
+    else:
+        assert (validate["state"], validate["rc"], total["state"], total["rc"]) == ("succeeded", 0, "succeeded", 0)
+        assert total["execution_mode"] == "docker"
+        assert total["stdout"] == fx.conditional_expected("validation-passes.TOTAL.sysout.txt")
+        made = run["datasets"]["DEMO.VAL.TOTAL"]
+        assert made["content"] == fx.conditional_expected("validation-passes.DEMO.VAL.TOTAL.txt")
+        assert made["from"] == "VALJOB.TOTAL" and int(made["content"]) == 350

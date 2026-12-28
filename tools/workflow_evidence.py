@@ -43,6 +43,17 @@ def main() -> int:
         except AssertionError as error:
             failures.append(f"{label}: {str(error)[:600]}")
 
+    if fx.CONDITIONAL is None:
+        failures.append("conditional-batch sample not found")
+    else:
+        for name, datasets in fx.conditional_scenarios().items():
+            for side in ("cobol", "python"):
+                _, done = fx.run(fx.conditional_files(), side, fx.CONDITIONAL_PYTHON, datasets)
+                lines = [f"{s.step_id} {s.status} rc={s.return_code} {s.duration_ms}ms mode={s.execution_mode} "
+                         f"{s.stderr}".strip() for s in done.steps]
+                lines.append(f"DEMO.VAL.TOTAL={done.final_datasets.get('DEMO.VAL.TOTAL', 'not created').strip()}")
+                note(f"conditional {name} {side if side == 'cobol' else 'python-reference'}", "\n".join(lines))
+
     # where the time goes: an empty program is container start-up; run_batch reports compile time alone
     empty = sandbox.run_case(Language.python, "", TestCase(id="startup"))
     lines = [f"container start-up with an empty Python program: {empty.duration_ms}ms"]
