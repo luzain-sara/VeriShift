@@ -27,7 +27,9 @@ const view = (extra: object) => ({
 test('the panel shows the score, labels mock results and escapes names', () => {
     const page = assuranceHtml(run, view({}), 'n');
     assert.match(page, /MOCK: 4\/5 killed/);
-    assert.match(page, /MOCK Assurance Score 90%/);
+    assert.match(page, /MOCK Assurance score 90%/);
+    assert.match(page, /MOCK: 2 out of 2 passed/);
+    assert.match(page, /class="verification" data-action="trace"/);
     assert.match(page, /1 surviving mutant/);
     assert.ok(!page.includes('<img') && !page.includes('<b>'));
     assert.equal(page.match(/<rect class="done"/g)?.length, 4);
@@ -38,7 +40,7 @@ test('the panel shows the score, labels mock results and escapes names', () => {
 test('results the backend does not vouch for show no score', () => {
     const stale = view({ stale: true, stale_reasons: ['MOCK'] });
     const page = assuranceHtml(run, stale, 'n');
-    assert.ok(!page.includes('<svg') && !page.includes('Assurance Score'));
+    assert.ok(!page.includes('<svg') && !page.includes('Assurance score'));
     assert.match(logLines(run, stale).join('\n'), /out of date/);
 });
 

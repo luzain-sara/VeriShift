@@ -65,7 +65,7 @@ const card = (title: string, corner: string, body: string, style = '') =>
     `${body}</section>`;
 
 /** The average of the two results. Shown only when both are current. */
-function scoreCard(
+function scoreRing(
     verification?: VerificationReport,
     mutation?: MutationReport
 ): string {
@@ -77,39 +77,34 @@ function scoreCard(
     const score = Math.round((matched + killed) / 2);
     const mock = verification.execution_mode === 'mock' ||
         mutation.execution_mode === 'mock';
+    const about = `${mock ? 'MOCK ' : ''}Assurance score ${score}%: ` +
+        `the average of verification ${matched}% and mutation ${killed}%. ` +
+        'It is not a proof that the programs are equivalent.';
     // A circle of radius 18 is 113 long.
-    return `<section class="score">
-<svg width="48" height="48" viewBox="0 0 44 44">
+    return `<div class="score" tabindex="0" role="img" title="${about}"
+ aria-label="${about}"><svg width="52" height="52" viewBox="0 0 44 44">
 <circle class="ring" cx="22" cy="22" r="18"/>
 <circle class="ring done" cx="22" cy="22" r="18" transform="rotate(-90 22 22)"
  stroke-dasharray="${Math.round(113 * score / 100)} 113"/>
-<text x="22" y="26" text-anchor="middle">${score}%</text></svg>
-<div><strong>${mock ? 'MOCK ' : ''}Assurance Score ${score}%</strong>
-<p class="dim">Average of verification ${matched}% and mutation ${killed}%.
-Not a proof of equivalence.</p></div></section>`;
+<text x="22" y="26" text-anchor="middle">${score}%</text></svg></div>`;
 }
 
+/** One line; clicking it opens the comparison of every case. */
 function verificationCard(
     description: string,
     report?: VerificationReport
 ): string {
     if (!report) {
-        return card('Verification', '', `<p>${escape(description)}</p>`);
+        return `<div class="verification"><h3>Verification</h3>
+<span>${escape(description)}</span></div>`;
     }
     const passed = report.matched === report.total;
-    const chips = report.cases.map((item) => {
-        const ok = item.verdict === 'match';
-        return `<span class="chip ${ok ? 'good' : 'bad'}" ` +
-            `title="${escape(item.verdict)}">${ok ? '&#10003;' : '&#10007;'} ` +
-            `${escape(item.test_case_id)}</span>`;
-    }).join('');
-    return card('Verification',
-        badge(`${report.matched} / ${report.total} passed`,
-            passed ? 'good' : 'bad'),
-        `<p>${escape(description)}</p><div>${chips}</div>
-<p class="dim">${report.total} test cases compared.
-${report.mismatched} mismatched, ${report.errored} errored.</p>
-<p>${link('trace', `View comparison trace (${report.total} cases)`)}</p>`);
+    const mock = report.execution_mode === 'mock' ? 'MOCK: ' : '';
+    return `<button class="verification" data-action="trace"
+ title="View the comparison trace of all ${report.total} cases">
+<h3>Verification</h3>${badge(
+        `${mock}${report.matched} out of ${report.total} passed`,
+        passed ? 'good' : 'bad')}</button>`;
 }
 
 function mutationCard(description: string, report?: MutationReport): string {
@@ -143,13 +138,11 @@ function testsCard(report?: MutationReport): string {
     return card('Targeted tests', '',
         `<p>${report.survived} surviving mutant(s). Line ${survivor.line}:
 <code>${escape(survivor.description)}</code></p>
-${button('suggest', 'Suggest Targeted Tests', 'main')}
-<p class="dim">Suggestions are not run or added by this button.</p>`, 'focus');
+${button('suggest', 'Suggest Targeted Tests', 'main')}`, 'focus');
 }
 
 function reviewCard(view: EvidenceView, rows: DetailRow[]): string {
     const decision = rows.find((row) => row.label === 'Acceptance');
-    const approval = rows.find((row) => row.label === 'Approval');
     const eligible = view.trust?.approval_eligible;
     // A rejection has no sidebar row, so it is read from the backend here.
     const state = view.acceptance?.human_decision === 'reject'
@@ -161,11 +154,12 @@ function reviewCard(view: EvidenceView, rows: DetailRow[]): string {
             ? badge(eligible ? 'ready for review' : 'blocked',
                 eligible ? 'good' : 'warn')
             : '';
-    const detail = eligible === false
-        ? view.trust?.approval_blockers.join(' ') ?? ''
-        : approval?.description ?? 'This backend does not report eligibility.';
+    // Only a refusal needs words; the badge says the rest.
+    const reasons = eligible === false
+        ? `<p>${escape(view.trust?.approval_blockers.join(' ') ?? '')}</p>`
+        : '';
     return card('Review &amp; approval', state,
-        `<p>${escape(detail)}</p>
+        `${reasons}
 ${button('accept', '&#10003; Accept', 'good')}${button('edit', 'Edit')}
 ${button('reject', '&#10007; Reject', 'bad')}`);
 }
@@ -197,9 +191,16 @@ section { margin-top: 8px; padding: 8px 10px; border-radius: 6px;
 section.focus { border-color: var(--vscode-charts-purple); }
 header { display: flex; flex-wrap: wrap; gap: 4px;
  justify-content: space-between; align-items: center; }
-.score { display: flex; gap: 10px; align-items: center; }
-.score svg { flex: none; }
+.top { display: flex; gap: 8px; margin-top: 8px; }
+.score, .verification { border: 1px solid var(--vscode-panel-border);
+ background: var(--vscode-editorWidget-background); border-radius: 6px; }
+.score { flex: none; padding: 6px; display: flex; }
 .score text { fill: var(--vscode-foreground); font-size: 11px; }
+.verification { flex: 1; margin: 0; padding: 0 10px; display: flex;
+ flex-wrap: wrap; gap: 4px; align-items: center;
+ justify-content: space-between; color: var(--vscode-foreground);
+ font-family: inherit; text-align: left; }
+button.verification:hover { border-color: var(--vscode-focusBorder); }
 .ring { fill: none; stroke: var(--vscode-panel-border); stroke-width: 5; }
 .ring.done { stroke: var(--vscode-testing-iconPassed); }
 rect.done { fill: var(--vscode-testing-iconPassed); }
@@ -226,15 +227,16 @@ button.main { color: var(--vscode-button-foreground);
 </style></head><body>
 <h2>${escape(name)}.CBL &rarr; ${escape(name.toLowerCase())}.py</h2>
 <p class="dim">Run ${run.id}: ${escape(run.name)} &middot; ${escape(run.status)}${environment
-    ? `<br>Mainframe: ${escape(environmentLabel(environment))}` : ''}</p>
-${scoreCard(verification, mutation)}
-${verificationCard(said('Verification'), verification)}
+    ? `<br><span title="${escape(environmentLabel(environment))}">` +
+        `Mainframe: ${escape(environment)}</span>`
+    : ''}</p>
+<div class="top">${scoreRing(verification, mutation)}
+${verificationCard(said('Verification'), verification)}</div>
 ${mutationCard(said('Mutation testing'), mutation)}
 ${testsCard(mutation)}
 ${reviewCard(view, rows)}
 ${button('studio', 'Open Detailed Analysis in Studio &#8599;', 'wide main')}
 ${button('save', 'Save Files to Workspace', 'wide')}
-<p class="dim">Matching outputs do not prove that the programs are equivalent.</p>
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi();
 for (const item of document.querySelectorAll('[data-action]')) {
