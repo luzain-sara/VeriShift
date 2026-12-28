@@ -5,6 +5,7 @@ import { useStore } from "../state/store";
 import { editorOptions } from "../ide/CodeEditor";
 import "../ide/monaco";
 import { Decide } from "../ide/Decide";
+import { RepairOutcome } from "../ide/SidePanel";
 import { useTheme } from "../theme";
 import { decisionLabel } from "../lib/evidence";
 import { verificationOf } from "../lib/runState";
@@ -76,6 +77,7 @@ export function Review() {
 
       <aside className="verdict"><div className="scroll">
         <Decide />
+        {s.session!.repairs.filter((r) => r.status === "applied").slice(-1).map((r) => <RepairOutcome key={r.id} repair={r} />)}
         {stale && <button className="btn small" disabled={!idle || !run.test_cases?.length} onClick={() => void s.actions.reverify()}>Re-run verification</button>}
         {v && rules.length > 0 && <>
           <h3>Rule results{stale && <span className="tone-warn">, stale</span>}</h3>

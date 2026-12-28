@@ -5,6 +5,7 @@ import { useStore } from "../state/store";
 import { approval, findings } from "../lib/view";
 import { decisionLabel } from "../lib/evidence";
 import { go } from "../nav";
+import { Provenance } from "./SidePanel";
 
 export function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
@@ -24,6 +25,7 @@ export function Decide() {
   return (
     <div className="decide">
       <h3>Decision on candidate {run.candidate_version ? `v${run.candidate_version}` : ""}</h3>
+      <Provenance />
       <dl>
         <div><dt>Evidence</dt><dd className={ready ? "" : "tone-warn"}>{s.view?.stale ? "Stale" : run.verification ? "Matches this candidate" : "Not verified"}</dd></div>
         <div><dt>Differences</dt><dd className={f.failed.length ? "tone-bad" : ""}>{run.verification ? f.failed.length : "not verified"}</dd></div>

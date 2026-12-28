@@ -210,7 +210,7 @@ function ProjectView({ id }: { id: number }) {
             <tbody>{deps.edges.map((e, n) => <tr key={n}><td>{e.kind}</td><td>{e.from}:{e.line}</td><td>{e.name}</td><td>{e.to.join(", ") || "none"}</td><td>{e.status}</td></tr>)}</tbody>
           </table>}
           {issues.length > 0 && <ul className="plain">{issues.map((i, n) => <li key={n} className={i.blocking ? "tone-bad" : "tone-warn"}>{i.path}:{i.line} {i.message}</li>)}</ul>}
-          {entry && !blocked && <details><summary>Advanced: run with your own test cases and Python candidate</summary><RunForm key={entry} project={{ id, snapshot: files.snapshot.id, module: entry }} /></details>}
+          {entry && !blocked && <details><summary>Advanced: run with your own test cases and Python candidate</summary><RunForm key={entry} initial="existing" project={{ id, snapshot: files.snapshot.id, module: entry }} /></details>}
         </section>
       )}
       <section>

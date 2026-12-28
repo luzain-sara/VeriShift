@@ -131,8 +131,8 @@ def main() -> int:
                     source = source.replace('amount > Decimal("500.00")', 'amount >= Decimal("500.00")')
                 page.get_by_label("Run name").fill(f"{stem}{' defect' if defect else ''}")
                 page.get_by_label("Test cases (required)").fill((BANK / "suites" / f"{stem}.json").read_text("utf-8"))
-                page.get_by_label("Python candidate (optional").fill(source)
-                page.get_by_role("button", name="Start modernization").click()
+                page.get_by_label("Python candidate (required)").fill(source)
+                page.get_by_role("button", name="Create verification run").click()
                 page.wait_for_url("**run=*")
                 return int(page.url.split("run=")[1])
 

@@ -18,6 +18,9 @@
 .earlier > * { margin-top: 12px; }
 .new-project .drop { width: 100%; cursor: pointer; }
 .new-project .picked { max-height: 180px; overflow: auto; }
+.new-project .picked li { align-items: center; gap: 8px; }
+.new-project .picked li small { margin-left: auto; }
+.upload-file input { font-size: 12px; }
 
 /* what the live app knows beyond the design's file list, folded away under it */
 .overview .earlier { margin-top: 32px; }

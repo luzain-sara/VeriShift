@@ -18,6 +18,8 @@ import { parseCases } from "../ui/RunForm";
 import { Extraction, Ingested } from "./Flow";
 import type { StageRule } from "../lib/analysis";
 import { go } from "../nav";
+import { candidateOrigin, submittedFrom } from "../lib/provenance";
+import type { RepairProposal, Run } from "../api/types";
 
 const TABS: [SideTab, string][] = [["actions", "Actions"], ["evidence", "Evidence"], ["findings", "Findings"], ["review", "Review"]];
 
@@ -55,6 +57,7 @@ function Actions({ extraction, onRule }: { extraction: Extracted; onRule: (r: St
   const originals = s.files.filter((f) => f.group === "original");
   const modules = s.files.filter((f) => f.group === "modern");
   const converted = !!run.python_source?.trim();
+  const supplied = s.session!.versions?.versions.find((v) => v.version === s.session!.versions!.current_version)?.origin === "supplied";
   const lines = (text: string) => text.trimEnd().split("\n").length;
   return (
     <>
@@ -62,11 +65,12 @@ function Actions({ extraction, onRule }: { extraction: Extracted; onRule: (r: St
         <Ingested files={originals.length} lines={originals.reduce((n, f) => n + lines(f.text), 0)} />
         <Extraction rules={extraction.rules} reading={extraction.reading} error={extraction.error} notes={extraction.notes} parsed={extraction.parsed} selected={s.rule} onSelect={onRule} onAgain={extraction.again} active={extraction.reading} />
         <section data-active={(!converted && !extraction.reading) || undefined}>
-          <h3>Step 3: {converted ? "Conversion complete" : run.status === "failed" ? "Conversion failed" : "Conversion readiness"}</h3>
+          <h3>Step 3: {converted ? (supplied ? "Your Python candidate" : "Conversion complete") : run.status === "failed" ? "Conversion failed" : "Conversion readiness"}</h3>
           {converted ? <>
             {modules.map((f) => <p key={f.key} className="wf-ok"><Check size={13} />{f.path} ({lines(f.text)} lines)</p>)}
+            <Provenance />
             <p className="wf-ok"><Check size={13} />{run.test_cases?.length ?? 0} test cases · Candidate v{run.candidate_version ?? 1} {s.view?.candidate_sha256?.slice(0, 8)}</p>
-            <p className="note">Converted scope: {originals.map((f) => f.path).join(", ")}.</p>
+            <p className="note">{supplied ? "COBOL it is compared with" : "Converted scope"}: {originals.map((f) => f.path).join(", ")}.</p>
           </> : <p>{where.title}.</p>}
           {run.status === "failed" ? <FailureNote run={run} /> : !converted && where.explain && <p className="note">{where.explain}</p>}
           {!converted && run.status === "running" ? <button className="as-btn primary wf-wide" disabled>Converting...</button> : <StartTranslation />}
@@ -183,11 +187,57 @@ function Verification() {
   );
 }
 
+export function Provenance() {
+  const s = useStore();
+  const origin = candidateOrigin(s.session!.versions);
+  const client = submittedFrom(s.run!);
+  if (!origin && !client) return null;
+  return <p className="note" aria-label="Candidate source">{[origin, client && `submitted from ${client}`].filter(Boolean).join(", ")}.</p>;
+}
+
+/** The inputs that show the problem, with what each program actually printed. */
+/** Cases where a program really answered differently or the Python failed; the backend repairs only these. */
+const behaved = (run: Run) => findings(run).failed.filter((c) => c.verdict === "mismatch" || c.verdict === "python_error");
+
+function Failing() {
+  const s = useStore();
+  const failed = behaved(s.run!);
+  if (!failed.length) return null;
+  return (
+    <>
+      {failed.slice(0, 3).map((c) => (
+        <details key={c.test_case_id}>
+          <summary>{c.test_case_id}: {c.verdict.replace(/_/g, " ")}</summary>
+          <pre className="output">{`input:\n${s.run!.test_cases?.find((t) => t.id === c.test_case_id)?.stdin ?? "(not stored)"}\nCOBOL:\n${c.cobol.stdout}\nPython:\n${c.python.stdout}${c.python.stderr ? `\n${c.python.stderr}` : ""}`}</pre>
+        </details>
+      ))}
+      {failed.length > 3 && <p className="note">{failed.length - 3} more in the Tests panel.</p>}
+    </>
+  );
+}
+
+/** What re-verification of an applied repair actually showed. Only a complete real execution with every case matching passes. */
+export function RepairOutcome({ repair }: { repair: RepairProposal }) {
+  const after = repair.verification_after;
+  if (!after) return null;
+  const before = repair.mismatched_before != null ? `Before: ${repair.mismatched_before} failing. ` : "";
+  if (after.status === "pending") return <p className="note">{before}After: not re-verified yet.</p>;
+  if (after.status === "superseded") return <p className="note">{before}The candidate has changed since this repair.</p>;
+  const real = after.execution_mode === "docker";
+  const passed = real && after.status === "executed" && !!after.total && after.matched === after.total;
+  return (
+    <p className={`note ${passed ? "tone-ok" : "tone-bad"}`} role="status">
+      {before}After: {after.matched ?? 0} of {after.total ?? 0} cases match{after.status === "executed" ? "" : `, ${after.status.replace(/_/g, " ")}`}
+      {real ? "" : " (not a real execution)"}. {passed ? "Still needs your approval; only the listed cases were checked." : "The repair is not verified."}
+    </p>
+  );
+}
+
 export function Repair() {
   const s = useStore();
   const run = s.run!;
   const idle = !s.busy && run.status !== "running" && !s.unsaved;
-  const failed = findings(run).failed.length;
+  const failed = behaved(run).length;
   const repairs = s.session!.repairs;
   const sha = s.view?.candidate_sha256;
   return (
@@ -196,6 +246,7 @@ export function Repair() {
         <div className="proposal">
           <b>Proposed change</b>
           <p>{failed} case{failed === 1 ? " differs" : "s differ"}. Ask Gemini for a change that addresses the differences.</p>
+          <Failing />
           <div className="row"><button className="btn small" disabled={!idle || !sha || repairs.some((r) => r.status === "generating")} onClick={s.actions.proposeRepair}><Wrench size={12} />Propose a repair</button></div>
         </div>
       )}
@@ -204,6 +255,7 @@ export function Repair() {
           <b>Proposed change {r.id}: {r.status}</b>
           <p>{r.reason}{r.error_code ? ` (${r.error_code})` : ""}</p>
           {r.diff && <pre className="output">{r.diff}</pre>}
+          <RepairOutcome repair={r} />
           {r.uncertainties.length > 0 && <p className="note">Uncertain: {r.uncertainties.join("; ")}</p>}
           {r.status === "proposed" && <div className="row">
             <button className="btn small" disabled={!idle} onClick={() => void s.actions.applyRepair(r.id)}>Apply Patch</button>
