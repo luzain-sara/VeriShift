@@ -173,3 +173,12 @@ export interface Review {
     target?: string | null;
     created_at: string;
 }
+
+/** GET /api/runs/{id}/test-proposals. Inputs worth adding, not executed. */
+export interface TestProposals {
+    execution_mode?: string | null;
+    proposals: {
+        test_case: Record<string, unknown>;
+        rationale: string[];
+    }[];
+}

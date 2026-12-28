@@ -2,7 +2,9 @@
 
 ## 0.4.0
 
-- Open Assurance Workbench: COBOL, Python and a results panel side by side.
+- Open Assurance Workbench: COBOL, Python and a results panel side by side,
+  with per-case results, the mutant list and an averaged assurance score.
+- Suggest Targeted Tests: shows the backend's test suggestions without running them.
 - Save a run's COBOL, Python, tests and evidence into the workspace.
 - Deployment History section, and datasets grouped into Programs, Copybooks and JCL.
 - F12 on a COPY line opens the copybook; JCL colouring; Copy Name.

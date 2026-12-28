@@ -6,6 +6,7 @@ import {
     ReviewDecision,
     RunProgress,
     TestCase,
+    TestProposals,
     VerificationRun
 } from '../models/run';
 import { DeploymentsApi } from './deployments';
@@ -133,6 +134,12 @@ export class VeriShiftApiClient {
             ...review,
             target: 'candidate'
         }) as Review;
+    }
+
+    /** Only newer backends have this. */
+    async getTestProposals(id: number): Promise<TestProposals> {
+        return await this.request(
+            `/api/runs/${id}/test-proposals`) as TestProposals;
     }
 
     /** Verifies the current Python again. Only newer backends have this. */

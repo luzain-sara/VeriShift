@@ -9,25 +9,35 @@ const run = {
 } as any;
 const report = (mode: string) => ({
     schema_version: '1', execution_mode: mode, total: 5, killed: 4,
-    survived: 1, timeout: 0, invalid: 0, suspected_equivalent: 0, mutants: []
+    survived: 1, timeout: 0, invalid: 0, suspected_equivalent: 0,
+    mutants: ['killed', 'killed', 'killed', 'killed', 'survived'].map(
+        (status, i) => ({ id: `M${i}`, line: 1, description: '<b>', status }))
 });
 const view = (extra: object) => ({
-    evidence: null, verification: null, mutation: report('mock'),
+    evidence: null, mutation: report('mock'),
+    verification: {
+        schema_version: '1', execution_mode: 'mock', total: 2, matched: 2,
+        mismatched: 0, errored: 0,
+        cases: ['D0', 'D5'].map((test_case_id) => (
+            { test_case_id, verdict: 'match' }))
+    },
     stale: false, stale_reasons: [], ...extra
 }) as any;
 
 test('the panel shows the score, labels mock results and escapes names', () => {
     const page = assuranceHtml(run, view({}), 'n');
     assert.match(page, /MOCK: 4\/5 killed/);
-    assert.match(page, /80% &middot; 1 surviving/);
-    assert.ok(!page.includes('<img'));
-    assert.match(page, /class="done" width="80%"/);
+    assert.match(page, /MOCK Assurance Score 90%/);
+    assert.match(page, /1 surviving mutant/);
+    assert.ok(!page.includes('<img') && !page.includes('<b>'));
+    assert.equal(page.match(/<rect class="done"/g)?.length, 4);
     assert.ok(!page.includes('style='));
     assert.equal(programName(run), 'FEECALC');
 });
 
 test('results the backend does not vouch for show no score', () => {
     const stale = view({ stale: true, stale_reasons: ['MOCK'] });
-    assert.ok(!assuranceHtml(run, stale, 'n').includes('<svg'));
+    const page = assuranceHtml(run, stale, 'n');
+    assert.ok(!page.includes('<svg') && !page.includes('Assurance Score'));
     assert.match(logLines(run, stale).join('\n'), /out of date/);
 });

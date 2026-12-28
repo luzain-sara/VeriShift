@@ -4,7 +4,8 @@ import {
     AssuranceAction,
     assuranceHtml,
     logLines,
-    programName
+    programName,
+    proposalReport
 } from '../views/assurancePage';
 import { CommandContext } from './context';
 
@@ -13,7 +14,10 @@ const ACTIONS: Record<AssuranceAction, string> = {
     edit: 'verishift.editPython',
     reject: 'verishift.reject',
     studio: 'verishift.openInStudio',
-    save: 'verishift.saveRun'
+    save: 'verishift.saveRun',
+    rerun: 'verishift.rerun',
+    suggest: 'verishift.suggestTests',
+    trace: 'verishift.viewEvidence'
 };
 
 /** COBOL, Python and the results of one run, side by side. */
@@ -72,7 +76,7 @@ export function registerAssurance(
         }
         await vscode.commands.executeCommand('vscode.setEditorLayout', {
             orientation: 0,
-            groups: [{ size: 0.4 }, { size: 0.34 }, { size: 0.26 }]
+            groups: [{ size: 0.37 }, { size: 0.31 }, { size: 0.32 }]
         });
         const [cobol, python] = paths(programName(run));
         await vscode.window.showTextDocument(
@@ -88,6 +92,12 @@ export function registerAssurance(
                 vscode.ViewColumn.Three,
                 { enableScripts: true, localResourceRoots: [] });
             panel.onDidDispose(() => { panel = undefined; });
+            // Picks up what changed while it was hidden, such as a re-run.
+            panel.onDidChangeViewState(({ webviewPanel }) => {
+                if (webviewPanel.visible) {
+                    render().catch(() => undefined);
+                }
+            });
             panel.webview.onDidReceiveMessage(async (action) => {
                 if (Object.hasOwn(ACTIONS, action)) {
                     await vscode.commands.executeCommand(
@@ -140,5 +150,24 @@ export function registerAssurance(
             `Saved ${files.length} files of run ${id}.`);
     });
 
-    return [output, open, save];
+    const suggest = context.register('verishift.suggestTests', async (item) => {
+        const id = await context.pickRunId(item);
+        if (id === undefined) {
+            return;
+        }
+        const answer = await context.api.getTestProposals(id);
+        if (answer.proposals.length === 0) {
+            vscode.window.showInformationMessage(
+                `The backend has no test suggestions for run ${id}.`);
+            return;
+        }
+        const document = await vscode.workspace.openTextDocument({
+            language: 'markdown',
+            content: proposalReport(id, answer)
+        });
+        await vscode.window.showTextDocument(
+            document, { viewColumn: vscode.ViewColumn.Two });
+    });
+
+    return [output, open, save, suggest];
 }

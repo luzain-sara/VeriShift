@@ -82,13 +82,16 @@ const FEECALC = [
     '           END-EVALUATE.', '           DISPLAY FEE-CENTS.', '           STOP RUN.', ''
 ].join('\n');
 runs.push(makeRun(5, 'MOCK FEECALC late fee', 'completed',
-    ['0', '5', '6', '15', '16', '90'].map((days) => testCase(`D${days}`, 'match')), {
+    ['0', '3', '6', '15', '16', '90'].map((days) => testCase(`D${days}`, 'match')), {
         cobol_source: FEECALC, eligible: true,
         python_source: ['days = int(input())', '', 'if days <= 5:', '    fee = 0', 'elif days <= 15:',
             '    fee = 250', 'else:', '    fee = 1000', '', 'print(f"{fee:06d}")', ''].join('\n'),
         mutation: { schema_version: '1', execution_mode: 'mock', total: 5, killed: 4, survived: 1,
             timeout: 0, invalid: 0, suspected_equivalent: 0,
-            mutants: [{ id: 'M1', line: 14, description: 'MOCK: changed a boundary', status: 'survived', rule_ids: [] }] }
+            mutants: [['M-01', 3, 'days <= 5 -> days < 5', 'survived'], ['M-02', 4, 'fee = 0 -> fee = 1', 'killed'],
+                ['M-03', 5, 'days <= 15 -> days < 15', 'killed'], ['M-04', 6, 'fee = 250 -> fee = 249', 'killed'],
+                ['M-05', 8, 'fee = 1000 -> fee = 1001', 'killed']]
+                .map(([id, line, description, status]) => ({ id, line, description, status, rule_ids: [] })) }
     }));
 
 const projects = [{ id: 1, name: 'MOCK loan project', description: '', snapshots: [] }];
@@ -227,6 +230,14 @@ function route(method, url, body) {
         const run = makeRun(runs.length + 1, body.name, 'pending', null, { python_source: null });
         runs.push(run);
         return run;
+    }
+    // MOCK suggestions, written by hand for the demonstration run only.
+    const wanted = /^\/api\/runs\/(\d+)\/test-proposals$/.exec(path);
+    if (method === 'GET' && wanted) {
+        return { execution_mode: 'mock', proposals: wanted[1] === '5' ? [{
+            test_case: { id: 'D5', stdin: '5\n' },
+            rationale: ['MOCK: 5 days separates "days <= 5" from "days < 5".']
+        }] : [] };
     }
     if ((m = /^\/api\/runs\/(\d+)(?:\/([a-z-]+))?$/.exec(path))) {
         const run = runs.find((r) => r.id === Number(m[1]));

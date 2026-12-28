@@ -229,6 +229,11 @@
         "command": "verishift.saveRun",
         "title": "Save Run Files to Workspace",
         "category": "VeriShift"
+      },
+      {
+        "command": "verishift.suggestTests",
+        "title": "Suggest Targeted Tests",
+        "category": "VeriShift"
       }
     ],
     "menus": {
@@ -394,6 +399,11 @@
           "command": "verishift.saveRun",
           "when": "view == verishift.runs && viewItem == verishift.run",
           "group": "1_view@4"
+        },
+        {
+          "command": "verishift.suggestTests",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "1_view@5"
         }
       ],
       "commandPalette": [
