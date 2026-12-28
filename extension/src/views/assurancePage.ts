@@ -137,7 +137,7 @@ function testsCard(report?: MutationReport): string {
     return card('Targeted tests', '',
         `<p>${report.survived} surviving mutant(s). Line ${survivor.line}:
 <code>${escape(survivor.description)}</code></p>
-${button('suggest', 'Suggest Targeted Tests')}
+${button('suggest', 'Suggest Targeted Tests', 'main')}
 <p class="dim">Suggestions are not run or added by this button.</p>`, 'focus');
 }
 
@@ -205,15 +205,15 @@ table { width: 100%; margin-top: 6px; border-collapse: collapse; }
 td { padding: 2px 4px 2px 0; font-size: 11px; vertical-align: top; }
 a { color: var(--vscode-textLink-foreground); }
 button { margin: 4px 4px 0 0; padding: 4px 12px; border-radius: 4px;
- border: 1px solid transparent; cursor: pointer;
+ border: 1px solid var(--vscode-descriptionForeground); cursor: pointer;
  color: var(--vscode-button-secondaryForeground);
  background: var(--vscode-button-secondaryBackground); }
-button.good { color: var(--vscode-testing-iconPassed); }
-button.bad { color: var(--vscode-errorForeground); }
+button.good { color: var(--vscode-testing-iconPassed); border-color: currentColor; }
+button.bad { color: var(--vscode-errorForeground); border-color: currentColor; }
 button.small { margin: 0; padding: 2px 8px; font-size: 11px; }
 button.wide { width: 100%; margin-top: 8px; }
 button.main { color: var(--vscode-button-foreground);
- background: var(--vscode-button-background); }
+ background: var(--vscode-button-background); border-color: transparent; }
 </style></head><body>
 <h2>${escape(name)}.CBL &rarr; ${escape(name.toLowerCase())}.py</h2>
 <p class="dim">Run ${run.id}: ${escape(run.name)} &middot; ${escape(run.status)}${environment
