@@ -145,7 +145,10 @@ function reviewCard(view: EvidenceView, rows: DetailRow[]): string {
     const decision = rows.find((row) => row.label === 'Acceptance');
     const approval = rows.find((row) => row.label === 'Approval');
     const eligible = view.trust?.approval_eligible;
-    const state = decision
+    // A rejection has no sidebar row, so it is read from the backend here.
+    const state = view.acceptance?.human_decision === 'reject'
+        ? badge('rejected', 'bad')
+        : decision
         ? badge(decision.description ?? '',
             decision.icon === 'verified' ? 'good' : 'warn')
         : view.trust

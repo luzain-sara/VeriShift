@@ -41,3 +41,10 @@ test('results the backend does not vouch for show no score', () => {
     assert.ok(!page.includes('<svg') && !page.includes('Assurance Score'));
     assert.match(logLines(run, stale).join('\n'), /out of date/);
 });
+
+test('a rejected run is shown as rejected', () => {
+    const rejected = view({ acceptance: {
+        verification_state: 'verified', human_decision: 'reject',
+        verified_acceptance: false } });
+    assert.match(assuranceHtml(run, rejected, 'n'), /badge bad">rejected</);
+});
