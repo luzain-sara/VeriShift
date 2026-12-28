@@ -264,6 +264,12 @@
         "command": "verishift.localHistory",
         "title": "Local Execution History",
         "category": "VeriShift"
+      },
+      {
+        "command": "verishift.importCobol",
+        "title": "Import COBOL Program",
+        "category": "VeriShift",
+        "icon": "$(new-file)"
       }
     ],
     "menus": {
@@ -302,6 +308,11 @@
           "command": "verishift.refreshHistory",
           "when": "view == verishift.history",
           "group": "navigation"
+        },
+        {
+          "command": "verishift.importCobol",
+          "when": "view == verishift.runs",
+          "group": "navigation@0"
         }
       ],
       "explorer/context": [

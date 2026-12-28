@@ -2,6 +2,7 @@
 
 ## 0.4.0
 
+- Import COBOL Program: preview, find copybooks and copy into the workspace.
 - Compile and run local COBOL with GnuCOBOL (real execution on this computer).
 - Open Assurance Workbench: COBOL, Python and a results panel side by side,
   with per-case results, the mutant list and an averaged assurance score.

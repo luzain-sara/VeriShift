@@ -8,6 +8,7 @@ import {
     registerModernizeModule
 } from './commands/modernize';
 import { registerDeployment } from './commands/deployment';
+import { registerImport } from './commands/importCobol';
 import { registerLocal } from './commands/local';
 import { registerMainframe } from './commands/mainframe';
 import { registerProjects } from './commands/projects';
@@ -101,6 +102,7 @@ export function activate(context: vscode.ExtensionContext): void {
     context.subscriptions.push(
         output,
         ...registerAssurance(commands),
+        registerImport(commands),
         ...registerLocal(commands,
             vscode.Uri.joinPath(context.globalStorageUri, 'build').fsPath,
             context.workspaceState),
