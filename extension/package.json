@@ -461,6 +461,13 @@
           "title": "VeriShift Mainframe",
           "icon": "./resources/mainframe-icon.svg"
         }
+      ],
+      "secondarySidebar": [
+        {
+          "id": "verishiftAssurance",
+          "title": "VeriShift Assurance",
+          "icon": "./resources/verishift-icon.svg"
+        }
       ]
     },
     "views": {
@@ -490,6 +497,13 @@
         {
           "id": "verishift.history",
           "name": "Deployment History"
+        }
+      ],
+      "verishiftAssurance": [
+        {
+          "type": "webview",
+          "id": "verishift.assurance",
+          "name": "Assurance"
         }
       ]
     },

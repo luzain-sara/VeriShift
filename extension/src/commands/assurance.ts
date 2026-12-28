@@ -26,7 +26,7 @@ export function registerAssurance(
 ): vscode.Disposable[] {
     // Its own channel, so request logging does not bury the results.
     const output = vscode.window.createOutputChannel('VeriShift Assurance');
-    let panel: vscode.WebviewPanel | undefined;
+    let panel: vscode.WebviewView | undefined;
     let shown = 0;
 
     const render = async () => {
@@ -41,6 +41,32 @@ export function registerAssurance(
         }
         return { run, view };
     };
+
+    const view = vscode.window.registerWebviewViewProvider(
+        'verishift.assurance',
+        {
+            resolveWebviewView(resolved) {
+                panel = resolved;
+                resolved.webview.options =
+                    { enableScripts: true, localResourceRoots: [] };
+                resolved.webview.html =
+                    '<p>Click the shield on a verification run.</p>';
+                resolved.onDidDispose(() => { panel = undefined; });
+                // Picks up what changed while hidden, such as a re-run.
+                resolved.onDidChangeVisibility(() => {
+                    if (resolved.visible && shown) {
+                        render().catch(() => undefined);
+                    }
+                });
+                resolved.webview.onDidReceiveMessage(async (action) => {
+                    if (Object.hasOwn(ACTIONS, action)) {
+                        await vscode.commands.executeCommand(
+                            ACTIONS[action as AssuranceAction], shown);
+                        await render();
+                    }
+                });
+            }
+        });
 
     const paths = (name: string) => [
         `original/cobol/${name}.cbl`,
@@ -76,7 +102,7 @@ export function registerAssurance(
         }
         await vscode.commands.executeCommand('vscode.setEditorLayout', {
             orientation: 0,
-            groups: [{ size: 0.37 }, { size: 0.31 }, { size: 0.32 }]
+            groups: [{ size: 0.5 }, { size: 0.5 }]
         });
         const [cobol, python] = paths(programName(run));
         await vscode.window.showTextDocument(
@@ -86,26 +112,8 @@ export function registerAssurance(
             await source(python, run.python_source, `run-${id}.py`),
             { viewColumn: vscode.ViewColumn.Two, preview: false });
 
-        if (!panel) {
-            panel = vscode.window.createWebviewPanel(
-                'verishift.assurance', 'VeriShift Assurance',
-                vscode.ViewColumn.Three,
-                { enableScripts: true, localResourceRoots: [] });
-            panel.onDidDispose(() => { panel = undefined; });
-            // Picks up what changed while it was hidden, such as a re-run.
-            panel.onDidChangeViewState(({ webviewPanel }) => {
-                if (webviewPanel.visible) {
-                    render().catch(() => undefined);
-                }
-            });
-            panel.webview.onDidReceiveMessage(async (action) => {
-                if (Object.hasOwn(ACTIONS, action)) {
-                    await vscode.commands.executeCommand(
-                        ACTIONS[action as AssuranceAction], shown);
-                    await render();
-                }
-            });
-        }
+        // In the right-hand side bar, so it keeps the full height.
+        await vscode.commands.executeCommand('verishift.assurance.focus');
         const { view } = await render();
         output.clear();
         logLines(run, view).forEach((line) => output.appendLine(line));
@@ -169,5 +177,5 @@ export function registerAssurance(
             document, { viewColumn: vscode.ViewColumn.Two });
     });
 
-    return [output, open, save, suggest];
+    return [output, view, open, save, suggest];
 }
