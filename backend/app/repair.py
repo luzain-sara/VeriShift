@@ -215,6 +215,10 @@ def _generate(run_id, expected_sha, gateway, budget, run, failing, proposal_id) 
                                                 gemini=gateway, budget=budget)
                 finally:
                     usage_store.save(run_id, candidate, calls)
+                    if calls:  # a fallback model may have been used: record it, not the configured one
+                        with db.connect() as c:
+                            c.execute("UPDATE repair_proposals SET model = ? WHERE id = ?",
+                                      (calls[-1]["requested_model"], proposal_id))
         except BudgetExceeded:
             _fail(proposal_id, "budget_exhausted")
             raise api_error(422, "budget_exceeded", "the repair budget is exhausted", proposal_id=proposal_id)

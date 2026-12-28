@@ -44,6 +44,28 @@ def _transport_failure(error: Exception) -> bool:
 
 
 GEMINI_API_URL = "https://generativelanguage.googleapis.com/"
+# Takes the retry when the configured model is overloaded or too slow. It lives here so that every way of
+# starting the backend has it; GEMINI_FALLBACK_MODEL chooses another, and an empty value turns it off.
+DEFAULT_FALLBACK_MODEL = "gemini-3.1-flash-lite"
+
+
+def _failure_detail(error: Exception, code: Any, model: str, seconds: float) -> str:
+    """Safe to store and show: the HTTP status, its name and our own words, never the provider's message."""
+    status = str(getattr(error, "status", ""))
+    if not isinstance(code, int):
+        return (f"Gemini sent no answer within {seconds:.0f} seconds." if "timeout" in type(error).__name__.lower()
+                else "The connection to Gemini failed.")
+    detail = f"Gemini answered HTTP {code}{' ' + status if status.replace('_', '').isalpha() else ''}."
+    # the provider's payload is only searched for this reason code, never copied
+    if code == 401 or "API_KEY_INVALID" in str(getattr(error, "details", "")):
+        return detail + " The API key was not accepted."
+    if code == 403:
+        return detail + f" The API key is not allowed to use {model}."
+    if code == 404:
+        return detail + f" The model {model} is not available."
+    if code == 429:
+        return detail + " The quota or rate limit was reached."
+    return detail
 
 
 class GoogleGeminiGateway:
@@ -55,8 +77,9 @@ class GoogleGeminiGateway:
         self.model = model or os.environ.get("GEMINI_MODEL", "")
         if not self.model.strip():
             raise IntelligenceError("configuration", "Set GEMINI_MODEL to an available Gemini model.")
-        # opt-in: retries go to this model when the first one is overloaded or too slow
-        self.fallback = (fallback or os.environ.get("GEMINI_FALLBACK_MODEL", "")).strip() or None
+        # retries go to this model when the first one is overloaded or too slow
+        chosen = os.environ.get("GEMINI_FALLBACK_MODEL", DEFAULT_FALLBACK_MODEL) if fallback is None else fallback
+        self.fallback = chosen.strip() if chosen.strip() not in ("", self.model.strip()) else None
         if type(attempts) is not int or not 1 <= attempts <= 3:
             raise ValueError("attempts must be 1..3")
         if not math.isfinite(request_seconds) or not 0 < request_seconds <= 60:
@@ -137,7 +160,8 @@ class GoogleGeminiGateway:
                 code = getattr(error, "code", None)
                 transient = _transport_failure(error) or code in {408, 429, 500, 502, 503, 504}
                 if transient and attempt + 1 < self.attempts:
-                    if self.fallback and (code in {503, 504} or "timeout" in type(error).__name__.lower()):
+                    # quota, credential and missing-model errors never switch: that would hide what is wrong
+                    if self.fallback and (code in {500, 502, 503, 504} or "timeout" in type(error).__name__.lower()):
                         model = self.fallback
                     delay = min(2.0 * (2 ** attempt), budget.remaining_seconds())
                     self.sleep(delay)
@@ -146,14 +170,7 @@ class GoogleGeminiGateway:
                 label = "quota" if code == 429 else "transient" if transient else "api_failure"
                 used(attempt, label)
                 failure = IntelligenceError(label, "Gemini request failed; check model access, quota and backend connectivity.")
-                # safe to store and show: the HTTP status and its name, never the provider's message
-                status = str(getattr(error, "status", ""))
-                if isinstance(code, int):
-                    failure.detail = f"Gemini answered HTTP {code}{' ' + status if status.replace('_', '').isalpha() else ''}."
-                elif "timeout" in type(error).__name__.lower():
-                    failure.detail = f"Gemini sent no answer within {self.request_seconds:.0f} seconds."
-                else:
-                    failure.detail = "The connection to Gemini failed."
+                failure.detail = _failure_detail(error, code, model, self.request_seconds)
                 raise failure from None
             reported = getattr(getattr(response, "usage_metadata", None), "total_token_count", None)
             if isinstance(reported, int) and reported > max_tokens:
