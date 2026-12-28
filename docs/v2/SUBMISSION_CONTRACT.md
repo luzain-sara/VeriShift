@@ -40,7 +40,7 @@ Without a translator (`health.translation.available` is false), a run with suppl
 - Import: up to 200 files, 500,000 bytes each, 2,000,000 bytes in total; `.cbl .cob .cobol .cpy .copy`. Paths must be relative, without `..`.
 - A missing or ambiguous copybook gives `422 unsupported_dependency` naming file and line, and no run is created.
 - Copybooks are expanded into one source before execution, so the sandbox needs no extra files.
-- GitHub import is public and read-only, and imports COBOL and copybooks only. Supply Python separately.
+- GitHub import is public and read-only, and imports COBOL and copybooks only. To verify an existing Python program from the repository, load it in Studio under "Verify existing Python" (or send `python_source` to `POST /api/runs`). Importing it from GitHub is not supported: snapshots hold COBOL only, and recording which commit a candidate came from needs new storage and API fields.
 
 ## For teammates
 
