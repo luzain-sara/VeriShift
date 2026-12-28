@@ -15,8 +15,6 @@ vscode.window.registerWebviewViewProvider = (_: string, value: unknown) => {
     provider = value;
     return { dispose() {} };
 };
-vscode.ViewColumn = { One: 1, Two: 2 };
-vscode.Uri = { from: (parts: unknown) => parts };
 
 const tick = () => new Promise((done) => setImmediate(done));
 

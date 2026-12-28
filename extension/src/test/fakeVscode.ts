@@ -48,6 +48,8 @@ const message = async (
 
 const fake = {
     TabInputText: class {},
+    Uri: { from: (parts: unknown) => parts },
+    ViewColumn: { One: 1, Two: 2 },
     commands: {
         executeCommand: async () => undefined,
         registerCommand: (
