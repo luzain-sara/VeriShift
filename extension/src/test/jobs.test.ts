@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { extract, fromFolder, fromMainframe } from '../services/discovery';
+import { extract, fromFolder, fromMainframe, snapshot } from '../services/discovery';
 import { parseJcl } from '../services/jcl';
 import { Resource, buildGraph, manifest } from '../services/jobGraph';
 import { jobGraphHtml } from '../views/jobGraphPage';
@@ -143,4 +143,39 @@ test('an order the datasets do not decide is said to be unknown', () => {
         ['//ONE JOB', '//S EXEC PGM=SORT', '//TWO JOB', '//S EXEC PGM=SORT'].join('\n'))]);
 
     assert.match(graph.unresolved.join(), /which runs first: ONE or TWO/);
+});
+
+test('a conditional step says so, and the snapshot holds only sources', () => {
+    const resources = fromFolder(path.join(__dirname, '../../samples/conditional-batch'));
+    const graph = buildGraph(resources);
+
+    assert.equal(graph.jobs[0].steps[1].cond, '(4,LT,VALIDATE)');
+    assert.match(jobGraphHtml(graph, 'sample', 'n'),
+        /COND=\(4,LT,VALIDATE\): skipped when 4 is less than the return code of VALIDATE/);
+    assert.deepEqual(Object.keys(snapshot(graph, resources)).sort(), [
+        'cobol/TXNTOT.cbl', 'cobol/TXNVAL.cbl', 'copybooks/TXNREC.cpy', 'jcl/VALJOB.jcl'
+    ]);
+});
+
+test('IF statements are reported as not read', () => {
+    const graph = buildGraph([jcl(
+        ['//ONE JOB', '//S EXEC PGM=SORT', '// IF (S.RC > 4) THEN', '// ENDIF'].join('\n'))]);
+
+    assert.match(graph.unresolved.join(), /IF\/ELSE\/ENDIF/);
+});
+
+test('IF, in-stream data and odd COND are shown, never dropped', () => {
+    const graph = buildGraph([jcl([
+        '//ONE JOB', '//A EXEC PGM=SORT', '//SYSIN DD *', 'X', 'Y', '/*',
+        '// IF (A.RC > 4) THEN', '//B EXEC PGM=SORT,COND=((8,LT),EVEN)',
+        '// ELSE', '//C EXEC PGM=SORT,COND=(BAD)', '// ENDIF'
+    ].join('\n'))]);
+    const html = jobGraphHtml(graph, 'x', 'n');
+
+    assert.match(html, /reads 2 lines of in-stream data on DD SYSIN/);
+    assert.match(html, /inside IF \(A\.RC &#62; 4\)/);
+    assert.match(html, /inside ELSE of IF/);
+    assert.match(html, /8 is less than the return code of any earlier step; or runs even/);
+    assert.match(graph.unresolved.join(), /IF\/ELSE\/ENDIF is not supported/);
+    assert.match(graph.unresolved.join(), /COND=\(BAD\) is not understood/);
 });

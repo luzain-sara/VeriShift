@@ -2,6 +2,7 @@
 
 ## 0.5.0
 
+- Run a discovered workflow on the backend and read each step's result.
 - Discover JCL Jobs: job dependency graph and extraction manifest from a
   folder or the mainframe. Order is inferred from datasets, and said so.
 - Opening a program that was never modernized generates its Python when the

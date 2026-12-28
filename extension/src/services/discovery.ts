@@ -142,6 +142,7 @@ export function manifestDocument(
                 name: step.name,
                 program: step.program ?? null,
                 procedure: step.procedure ?? null,
+                cond: step.cond ?? null,
                 dd: step.dds.map((dd) =>
                     ({ name: dd.name, dataset: dd.dsn ?? null, disp: dd.disp }))
             })),
@@ -164,6 +165,17 @@ export function manifestDocument(
     };
 }
 
+/** The {path: text} the workflow contract takes: JCL, programs and copybooks. */
+export function snapshot(
+    graph: JobGraph,
+    resources: Resource[]
+): { [file: string]: string } {
+    const used = new Set(manifest(graph).map((entry) => entry.location));
+    return Object.fromEntries(resources
+        .filter((item) => item.kind !== 'data' && used.has(item.location))
+        .map((item) => [placed(item), item.text.replace(/\r\n/g, '\n')]));
+}
+
 /** Writes the resources the jobs use, with the manifest. Never overwrites. */
 export async function extract(
     target: string,
@@ -180,6 +192,8 @@ export async function extract(
         await mkdir(path.dirname(file), { recursive: true });
         await writeFile(file, resource.text, { flag: 'wx' });
     }
+    await writeFile(path.join(target, 'snapshot.json'),
+        JSON.stringify(snapshot(graph, resources), null, 2));
     await writeFile(path.join(target, 'manifest.json'),
         JSON.stringify(manifestDocument(graph, resources, origin), null, 2));
     return files.length;

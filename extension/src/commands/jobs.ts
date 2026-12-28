@@ -1,15 +1,17 @@
 import * as path from 'node:path';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
 import { errorMessage } from '../api/request';
 import { extract, fromFolder, fromMainframe } from '../services/discovery';
 import { Resource, buildGraph } from '../services/jobGraph';
+import { runReport, submit, uploadFiles, waitForRun } from '../services/workflow';
 import { jobGraphHtml } from '../views/jobGraphPage';
 import { CommandContext } from './context';
 
 export function registerJobs(context: CommandContext): vscode.Disposable {
+    let output: vscode.OutputChannel | undefined;
     return context.register('verishift.discoverJobs', async () => {
         const local = 'A folder on this computer';
         const choice = await vscode.window.showQuickPick(
@@ -24,6 +26,7 @@ export function registerJobs(context: CommandContext): vscode.Disposable {
         let resources: Resource[];
         let origin: string;
         let warnings: string[] = [];
+        let root: string | undefined;
         if (choice.label === local) {
             const [folder] = await vscode.window.showOpenDialog({
                 title: 'Folder with the application',
@@ -35,6 +38,7 @@ export function registerJobs(context: CommandContext): vscode.Disposable {
                 return;
             }
             resources = fromFolder(folder.fsPath);
+            root = folder.fsPath;
             origin = `local folder "${path.basename(folder.fsPath)}" (not read from a mainframe)`;
         } else {
             const found = await vscode.window.withProgress(
@@ -51,6 +55,8 @@ export function registerJobs(context: CommandContext): vscode.Disposable {
             origin = `mainframe ${status.host ?? '(unnamed)'} through ${context.api.baseUrl}`;
         }
         const graph = buildGraph(resources);
+        const scenarios = root ? readScenarios(root) : [];
+        output ??= vscode.window.createOutputChannel('VeriShift Workflow');
         graph.unresolved.push(...warnings);
 
         const panel = vscode.window.createWebviewPanel(
@@ -60,8 +66,13 @@ export function registerJobs(context: CommandContext): vscode.Disposable {
             graph, origin, randomBytes(16).toString('hex'));
         panel.webview.onDidReceiveMessage(async (message) => {
             try {
-                if (message.extract) {
+                if (message.action === 'extract') {
                     await save(graph, resources, origin);
+                    return;
+                }
+                if (message.action) {
+                    await execute(context, output!, message.action,
+                        uploadFiles(graph, resources, origin), scenarios);
                     return;
                 }
                 // Only what was discovered can be opened.
@@ -83,6 +94,85 @@ export function registerJobs(context: CommandContext): vscode.Disposable {
             }
         });
     });
+}
+
+interface Scenario {
+    id: string;
+    datasets: { [dsn: string]: string };
+}
+
+function readScenarios(root: string): Scenario[] {
+    const file = path.join(root, 'scenarios.json');
+    return existsSync(file)
+        ? JSON.parse(readFileSync(file, 'utf8')) as Scenario[] : [];
+}
+
+/** Uploads the application, then runs it as the backend parsed it. */
+async function execute(
+    context: CommandContext,
+    output: vscode.OutputChannel,
+    action: 'run' | 'preview',
+    files: ReturnType<typeof uploadFiles>,
+    scenarios: Scenario[]
+): Promise<void> {
+    let inputs: Scenario['datasets'] | undefined;
+    if (scenarios.length) {
+        const picked = await vscode.window.showQuickPick(
+            scenarios.map((item) => ({ label: item.id, inputs: item.datasets })),
+            { title: 'Which input scenario?', ignoreFocusOut: true });
+        if (!picked) {
+            return;
+        }
+        inputs = picked.inputs;
+    }
+    const confirmed = await vscode.window.showWarningMessage(
+        `Upload ${files.length} files to ${context.api.baseUrl} and run them?`,
+        { modal: true, detail: 'They run in the backend sandbox, not on a mainframe.' },
+        'Run'
+    );
+    if (confirmed !== 'Run') {
+        return;
+    }
+    const api = context.api.projects;
+    await vscode.window.withProgress(
+        {
+            location: vscode.ProgressLocation.Notification,
+            title: 'VeriShift workflow',
+            cancellable: true
+        },
+        async (progress, token) => {
+            progress.report({ message: 'uploading' });
+            const jobs = files.filter((item) => item.path.startsWith('jcl/'))
+                .map((item) => path.parse(item.path).name).join(' ');
+            const { projectId, snapshotId } =
+                await submit(api, `${jobs} (workflow from VS Code)`.slice(0, 200), files);
+            const common = {
+                project_id: projectId, snapshot_id: snapshotId,
+                ...(inputs ? { inputs } : {})
+            };
+            let id: number;
+            if (action === 'run') {
+                id = await api.createWorkflowRun({ ...common, lane: 'original' });
+            } else {
+                const earlier = (await api.workflowRuns(projectId))
+                    .find((item) => item.lane === 'modernized');
+                if (!earlier) {
+                    throw new Error(
+                        'There is no modernized Python for this workflow yet. ' +
+                        'The backend has no route that generates it, so nothing was run.');
+                }
+                id = await api.createWorkflowRun({
+                    ...common, lane: 'modernized', candidate_run_id: earlier.id
+                });
+            }
+            const run = await waitForRun(api, id,
+                (state) => progress.report({
+                    message: `${state.status} ${state.progress.done}/${state.progress.total} steps`
+                }),
+                () => token.isCancellationRequested);
+            output.appendLine(runReport(run));
+            output.show(true);
+        });
 }
 
 async function save(

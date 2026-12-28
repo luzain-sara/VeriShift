@@ -1,4 +1,5 @@
 // The dependency graph and extraction manifest as a page. No 'vscode' import.
+import { conditionText } from '../services/jcl';
 import { JobGraph, manifest } from '../services/jobGraph';
 
 const escape = (text: string) => text.replace(/[&<>"']/g,
@@ -24,8 +25,19 @@ export function jobGraphHtml(graph: JobGraph, origin: string, nonce: string): st
                 .join('')}</li>`).join('');
         const datasets = [...new Set(job.steps.flatMap((step) => step.dds)
             .map((dd) => dd.dsn).filter((dsn): dsn is string => !!dsn))];
+        const note = (step: string, text: string) =>
+            `<div class="edge">Step <b>${escape(step)}</b> ${text}</div>`;
+        const conditions = job.steps.flatMap((step) => [
+            ...step.cond ? [note(step.name, `is conditional, COND=${escape(step.cond)}: ` +
+                escape(conditionText(step.cond) ?? 'NOT UNDERSTOOD'))] : [],
+            ...step.when ? [note(step.name, `is inside ${escape(step.when.join(' and '))} ` +
+                '<span class="missing">(IF is not supported)</span>')] : [],
+            ...step.dds.filter((dd) => dd.inline !== undefined).map((dd) =>
+                note(step.name, `reads ${dd.inline} lines of in-stream data on DD ` +
+                    `${escape(dd.name)}, kept inside the JCL`))
+        ]).join('');
         return `${incoming}<section><h2>${link(job.name, job.location)}</h2>` +
-            `<ul>${programs}</ul>` +
+            `<ul>${programs}</ul>` + conditions +
             (datasets.length
                 ? `<div class="data">Datasets: ${datasets.map(escape).join(', ')}</div>` : '') +
             '</section>';
@@ -49,19 +61,23 @@ table { border-collapse: collapse; } td, th { border: 1px solid var(--vscode-pan
 </style></head><body>
 <h1>Mainframe job dependency graph</h1>
 <p class="note">Source: ${escape(origin)}. Job order is inferred from which job writes a dataset another reads.
-No scheduler definitions were read. Nothing on this page was executed.</p>
+No scheduler definitions were read. Nothing on this page was executed.
+This is a preview: the workflow the backend parses and validates is authoritative.</p>
 ${jobs || '<p>No jobs were found.</p>'}
 ${graph.unresolved.length ? `<h2>Unresolved</h2><ul class="missing">${
         graph.unresolved.map((item) => `<li>${escape(item)}</li>`).join('')}</ul>` : ''}
 <h2>Extraction manifest</h2>
 <table><tr><th>Resource</th><th>Type</th><th>Status</th></tr>${rows}</table>
-<p><button class="main" data-extract="1">Extract to workspace</button></p>
+<p><button class="main" data-action="extract">Extract to workspace</button>
+<button class="main" data-action="run">Run original COBOL on the backend</button>
+<button class="main" data-action="preview">Preview modernized Python</button></p>
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi();
 document.addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (!button) { return; }
-    vscode.postMessage(button.dataset.extract ? { extract: true } : { open: button.dataset.open });
+    vscode.postMessage(button.dataset.action
+        ? { action: button.dataset.action } : { open: button.dataset.open });
 });
 </script></body></html>`;
 }

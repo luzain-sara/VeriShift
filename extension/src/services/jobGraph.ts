@@ -1,7 +1,7 @@
 // Puts jobs, programs, copybooks and datasets together. Nothing is assumed:
 // what cannot be found is listed as such. No 'vscode' import.
 import { copyTarget } from './copybooks';
-import { Job, parseJcl } from './jcl';
+import { Job, conditionText, parseJcl } from './jcl';
 
 /** One file that was read: a local path or a mainframe member. */
 export interface Resource {
@@ -114,6 +114,18 @@ export function buildGraph(resources: Resource[]): JobGraph {
                     const into = disp === 'NEW' || disp === 'MOD' ? written : read;
                     into.set(dataset, (into.get(dataset) ?? new Set()).add(job.name));
                 }
+            }
+            if (job.cond) {
+                unresolved.add(`${job.name}: COND= on the JOB statement is not supported.`);
+            }
+            for (const step of job.steps) {
+                if (step.cond && !conditionText(step.cond)) {
+                    unresolved.add(`${job.name} step ${step.name}: COND=${step.cond} is not understood.`);
+                }
+            }
+            if (job.conditional) {
+                unresolved.add(`${job.name}: IF/ELSE/ENDIF is not supported; ` +
+                    'which steps run is not known.');
             }
             for (const member of job.includes) {
                 unresolved.add(`${job.name}: INCLUDE ${member} is not read.`);

@@ -1,0 +1,14 @@
+[
+ {
+  "id": "validation-fails",
+  "datasets": {
+   "DEMO.VAL.TXN": "100010000100\n10002ABCDEFG\n"
+  }
+ },
+ {
+  "id": "validation-passes",
+  "datasets": {
+   "DEMO.VAL.TXN": "100010000100\n100020000250\n"
+  }
+ }
+]

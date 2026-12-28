@@ -11,6 +11,12 @@ import {
     SourceFile,
     UssEntry
 } from '../models/project';
+import {
+    NewWorkflowRun,
+    WorkflowPreview,
+    WorkflowRun,
+    WorkflowRunSummary
+} from '../models/workflow';
 import { ApiError } from './request';
 
 /** How a request is sent; VeriShiftApiClient provides it. */
@@ -137,6 +143,34 @@ export class ProjectsApi {
     async importFiles(id: number, files: SourceFile[]): Promise<ImportResult> {
         return await this.send(
             `/api/projects/${id}/import`, { files }) as ImportResult;
+    }
+
+    /** The backend's parsed plan of a snapshot, with what blocks running it. */
+    async workflow(id: number, snapshotId: number): Promise<WorkflowPreview> {
+        try {
+            return await this.send(
+                `/api/projects/${id}/workflow?snapshot_id=${snapshotId}`
+            ) as WorkflowPreview;
+        } catch (error) {
+            if (error instanceof ApiError && error.status === 404) {
+                throw new ApiError('http',
+                    'This backend has no workflow support.', 404);
+            }
+            throw error;
+        }
+    }
+
+    async createWorkflowRun(run: NewWorkflowRun): Promise<number> {
+        return (await this.send('/api/workflow-runs', run) as { id: number }).id;
+    }
+
+    async workflowRun(id: number): Promise<WorkflowRun> {
+        return await this.send(`/api/workflow-runs/${id}`) as WorkflowRun;
+    }
+
+    async workflowRuns(projectId: number): Promise<WorkflowRunSummary[]> {
+        return await this.send(
+            `/api/projects/${projectId}/workflow-runs`) as WorkflowRunSummary[];
     }
 
     async files(id: number, snapshotId: number): Promise<ProjectFile[]> {

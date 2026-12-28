@@ -1,0 +1,94 @@
+{
+  "schema_version": "1",
+  "origin": "SAMPLE folder \"conditional-batch\" (not read from a mainframe)",
+  "extracted_at": "2026-12-28T15:55:43.275Z",
+  "dependency_basis": "inferred from JCL dataset references; no scheduler definitions read",
+  "jobs": [
+    {
+      "name": "VALJOB",
+      "order": 1,
+      "jcl": "jcl/VALJOB.jcl",
+      "steps": [
+        {
+          "name": "VALIDATE",
+          "program": "TXNVAL",
+          "procedure": null,
+          "cond": null,
+          "dd": [
+            {
+              "name": "TXNIN",
+              "dataset": "DEMO.VAL.TXN",
+              "disp": "SHR"
+            },
+            {
+              "name": "SYSOUT",
+              "dataset": null,
+              "disp": "NEW"
+            }
+          ]
+        },
+        {
+          "name": "TOTAL",
+          "program": "TXNTOT",
+          "procedure": null,
+          "cond": "(4,LT,VALIDATE)",
+          "dd": [
+            {
+              "name": "TXNIN",
+              "dataset": "DEMO.VAL.TXN",
+              "disp": "SHR"
+            },
+            {
+              "name": "TOTOUT",
+              "dataset": "DEMO.VAL.TOTAL",
+              "disp": "NEW"
+            },
+            {
+              "name": "SYSOUT",
+              "dataset": null,
+              "disp": "NEW"
+            }
+          ]
+        }
+      ],
+      "programs": [
+        {
+          "name": "TXNVAL",
+          "status": "found",
+          "source": "cobol/TXNVAL.cbl",
+          "copybooks": [
+            {
+              "name": "TXNREC",
+              "source": "copybooks/TXNREC.cpy"
+            }
+          ]
+        },
+        {
+          "name": "TXNTOT",
+          "status": "found",
+          "source": "cobol/TXNTOT.cbl",
+          "copybooks": [
+            {
+              "name": "TXNREC",
+              "source": "copybooks/TXNREC.cpy"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "links": [],
+  "datasets": [
+    {
+      "name": "DEMO.VAL.TXN",
+      "role": "input",
+      "file": "data/DEMO.VAL.TXN.txt"
+    },
+    {
+      "name": "DEMO.VAL.TOTAL",
+      "role": "output",
+      "file": null
+    }
+  ],
+  "unresolved": []
+}
