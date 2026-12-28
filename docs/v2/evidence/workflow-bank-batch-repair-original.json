@@ -1,0 +1,1280 @@
+{
+ "candidate_sha256": "c4fc9a6dc2f979005a664d07960c482091496dd084c6999edec8b4cb44b5ab82",
+ "graph": {
+  "nodes": [
+   {
+    "id": "DLYEXTR.EXTRACT",
+    "job": "DLYEXTR",
+    "program": "ACCTEXT",
+    "conditional": false
+   },
+   {
+    "id": "DLYINT.INTEREST",
+    "job": "DLYINT",
+    "program": "ACCTINT",
+    "conditional": false
+   },
+   {
+    "id": "DLYRPT.REPORT",
+    "job": "DLYRPT",
+    "program": "ACCTRPT",
+    "conditional": false
+   }
+  ],
+  "edges": [
+   {
+    "from": "DLYEXTR",
+    "to": "DLYINT",
+    "kind": "job_order"
+   },
+   {
+    "from": "DLYINT",
+    "to": "DLYRPT",
+    "kind": "job_order"
+   }
+  ],
+  "datasets": [
+   {
+    "step": "DLYEXTR.EXTRACT",
+    "dd": "CUSTIN",
+    "dataset": "DEMO.BANK.CUSTOMER",
+    "mode": "in"
+   },
+   {
+    "step": "DLYEXTR.EXTRACT",
+    "dd": "ACCTOUT",
+    "dataset": "DEMO.BANK.ACTIVE",
+    "mode": "out"
+   },
+   {
+    "step": "DLYINT.INTEREST",
+    "dd": "ACCTIN",
+    "dataset": "DEMO.BANK.ACTIVE",
+    "mode": "in"
+   },
+   {
+    "step": "DLYINT.INTEREST",
+    "dd": "POSTOUT",
+    "dataset": "DEMO.BANK.POSTED",
+    "mode": "out"
+   },
+   {
+    "step": "DLYRPT.REPORT",
+    "dd": "POSTIN",
+    "dataset": "DEMO.BANK.POSTED",
+    "mode": "in"
+   }
+  ]
+ },
+ "modules": [
+  {
+   "program": "ACCTEXT",
+   "python": "import os\nimport sys\nfrom decimal import Decimal\n\ndef main():\n    custin_path = os.environ.get('DD_CUSTIN', 'CUSTIN')\n    acctout_path = os.environ.get('DD_ACCTOUT', 'ACCTOUT')\n    \n    end_flag = 'N'\n    \n    try:\n        with open(custin_path, 'r', encoding='ascii') as f_in, \\\n             open(acctout_path, 'w', encoding='ascii') as f_out:\n            \n            while end_flag == 'N':\n                line = f_in.readline()\n                if not line:\n                    end_flag = 'Y'\n                    continue\n                \n                line = line.rstrip('\\n\\r')\n                if len(line) < 13:\n                    continue\n                \n                acct_id = line[0:5]\n                acct_status = line[5:6]\n                acct_balance = line[6:15]\n                \n                if acct_status == 'A':\n                    f_out.write(f\"{acct_id}{acct_status}{acct_balance}\\n\")\n                    \n    except FileNotFoundError:\n        sys.exit(16)\n    except Exception:\n        sys.exit(16)\n    \n    sys.exit(0)\n\nif __name__ == '__main__':\n    main()",
+   "rules": [
+    {
+     "id": "ACCTEXT:RULE-001",
+     "description": "File processing loop for CUSTOMERS and ACTIVES",
+     "cobol_lines": [
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35
+     ],
+     "python_lines": [
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30
+     ],
+     "name": "",
+     "variables": [],
+     "condition": "Read until end of file, filter by status 'A'",
+     "expected_behavior": "Read each line, check status, write if 'A'",
+     "valid_domain": "",
+     "boundaries": [],
+     "uncertainties": []
+    },
+    {
+     "id": "ACCTEXT:RULE-002",
+     "description": "File opening and closing",
+     "cobol_lines": [
+      26,
+      36
+     ],
+     "python_lines": [
+      12,
+      13
+     ],
+     "name": "",
+     "variables": [],
+     "condition": "Open files at start, close at end",
+     "expected_behavior": "Use context managers for file handling",
+     "valid_domain": "",
+     "boundaries": [],
+     "uncertainties": []
+    }
+   ],
+   "requested_model": "gemini-3.8-flash",
+   "reused": true
+  },
+  {
+   "program": "ACCTINT",
+   "python": "import os\nimport sys\nfrom decimal import Decimal, ROUND_HALF_UP\n\ndef run():\n    input_path = os.environ.get('DD_ACCTIN', 'ACCTIN')\n    output_path = os.environ.get('DD_POSTOUT', 'POSTOUT')\n    \n    try:\n        with open(input_path, 'r') as f_in, open(output_path, 'w') as f_out:\n            for line in f_in:\n                line = line.rstrip('\\n\\r')\n                if not line:\n                    continue\n                \n                acct_id = line[0:5]\n                acct_status = line[5:6]\n                acct_balance_raw = line[6:15]\n                \n                balance = Decimal(acct_balance_raw) / Decimal('100')\n                \n                small_rate = Decimal('1.50')\n                large_rate = Decimal('2.25')\n                \n                if balance <= Decimal('10000'):\n                    interest = (balance * small_rate) / Decimal('100')\n                    balance = (balance + interest).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)\n                else:\n                    interest = (balance * large_rate) / Decimal('100')\n                    balance = (balance + interest).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)\n                \n                balance_int = int(balance * 100)\n                out_line = f\"{acct_id}{acct_status}{balance_int:09d}\"\n                f_out.write(out_line + '\\n')\n                \n    except FileNotFoundError:\n        sys.exit(1)\n    except Exception:\n        sys.exit(1)\n\nif __name__ == '__main__':\n    run()\n    sys.exit(0)",
+   "rules": [
+    {
+     "id": "ACCTINT:INTEREST_CALCULATION",
+     "description": "Apply interest rate based on balance threshold and round to 2 decimal places.",
+     "cobol_lines": [
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40
+     ],
+     "python_lines": [
+      25,
+      26,
+      27,
+      28,
+      29,
+      30
+     ],
+     "name": "",
+     "variables": [],
+     "condition": "If balance <= 10000 use 1.50%, else use 2.25%",
+     "expected_behavior": "Calculate interest, add to balance, and round using ROUND_HALF_UP.",
+     "valid_domain": "",
+     "boundaries": [],
+     "uncertainties": []
+    },
+    {
+     "id": "ACCTINT:FILE_IO",
+     "description": "Open input and output files using environment variables.",
+     "cobol_lines": [
+      29,
+      44
+     ],
+     "python_lines": [
+      6,
+      7,
+      10
+     ],
+     "name": "",
+     "variables": [],
+     "condition": "Files must be opened and closed correctly.",
+     "expected_behavior": "Use os.environ.get for file paths.",
+     "valid_domain": "",
+     "boundaries": [],
+     "uncertainties": []
+    }
+   ],
+   "requested_model": "gemini-3.8-flash",
+   "reused": true
+  },
+  {
+   "program": "ACCTRPT",
+   "python": "import sys\nimport os\nfrom decimal import Decimal\n\ndef format_shown(val):\n    return \"{:12.2f}\".format(val)\n\ndef main():\n    postin_path = os.environ.get('DD_POSTIN', 'POSTIN')\n    total = Decimal('0.00')\n    end_flag = 'N'\n    try:\n        with open(postin_path, 'r', encoding='ascii') as f:\n            for line in f:\n                line = line.rstrip('\\n\\r')\n                if len(line) < 15:\n                    continue\n                acct_id = line[0:5]\n                acct_status = line[5:6]\n                acct_balance_raw = line[6:15]\n                acct_balance = Decimal(acct_balance_raw) / Decimal('100')\n                total += acct_balance\n                shown = format_shown(acct_balance)\n                print(f\"{acct_id} {shown.strip()}\")\n    except FileNotFoundError:\n        pass\n    total_shown = format_shown(total)\n    print(f\"TOTAL {total_shown.strip()}\")\n    sys.exit(0)\n\nif __name__ == '__main__':\n    main()",
+   "rules": [
+    {
+     "id": "ACCTRPT:file_read",
+     "description": "Open and read the line-sequential file assigned to POSTIN.",
+     "cobol_lines": [
+      24,
+      26
+     ],
+     "python_lines": [
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21
+     ],
+     "name": "",
+     "variables": [],
+     "condition": "File exists at DD_POSTIN",
+     "expected_behavior": "Read records sequentially until EOF.",
+     "valid_domain": "",
+     "boundaries": [],
+     "uncertainties": []
+    },
+    {
+     "id": "ACCTRPT:accumulation",
+     "description": "Add account balance to total.",
+     "cobol_lines": [
+      29
+     ],
+     "python_lines": [
+      22
+     ],
+     "name": "",
+     "variables": [],
+     "condition": "Record read successfully",
+     "expected_behavior": "Running total updated.",
+     "valid_domain": "",
+     "boundaries": [],
+     "uncertainties": []
+    },
+    {
+     "id": "ACCTRPT:display_logic",
+     "description": "Display account ID and formatted balance.",
+     "cobol_lines": [
+      31,
+      36
+     ],
+     "python_lines": [
+      24,
+      25,
+      26,
+      27,
+      28
+     ],
+     "name": "",
+     "variables": [],
+     "condition": "After processing each record and at end of file",
+     "expected_behavior": "Print formatted output to stdout.",
+     "valid_domain": "",
+     "boundaries": [],
+     "uncertainties": []
+    },
+    {
+     "id": "ACCTRPT:stop_run",
+     "description": "Terminate program.",
+     "cobol_lines": [
+      37
+     ],
+     "python_lines": [
+      29
+     ],
+     "name": "",
+     "variables": [],
+     "condition": "End of processing",
+     "expected_behavior": "Exit with code 0.",
+     "valid_domain": "",
+     "boundaries": [],
+     "uncertainties": []
+    }
+   ],
+   "requested_model": "gemini-3.8-flash",
+   "reused": false
+  }
+ ],
+ "scenarios": [
+  {
+   "parity": {
+    "scenario_id": "fixture",
+    "verdict": "match",
+    "order_preserved": true,
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "match",
+     "DEMO.BANK.POSTED": "match"
+    },
+    "first_divergence": null
+   },
+   "cobol": {
+    "scenario_id": "fixture",
+    "side": "cobol",
+    "candidate_sha256": "c4fc9a6dc2f979005a664d07960c482091496dd084c6999edec8b4cb44b5ab82",
+    "order": [
+     "DLYEXTR.EXTRACT",
+     "DLYINT.INTEREST",
+     "DLYRPT.REPORT"
+    ],
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "outputs": {
+       "ACCTOUT": "10001A000500000\n10003A002500000\n10004A001000000\n"
+      },
+      "duration_ms": 1890,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+      "runtime_version": "cobc (GnuCOBOL) 3.1.2.0"
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "outputs": {
+       "POSTOUT": "10001A000507500\n10003A002556250\n10004A001015000\n"
+      },
+      "duration_ms": 1343,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+      "runtime_version": "cobc (GnuCOBOL) 3.1.2.0"
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "10001 5075.00\n10003 25562.50\n10004 10150.00\nTOTAL 40787.50\n",
+      "stderr": "",
+      "outputs": {},
+      "duration_ms": 1329,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+      "runtime_version": "cobc (GnuCOBOL) 3.1.2.0"
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "10001A000500000\n10003A002500000\n10004A001000000\n",
+     "DEMO.BANK.POSTED": "10001A000507500\n10003A002556250\n10004A001015000\n"
+    },
+    "duration_ms": 4562
+   },
+   "python": {
+    "scenario_id": "fixture",
+    "side": "python",
+    "candidate_sha256": "c4fc9a6dc2f979005a664d07960c482091496dd084c6999edec8b4cb44b5ab82",
+    "order": [
+     "DLYEXTR.EXTRACT",
+     "DLYINT.INTEREST",
+     "DLYRPT.REPORT"
+    ],
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "outputs": {
+       "ACCTOUT": "10001A000500000\n10003A002500000\n10004A001000000\n"
+      },
+      "duration_ms": 1219,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+      "runtime_version": "Python 3.12.16"
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "outputs": {
+       "POSTOUT": "10001A000507500\n10003A002556250\n10004A001015000\n"
+      },
+      "duration_ms": 1170,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+      "runtime_version": "Python 3.12.16"
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "10001 5075.00\n10003 25562.50\n10004 10150.00\nTOTAL 40787.50\n",
+      "stderr": "",
+      "outputs": {},
+      "duration_ms": 1265,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+      "runtime_version": "Python 3.12.16"
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "10001A000500000\n10003A002500000\n10004A001000000\n",
+     "DEMO.BANK.POSTED": "10001A000507500\n10003A002556250\n10004A001015000\n"
+    },
+    "duration_ms": 3654
+   }
+  },
+  {
+   "parity": {
+    "scenario_id": "rate-boundary",
+    "verdict": "match",
+    "order_preserved": true,
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "match",
+     "DEMO.BANK.POSTED": "match"
+    },
+    "first_divergence": null
+   },
+   "cobol": {
+    "scenario_id": "rate-boundary",
+    "side": "cobol",
+    "candidate_sha256": "c4fc9a6dc2f979005a664d07960c482091496dd084c6999edec8b4cb44b5ab82",
+    "order": [
+     "DLYEXTR.EXTRACT",
+     "DLYINT.INTEREST",
+     "DLYRPT.REPORT"
+    ],
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "outputs": {
+       "ACCTOUT": "00001A001000000\n00002A001000001\n"
+      },
+      "duration_ms": 1297,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+      "runtime_version": "cobc (GnuCOBOL) 3.1.2.0"
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "outputs": {
+       "POSTOUT": "00001A001015000\n00002A001022501\n"
+      },
+      "duration_ms": 1250,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+      "runtime_version": "cobc (GnuCOBOL) 3.1.2.0"
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "00001 10150.00\n00002 10225.01\nTOTAL 20375.01\n",
+      "stderr": "",
+      "outputs": {},
+      "duration_ms": 1202,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+      "runtime_version": "cobc (GnuCOBOL) 3.1.2.0"
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "00001A001000000\n00002A001000001\n",
+     "DEMO.BANK.POSTED": "00001A001015000\n00002A001022501\n"
+    },
+    "duration_ms": 3749
+   },
+   "python": {
+    "scenario_id": "rate-boundary",
+    "side": "python",
+    "candidate_sha256": "c4fc9a6dc2f979005a664d07960c482091496dd084c6999edec8b4cb44b5ab82",
+    "order": [
+     "DLYEXTR.EXTRACT",
+     "DLYINT.INTEREST",
+     "DLYRPT.REPORT"
+    ],
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "outputs": {
+       "ACCTOUT": "00001A001000000\n00002A001000001\n"
+      },
+      "duration_ms": 967,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+      "runtime_version": "Python 3.12.16"
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "outputs": {
+       "POSTOUT": "00001A001015000\n00002A001022501\n"
+      },
+      "duration_ms": 811,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+      "runtime_version": "Python 3.12.16"
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "00001 10150.00\n00002 10225.01\nTOTAL 20375.01\n",
+      "stderr": "",
+      "outputs": {},
+      "duration_ms": 828,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+      "runtime_version": "Python 3.12.16"
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "00001A001000000\n00002A001000001\n",
+     "DEMO.BANK.POSTED": "00001A001015000\n00002A001022501\n"
+    },
+    "duration_ms": 2606
+   }
+  },
+  {
+   "parity": {
+    "scenario_id": "rounding",
+    "verdict": "match",
+    "order_preserved": true,
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "match",
+     "DEMO.BANK.POSTED": "match"
+    },
+    "first_divergence": null
+   },
+   "cobol": {
+    "scenario_id": "rounding",
+    "side": "cobol",
+    "candidate_sha256": "c4fc9a6dc2f979005a664d07960c482091496dd084c6999edec8b4cb44b5ab82",
+    "order": [
+     "DLYEXTR.EXTRACT",
+     "DLYINT.INTEREST",
+     "DLYRPT.REPORT"
+    ],
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "outputs": {
+       "ACCTOUT": "00001A000000100\n00002A000000033\n00003A000999999\n"
+      },
+      "duration_ms": 1187,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+      "runtime_version": "cobc (GnuCOBOL) 3.1.2.0"
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "outputs": {
+       "POSTOUT": "00001A000000102\n00002A000000033\n00003A001014999\n"
+      },
+      "duration_ms": 1234,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+      "runtime_version": "cobc (GnuCOBOL) 3.1.2.0"
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "00001 1.02\n00002 0.33\n00003 10149.99\nTOTAL 10151.34\n",
+      "stderr": "",
+      "outputs": {},
+      "duration_ms": 1187,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+      "runtime_version": "cobc (GnuCOBOL) 3.1.2.0"
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "00001A000000100\n00002A000000033\n00003A000999999\n",
+     "DEMO.BANK.POSTED": "00001A000000102\n00002A000000033\n00003A001014999\n"
+    },
+    "duration_ms": 3608
+   },
+   "python": {
+    "scenario_id": "rounding",
+    "side": "python",
+    "candidate_sha256": "c4fc9a6dc2f979005a664d07960c482091496dd084c6999edec8b4cb44b5ab82",
+    "order": [
+     "DLYEXTR.EXTRACT",
+     "DLYINT.INTEREST",
+     "DLYRPT.REPORT"
+    ],
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "outputs": {
+       "ACCTOUT": "00001A000000100\n00002A000000033\n00003A000999999\n"
+      },
+      "duration_ms": 765,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+      "runtime_version": "Python 3.12.16"
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "outputs": {
+       "POSTOUT": "00001A000000102\n00002A000000033\n00003A001014999\n"
+      },
+      "duration_ms": 875,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+      "runtime_version": "Python 3.12.16"
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "00001 1.02\n00002 0.33\n00003 10149.99\nTOTAL 10151.34\n",
+      "stderr": "",
+      "outputs": {},
+      "duration_ms": 719,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+      "runtime_version": "Python 3.12.16"
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "00001A000000100\n00002A000000033\n00003A000999999\n",
+     "DEMO.BANK.POSTED": "00001A000000102\n00002A000000033\n00003A001014999\n"
+    },
+    "duration_ms": 2359
+   }
+  },
+  {
+   "parity": {
+    "scenario_id": "no-active",
+    "verdict": "match",
+    "order_preserved": true,
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "match",
+     "DEMO.BANK.POSTED": "match"
+    },
+    "first_divergence": null
+   },
+   "cobol": {
+    "scenario_id": "no-active",
+    "side": "cobol",
+    "candidate_sha256": "c4fc9a6dc2f979005a664d07960c482091496dd084c6999edec8b4cb44b5ab82",
+    "order": [
+     "DLYEXTR.EXTRACT",
+     "DLYINT.INTEREST",
+     "DLYRPT.REPORT"
+    ],
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "outputs": {
+       "ACCTOUT": ""
+      },
+      "duration_ms": 1234,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+      "runtime_version": "cobc (GnuCOBOL) 3.1.2.0"
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "outputs": {
+       "POSTOUT": ""
+      },
+      "duration_ms": 1125,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+      "runtime_version": "cobc (GnuCOBOL) 3.1.2.0"
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "TOTAL 0.00\n",
+      "stderr": "",
+      "outputs": {},
+      "duration_ms": 1171,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+      "runtime_version": "cobc (GnuCOBOL) 3.1.2.0"
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "",
+     "DEMO.BANK.POSTED": ""
+    },
+    "duration_ms": 3530
+   },
+   "python": {
+    "scenario_id": "no-active",
+    "side": "python",
+    "candidate_sha256": "c4fc9a6dc2f979005a664d07960c482091496dd084c6999edec8b4cb44b5ab82",
+    "order": [
+     "DLYEXTR.EXTRACT",
+     "DLYINT.INTEREST",
+     "DLYRPT.REPORT"
+    ],
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "outputs": {
+       "ACCTOUT": ""
+      },
+      "duration_ms": 812,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+      "runtime_version": "Python 3.12.16"
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "outputs": {
+       "POSTOUT": ""
+      },
+      "duration_ms": 702,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+      "runtime_version": "Python 3.12.16"
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "status": "completed",
+      "return_code": 0,
+      "stdout": "TOTAL 0.00\n",
+      "stderr": "",
+      "outputs": {},
+      "duration_ms": 765,
+      "truncated": false,
+      "execution_mode": "docker",
+      "undecoded_sha256": null,
+      "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+      "runtime_version": "Python 3.12.16"
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "",
+     "DEMO.BANK.POSTED": ""
+    },
+    "duration_ms": 2279
+   }
+  }
+ ],
+ "summary": {
+  "scenarios": {
+   "match": 4,
+   "mismatch": 0,
+   "inconclusive": 0
+  },
+  "jobs": {
+   "DLYEXTR": {
+    "match": 4,
+    "mismatch": 0,
+    "inconclusive": 0
+   },
+   "DLYINT": {
+    "match": 4,
+    "mismatch": 0,
+    "inconclusive": 0
+   },
+   "DLYRPT": {
+    "match": 4,
+    "mismatch": 0,
+    "inconclusive": 0
+   }
+  },
+  "order_preserved": {
+   "match": 4,
+   "mismatch": 0,
+   "inconclusive": 0
+  }
+ },
+ "repair": {
+  "seeded_defect": "SEEDED DEFECT: first '<=' in ACCTINT changed to '<' by the test script",
+  "step": "DLYINT.INTEREST",
+  "program": "ACCTINT",
+  "reason": "The original candidate used an incorrect threshold condition (balance < 10000 instead of <= 10000). The COBOL source (line 34) specifies 'IF ACCT-BALANCE <= 10000'. Correcting this logic ensures the interest calculation matches the expected output for the test case where balance is exactly 10000.",
+  "previous_candidate_sha256": "8066db5e7b592eabb7fc6f644f4481d266cb818414c6f03837a7f0099e9eb04e",
+  "repaired_candidate_sha256": "c4fc9a6dc2f979005a664d07960c482091496dd084c6999edec8b4cb44b5ab82",
+  "judgement": {
+   "decision": "awaiting_review",
+   "regressions": [],
+   "target_still_differs": [],
+   "all_scenarios_match": true
+  },
+  "before": [
+   {
+    "scenario_id": "fixture",
+    "verdict": "mismatch",
+    "order_preserved": true,
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "verdict": "mismatch",
+      "differing": [
+       "dataset:DEMO.BANK.POSTED"
+      ],
+      "role": "first_divergence"
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "verdict": "mismatch",
+      "differing": [
+       "stdout"
+      ],
+      "role": "propagated"
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "match",
+     "DEMO.BANK.POSTED": "mismatch"
+    },
+    "first_divergence": "DLYINT.INTEREST"
+   },
+   {
+    "scenario_id": "rate-boundary",
+    "verdict": "mismatch",
+    "order_preserved": true,
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "verdict": "mismatch",
+      "differing": [
+       "dataset:DEMO.BANK.POSTED"
+      ],
+      "role": "first_divergence"
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "verdict": "mismatch",
+      "differing": [
+       "stdout"
+      ],
+      "role": "propagated"
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "match",
+     "DEMO.BANK.POSTED": "mismatch"
+    },
+    "first_divergence": "DLYINT.INTEREST"
+   },
+   {
+    "scenario_id": "rounding",
+    "verdict": "match",
+    "order_preserved": true,
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "match",
+     "DEMO.BANK.POSTED": "match"
+    },
+    "first_divergence": null
+   },
+   {
+    "scenario_id": "no-active",
+    "verdict": "match",
+    "order_preserved": true,
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "match",
+     "DEMO.BANK.POSTED": "match"
+    },
+    "first_divergence": null
+   }
+  ],
+  "after": [
+   {
+    "scenario_id": "fixture",
+    "verdict": "match",
+    "order_preserved": true,
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "match",
+     "DEMO.BANK.POSTED": "match"
+    },
+    "first_divergence": null
+   },
+   {
+    "scenario_id": "rate-boundary",
+    "verdict": "match",
+    "order_preserved": true,
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "match",
+     "DEMO.BANK.POSTED": "match"
+    },
+    "first_divergence": null
+   },
+   {
+    "scenario_id": "rounding",
+    "verdict": "match",
+    "order_preserved": true,
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "match",
+     "DEMO.BANK.POSTED": "match"
+    },
+    "first_divergence": null
+   },
+   {
+    "scenario_id": "no-active",
+    "verdict": "match",
+    "order_preserved": true,
+    "steps": [
+     {
+      "step_id": "DLYEXTR.EXTRACT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYINT.INTEREST",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     },
+     {
+      "step_id": "DLYRPT.REPORT",
+      "verdict": "match",
+      "differing": [],
+      "role": null
+     }
+    ],
+    "final_datasets": {
+     "DEMO.BANK.ACTIVE": "match",
+     "DEMO.BANK.POSTED": "match"
+    },
+    "first_divergence": null
+   }
+  ],
+  "evidence": {
+   "scenario": "fixture",
+   "step": "DLYINT.INTEREST",
+   "differs_in": [
+    "dataset:DEMO.BANK.POSTED"
+   ],
+   "inputs": {
+    "ACCTIN": "10001A000500000\n10003A002500000\n10004A001000000\n"
+   },
+   "expected": {
+    "return_code": 0,
+    "stdout": "",
+    "outputs": {
+     "POSTOUT": "10001A000507500\n10003A002556250\n10004A001015000\n"
+    }
+   },
+   "actual": {
+    "return_code": 0,
+    "stdout": "",
+    "stderr": "",
+    "outputs": {
+     "POSTOUT": "10001A000507500\n10003A002556250\n10004A001022500\n"
+    }
+   },
+   "jcl": [
+    {
+     "path": "jcl/DLYINT.jcl",
+     "start_line": 3,
+     "end_line": 3
+    },
+    {
+     "path": "jcl/DLYINT.jcl",
+     "start_line": 4,
+     "end_line": 4
+    }
+   ],
+   "downstream_affected": [
+    "DLYRPT.REPORT"
+   ]
+  },
+  "cobol_results_reused": true,
+  "accepted_by_a_person": false
+ },
+ "timings_seconds": {
+  "intake_and_plan": 0.02,
+  "gemini_translation": 69.09,
+  "cobol:fixture": 8.39,
+  "cobol:rate-boundary": 4.95,
+  "cobol:rounding": 4.88,
+  "cobol:no-active": 4.75,
+  "python:fixture": 6.16,
+  "python:rate-boundary": 3.77,
+  "python:rounding": 3.23,
+  "python:no-active": 3.14,
+  "seeded:fixture": 4.66,
+  "seeded:rate-boundary": 4.41,
+  "seeded:rounding": 4.55,
+  "seeded:no-active": 4.3,
+  "gemini_repair": 13.7,
+  "repaired:fixture": 2.77,
+  "repaired:rate-boundary": 3.52,
+  "repaired:rounding": 4.08,
+  "repaired:no-active": 2.64
+ }
+}

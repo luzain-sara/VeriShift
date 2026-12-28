@@ -121,7 +121,7 @@ def compare_executions(candidate: WorkflowCandidate, cobol: WorkflowExecution,
             final[name] = "match" if left == right else "mismatch"
 
     # each side must have run its steps in the plan's order, not merely in the same order as the other
-    ran_all = not any(s.status in _UNFINISHED for e in (cobol, python) for s in e.steps)
+    ran_all = not any(s.status in _UNFINISHED | {"compile_error"} for e in (cobol, python) for s in e.steps)
     order = None
     if ran_all:
         order = cobol.order == python.order and all(

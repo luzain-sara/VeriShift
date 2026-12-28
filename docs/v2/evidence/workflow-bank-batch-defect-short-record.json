@@ -1,0 +1,179 @@
+{
+ "candidate_sha256": "03ae634e4cbf1e6cbc226ddd9b79cf7236c29f92b859a1003a1a32a12fbceaf0",
+ "seeded": false,
+ "repaired": false,
+ "python": "recorded live Gemini translation, unmodified",
+ "runner": "4c1a1c9",
+ "scenario": {
+  "id": "short-record",
+  "datasets": {
+   "DEMO.BANK.CUSTOMER": "10001A000500000\n10005A0005\n"
+  },
+  "description": "one active record of 10 characters in a 15-character layout",
+  "origin": "manual"
+ },
+ "parity": {
+  "scenario_id": "short-record",
+  "verdict": "mismatch",
+  "order_preserved": true,
+  "steps": [
+   {
+    "step_id": "DLYEXTR.EXTRACT",
+    "verdict": "mismatch",
+    "differing": [
+     "dataset:DEMO.BANK.ACTIVE"
+    ],
+    "role": "first_divergence"
+   },
+   {
+    "step_id": "DLYINT.INTEREST",
+    "verdict": "mismatch",
+    "differing": [
+     "dataset:DEMO.BANK.POSTED"
+    ],
+    "role": "propagated"
+   },
+   {
+    "step_id": "DLYRPT.REPORT",
+    "verdict": "mismatch",
+    "differing": [
+     "stdout"
+    ],
+    "role": "propagated"
+   }
+  ],
+  "final_datasets": {
+   "DEMO.BANK.ACTIVE": "mismatch",
+   "DEMO.BANK.POSTED": "mismatch"
+  },
+  "first_divergence": "DLYEXTR.EXTRACT"
+ },
+ "cobol": {
+  "scenario_id": "short-record",
+  "side": "cobol",
+  "candidate_sha256": "03ae634e4cbf1e6cbc226ddd9b79cf7236c29f92b859a1003a1a32a12fbceaf0",
+  "order": [
+   "DLYEXTR.EXTRACT",
+   "DLYINT.INTEREST",
+   "DLYRPT.REPORT"
+  ],
+  "steps": [
+   {
+    "step_id": "DLYEXTR.EXTRACT",
+    "status": "completed",
+    "return_code": 0,
+    "stdout": "",
+    "stderr": "",
+    "outputs": {
+     "ACCTOUT": "10001A000500000\n10005A0005\n"
+    },
+    "duration_ms": 922,
+    "truncated": false,
+    "execution_mode": "docker",
+    "undecoded_sha256": {},
+    "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+    "runtime_version": "cobc (GnuCOBOL) 3.1.2.0"
+   },
+   {
+    "step_id": "DLYINT.INTEREST",
+    "status": "completed",
+    "return_code": 0,
+    "stdout": "",
+    "stderr": "",
+    "outputs": {
+     "POSTOUT": "10001A000507500\n10005A000327057\n"
+    },
+    "duration_ms": 875,
+    "truncated": false,
+    "execution_mode": "docker",
+    "undecoded_sha256": {},
+    "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+    "runtime_version": "cobc (GnuCOBOL) 3.1.2.0"
+   },
+   {
+    "step_id": "DLYRPT.REPORT",
+    "status": "completed",
+    "return_code": 0,
+    "stdout": "10001 5075.00\n10005 3270.57\nTOTAL 8345.57\n",
+    "stderr": "",
+    "outputs": {},
+    "duration_ms": 8500,
+    "truncated": false,
+    "execution_mode": "docker",
+    "undecoded_sha256": {},
+    "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+    "runtime_version": "cobc (GnuCOBOL) 3.1.2.0"
+   }
+  ],
+  "final_datasets": {
+   "DEMO.BANK.CUSTOMER": "10001A000500000\n10005A0005\n",
+   "DEMO.BANK.ACTIVE": "10001A000500000\n10005A0005\n",
+   "DEMO.BANK.POSTED": "10001A000507500\n10005A000327057\n"
+  },
+  "duration_ms": 13609
+ },
+ "python_run": {
+  "scenario_id": "short-record",
+  "side": "python",
+  "candidate_sha256": "03ae634e4cbf1e6cbc226ddd9b79cf7236c29f92b859a1003a1a32a12fbceaf0",
+  "order": [
+   "DLYEXTR.EXTRACT",
+   "DLYINT.INTEREST",
+   "DLYRPT.REPORT"
+  ],
+  "steps": [
+   {
+    "step_id": "DLYEXTR.EXTRACT",
+    "status": "completed",
+    "return_code": 0,
+    "stdout": "",
+    "stderr": "",
+    "outputs": {
+     "ACCTOUT": "10001A000500000\n"
+    },
+    "duration_ms": 1250,
+    "truncated": false,
+    "execution_mode": "docker",
+    "undecoded_sha256": {},
+    "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+    "runtime_version": "Python 3.12.16"
+   },
+   {
+    "step_id": "DLYINT.INTEREST",
+    "status": "completed",
+    "return_code": 0,
+    "stdout": "",
+    "stderr": "",
+    "outputs": {
+     "POSTOUT": "10001A000507500\n"
+    },
+    "duration_ms": 1093,
+    "truncated": false,
+    "execution_mode": "docker",
+    "undecoded_sha256": {},
+    "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+    "runtime_version": "Python 3.12.16"
+   },
+   {
+    "step_id": "DLYRPT.REPORT",
+    "status": "completed",
+    "return_code": 0,
+    "stdout": "10001 5075.00\nTOTAL 5075.00\n",
+    "stderr": "",
+    "outputs": {},
+    "duration_ms": 750,
+    "truncated": false,
+    "execution_mode": "docker",
+    "undecoded_sha256": {},
+    "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+    "runtime_version": "Python 3.12.16"
+   }
+  ],
+  "final_datasets": {
+   "DEMO.BANK.CUSTOMER": "10001A000500000\n10005A0005\n",
+   "DEMO.BANK.ACTIVE": "10001A000500000\n",
+   "DEMO.BANK.POSTED": "10001A000507500\n"
+  },
+  "duration_ms": 8000
+ }
+}
