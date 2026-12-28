@@ -11,7 +11,7 @@ Zowe snapshot {path: text}            Member 3
   -> prepare(graph, files)            intelligence: checks, resolved COBOL, WorkflowPlan. No model call.
   -> translate_workflow(...)          intelligence: WorkflowCandidate
   -> WorkflowRunner(candidate, scenario, "cobol" | "python")   Member 2: WorkflowExecution
-  -> ScenarioParity / WorkflowEvidence                          intelligence (not built yet)
+  -> compare_executions(candidate, cobol, python)               intelligence: ScenarioParity
   -> Studio (Luzain), Connect (Member 3)
 ```
 
@@ -54,7 +54,9 @@ Implement `WorkflowRunner`. For each step, in `plan.steps` order:
    non-UTF-8 output downstream: the steps that read it are `not_executed`.
 
 Each side starts from the scenario's own datasets; never feed one side's outputs to the other. Return every
-plan step, including `bypassed` and `not_executed`.
+plan step, including `bypassed` and `not_executed`. A step left out because an earlier step abended is
+`bypassed`; one blocked by a job dependency or a missing input is `not_executed`. `order` lists the steps
+that ran, and `final_datasets` every dataset a step wrote.
 
 ## Member 3
 
@@ -63,6 +65,9 @@ Connect supplies the snapshot `{path: text}` with JCL, programs and copybooks. F
 An approved candidate is identified by `candidate_sha256`; show it with any result.
 
 ## Parity rules
+
+`compare_executions` is in `backend/app/pipeline/workflow_parity.py`. A COBOL step that abends makes that
+step inconclusive: there is no completed original behaviour to compare with.
 
 `completed`, `abended`, `bypassed`, `not_executed`, `timeout`, `compile_error` and `infra_error` stay distinct.
 A step that timed out or did not execute is `inconclusive`, never `match`,
