@@ -2,6 +2,7 @@
 
 ## 0.4.0
 
+- Compile and run local COBOL with GnuCOBOL (real execution on this computer).
 - Open Assurance Workbench: COBOL, Python and a results panel side by side,
   with per-case results, the mutant list and an averaged assurance score.
 - Suggest Targeted Tests: shows the backend's test suggestions without running them.

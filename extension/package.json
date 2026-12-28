@@ -48,6 +48,19 @@
           "type": "string",
           "default": "http://localhost:5173",
           "description": "Address of the VeriShift Studio web application."
+        },
+        "verishift.cobcPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Full path of the GnuCOBOL compiler (cobc). Empty: find it on PATH."
+        },
+        "verishift.runTimeoutSeconds": {
+          "type": "number",
+          "default": 60,
+          "minimum": 1,
+          "maximum": 600,
+          "description": "A local program still running after this is stopped."
         }
       }
     },
@@ -234,6 +247,23 @@
         "command": "verishift.suggestTests",
         "title": "Suggest Targeted Tests",
         "category": "VeriShift"
+      },
+      {
+        "command": "verishift.compileCobol",
+        "title": "Compile COBOL Program",
+        "category": "VeriShift",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "verishift.runCobol",
+        "title": "Run COBOL Program",
+        "category": "VeriShift",
+        "icon": "$(play)"
+      },
+      {
+        "command": "verishift.localHistory",
+        "title": "Local Execution History",
+        "category": "VeriShift"
       }
     ],
     "menus": {
@@ -279,6 +309,16 @@
           "command": "verishift.modernize",
           "when": "resourceExtname =~ /^\\.(cbl|cob|cobol)$/i && resourceScheme != verishift",
           "group": "verishift"
+        },
+        {
+          "command": "verishift.compileCobol",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.(cbl|cob|cobol)$/i",
+          "group": "verishift@2"
+        },
+        {
+          "command": "verishift.runCobol",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.(cbl|cob|cobol)$/i",
+          "group": "verishift@3"
         }
       ],
       "editor/context": [
@@ -293,6 +333,16 @@
           "command": "verishift.submitPython",
           "when": "resource in verishift.editedDocuments",
           "group": "navigation"
+        },
+        {
+          "command": "verishift.compileCobol",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.(cbl|cob|cobol)$/i",
+          "group": "navigation@1"
+        },
+        {
+          "command": "verishift.runCobol",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.(cbl|cob|cobol)$/i",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [

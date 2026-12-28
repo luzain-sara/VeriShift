@@ -8,6 +8,7 @@ import {
     registerModernizeModule
 } from './commands/modernize';
 import { registerDeployment } from './commands/deployment';
+import { registerLocal } from './commands/local';
 import { registerMainframe } from './commands/mainframe';
 import { registerProjects } from './commands/projects';
 import { registerReview } from './commands/review';
@@ -100,6 +101,9 @@ export function activate(context: vscode.ExtensionContext): void {
     context.subscriptions.push(
         output,
         ...registerAssurance(commands),
+        ...registerLocal(commands,
+            vscode.Uri.joinPath(context.globalStorageUri, 'build').fsPath,
+            context.workspaceState),
         ...registerWorkbench(apiClient, mainframe, documents),
         helloCommand,
         checkBackendCommand,
