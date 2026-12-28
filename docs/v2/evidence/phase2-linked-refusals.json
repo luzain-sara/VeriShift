@@ -1,0 +1,85 @@
+{
+  "missing_program": [
+    422,
+    {
+      "code": "unsupported_dependency",
+      "message": "the module cannot be modernized; no run was created",
+      "issues": [
+        {
+          "code": "external_call",
+          "path": "src/BILL.cbl",
+          "line": 9,
+          "name": "PENALTY",
+          "message": "CALL PENALTY: no program in the snapshot",
+          "blocking": true
+        },
+        {
+          "code": "protocol_unsupported",
+          "path": "src/BILL.cbl",
+          "line": 1,
+          "name": "src/BILL.cbl",
+          "message": "automated gap generation and loan contracts need the loan-processing-v1 protocol; translation is generic and checked only on supplied test cases",
+          "blocking": false
+        }
+      ]
+    }
+  ],
+  "missing_copybook": [
+    422,
+    {
+      "code": "unsupported_dependency",
+      "message": "the module cannot be modernized; no run was created",
+      "issues": [
+        {
+          "code": "missing_copybook",
+          "path": "src/BILL.cbl",
+          "line": 5,
+          "name": "WSDAYS",
+          "message": "COPY WSDAYS: no file in the snapshot",
+          "blocking": true
+        },
+        {
+          "code": "missing_copybook",
+          "path": "src/PENALTY.cbl",
+          "line": 5,
+          "name": "WSDAYS",
+          "message": "COPY WSDAYS: no file in the snapshot",
+          "blocking": true
+        },
+        {
+          "code": "protocol_unsupported",
+          "path": "src/BILL.cbl",
+          "line": 1,
+          "name": "src/BILL.cbl",
+          "message": "automated gap generation and loan contracts need the loan-processing-v1 protocol; translation is generic and checked only on supplied test cases",
+          "blocking": false
+        }
+      ]
+    }
+  ],
+  "dynamic_call": [
+    422,
+    {
+      "code": "unsupported_dependency",
+      "message": "the module cannot be modernized; no run was created",
+      "issues": [
+        {
+          "code": "dynamic_call",
+          "path": "src/BILL.cbl",
+          "line": 9,
+          "name": "DAYS-LATE",
+          "message": "CALL DAYS-LATE: target is only known at run time",
+          "blocking": true
+        },
+        {
+          "code": "protocol_unsupported",
+          "path": "src/BILL.cbl",
+          "line": 1,
+          "name": "src/BILL.cbl",
+          "message": "automated gap generation and loan contracts need the loan-processing-v1 protocol; translation is generic and checked only on supplied test cases",
+          "blocking": false
+        }
+      ]
+    }
+  ]
+}
