@@ -7,6 +7,7 @@ import { ProjectsApi } from '../api/projects';
 import { ApiError } from '../api/request';
 import { CommandContext } from '../commands/context';
 import { registerMainframe } from '../commands/mainframe';
+import { fromMainframe } from '../services/discovery';
 import { MainframeProvider, MainframeViews } from '../views/MainframeProvider';
 
 const status = {
@@ -214,4 +215,19 @@ test('a failed connection test withdraws an earlier "signed in"', async () => {
     await commandFor('verishift.testMainframe')();
 
     assert.equal(signedIn, undefined);
+});
+
+test('JCL kept in a source library is read as JCL', async () => {
+    const texts: Record<string, string> = {
+        PROG: '       IDENTIFICATION DIVISION.\n       PROGRAM-ID. PROG.\n',
+        RUNIT: '//RUNIT JOB\n//S1 EXEC PGM=PROG\n'
+    };
+    const found = await fromMainframe({
+        datasets: async () => ({ names: ['MOCK.SOURCE'], truncated: false }),
+        members: async () => ({ names: Object.keys(texts), truncated: false }),
+        member: async (_: string, member: string) => texts[member]
+    } as unknown as ProjectsApi);
+
+    assert.deepEqual(found.resources.map((item) => `${item.name} ${item.kind}`).sort(),
+        ['PROG cobol', 'RUNIT jcl']);
 });

@@ -1,6 +1,8 @@
 import {
     ImportResult,
     MainframeCapabilities,
+    DatasetContent,
+    MainframeImportResult,
     MainframeList,
     MainframeSource,
     MainframeStatus,
@@ -65,8 +67,11 @@ export class ProjectsApi {
     async datasets(): Promise<MainframeList> {
         const answer = await this.send(
             '/api/mainframe/datasets', undefined, MAINFRAME_TIMEOUT_MS
-        ) as { datasets: string[]; truncated: boolean };
-        return { names: answer.datasets, truncated: answer.truncated };
+        ) as { datasets: string[]; truncated: boolean; details?: MainframeList['details'] };
+        return {
+            names: answer.datasets, truncated: answer.truncated,
+            ...(answer.details ? { details: answer.details } : {})
+        };
     }
 
     async members(dataset: string): Promise<MainframeList> {
@@ -75,6 +80,24 @@ export class ProjectsApi {
             undefined, MAINFRAME_TIMEOUT_MS
         ) as { members: string[]; truncated: boolean };
         return { names: answer.members, truncated: answer.truncated };
+    }
+
+    /** The exact bytes of a sequential dataset, or of one member. */
+    async datasetContent(
+        dataset: string, member?: string, mode: 'record' | 'binary' = 'record'
+    ): Promise<DatasetContent> {
+        const path = `/api/mainframe/datasets/${encodeURIComponent(dataset)}` +
+            (member ? `/members/${encodeURIComponent(member)}` : '') +
+            `/content?mode=${mode}`;
+        try {
+            return await this.send(path, undefined, MAINFRAME_TIMEOUT_MS) as DatasetContent;
+        } catch (error) {
+            if (error instanceof ApiError && error.status === 404 && !error.code) {
+                throw new ApiError('http',
+                    'This backend cannot retrieve dataset bytes yet.', 404, 'route_missing');
+            }
+            throw error;
+        }
     }
 
     /** What the mainframe path can do; contacts only the backend's adapter. */
@@ -125,11 +148,11 @@ export class ProjectsApi {
     async importMainframe(
         id: number,
         sources: MainframeSource[]
-    ): Promise<ImportResult & { files: unknown[] }> {
+    ): Promise<MainframeImportResult> {
         return await this.send(
             `/api/projects/${id}/import-zosmf`, { sources },
             MAINFRAME_TIMEOUT_MS
-        ) as ImportResult & { files: unknown[] };
+        ) as MainframeImportResult;
     }
 
     async create(name: string): Promise<Project> {

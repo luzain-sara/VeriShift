@@ -218,6 +218,16 @@
         "category": "VeriShift"
       },
       {
+        "command": "verishift.saveMember",
+        "title": "Save to Workspace...",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.explainDataset",
+        "title": "Why This Cannot Be Opened",
+        "category": "VeriShift"
+      },
+      {
         "command": "verishift.openSpool",
         "title": "Open Output",
         "category": "VeriShift"
@@ -511,6 +521,10 @@
           "group": "3_deploy@2"
         },
         {
+          "command": "verishift.saveMember",
+          "when": "viewItem == verishift.member || viewItem == verishift.sequentialDataset"
+        },
+        {
           "command": "verishift.copyName",
           "when": "viewItem == verishift.member || viewItem == verishift.ussEntry"
         },
@@ -558,6 +572,14 @@
         },
         {
           "command": "verishift.openMember",
+          "when": "false"
+        },
+        {
+          "command": "verishift.saveMember",
+          "when": "false"
+        },
+        {
+          "command": "verishift.explainDataset",
           "when": "false"
         },
         {

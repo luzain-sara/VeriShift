@@ -2,3 +2,11 @@
 # Personal mainframe settings.
 zowe.config*.json
 zowe.schema.json
+
+# Certificates, keys and environment files: never packaged or committed.
+*.pem
+*.crt
+*.cer
+*.key
+.env
+.env.*

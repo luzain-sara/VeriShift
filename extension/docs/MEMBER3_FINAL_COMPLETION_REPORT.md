@@ -4,21 +4,20 @@
 
 ## 1. Work completed
 
-- Reviewed the outstanding changes and the polling code, and fixed what was found.
-- Tested the extension in real VS Code against the backend at `0ca6ce5`, with
-  real Docker and no Gemini key.
-- Rebuilt the VSIX, installed it in a clean VS Code profile and checked it starts.
-- Updated the README, changelog, banking inventory and Z Xplore report.
+- Earlier round (committed): polling, Preview and packaging fixes, documents.
+- This round (not committed): a dataset and member picker, "Save to Workspace",
+  sequential dataset handling, `kind: "data"` import, two import fixes (JCL kept
+  in a source library, DOS end-of-file byte) and certificate ignore rules.
 
 ## 2. Files changed (all in `extension/`)
 
-| Area | Files |
+| Area | Files in this round |
 |---|---|
-| API check script | `dev/live-check.js`: no mainframe now counts as skipped, not failed |
-| Code | `src/commands/jobs.ts`, `src/commands/pair.ts`, `src/services/workflow.ts`, `src/views/RunSourceProvider.ts` |
-| Tests | `src/test/workflowRun.test.ts`, `src/test/pair.test.ts`, `src/test/jobGuard.test.ts` (new) |
+| New code | `src/commands/pickMembers.ts`, `src/services/datasets.ts`, `src/services/memberFile.ts` |
+| Changed code | `package.json`, `src/api/projects.ts`, `src/commands/jobs.ts`, `src/commands/mainframe.ts`, `src/models/project.ts`, `src/services/discovery.ts`, `src/services/workflow.ts`, `src/views/MainframeProvider.ts` |
+| Tests | `src/test/mainframeFeatures.test.ts` (new), `fakeVscode.ts`, `mainframe.test.ts`, `workflowRun.test.ts` |
 | Safety | `.gitignore`, `.vscodeignore` |
-| Documents | `README.md`, `CHANGELOG.md`, `docs/BANKING_WORKFLOW_INVENTORY.md`, `docs/IBM_ZXPLORE_BANKING_DISCOVERY.md`, this report |
+| Documents | `docs/SEQUENTIAL_DATA_CONTRACT.md`, `docs/ZXPLORE_APPLICATION_MAP.md` (new), `docs/IBM_ZXPLORE_BANKING_DISCOVERY.md`, this report |
 
 ## 3. Bugs found and fixed
 
@@ -35,7 +34,7 @@
 
 | Check | Result |
 |---|---|
-| `npm test` | 128 passed, 0 failed |
+| `npm test` | 144 passed, 0 failed |
 | `npx tsc -p ./` | no errors |
 | `npm run lint` (unused code) | no errors |
 | `npm run package` | built; no Zowe, source or test files inside |
@@ -86,16 +85,43 @@ The samples are `extension/samples/bank-batch` (this branch) and
 The last session re-ran one `banking` scenario (one rejected record); the other
 two were run earlier the same day.
 
-## 7. IBM Z Xplore and Zowe
+## 7. IBM Z Xplore
 
-Nothing retrieved. The Zowe CLI is now installed, but the config has no host, and
-no public source gave one. See `IBM_ZXPLORE_BANKING_DISCOVERY.md`.
+Live, read only, backend `dca4fe6`:
+
+| | `MASTER.LEDGER` | `INPUT(FNAMES)` |
+|---|---|---|
+| Format | PS, FB 80 | PO-E, FB 80 |
+| Bytes, records | 560, 7 | 4000, 50 |
+| SHA-256 (live, saved, stored) | `49102451...604a` | `c8ae6396...9bdc` |
+| Data-only import | `snapshot: null`, not runnable | same artifact set |
+
+- In real VS Code (scripted): picker and job graph, Save to Workspace on a source
+  member and on `MASTER.LEDGER`, and Import from Mainframe of both as data.
+- Errors against the live backend: 403, 404, 422 and an unreachable address each
+  give a clear message.
+- **Read only:** the new code only reads from the mainframe; its one POST stores
+  into the local backend. Older Deploy and job commands can upload and submit,
+  after a confirmation, only with a backend set up for that. The direct z/OSMF
+  connector used here reports `deploy: false`.
+- No program found on Z Xplore can be run by VeriShift (`ZXPLORE_APPLICATION_MAP.md`).
+- The IBM Z Open Editor sample imports, but the backend cannot run its JCL.
+
+**TLS: independent verification is BLOCKED.** Certificate and hostname checking
+are on, and wrong-name, untrusted, expired and changed-authority certificates are
+rejected. The authority was trusted on first use; no IBM or instructor
+fingerprint is available. The server certificate has no SAN (matched by common
+name) and only the authority is pinned.
+
+**Demo:** `bank-batch`. Its recorded (not fresh) Gemini Python passes Preview with
+total 40787.50.
 
 ## 8. Git
 
 - Code and documents: commit `b7916dd`, on top of `138565f`.
 - First report: `412a511`. This update and the check-script fix: the commit after it.
 - The push to `origin/feature/connect-jobs` was authorised by Member 3.
+- The work of this round is local, waiting for approval.
 
 ### Install
 
@@ -110,11 +136,17 @@ code --install-extension verishift-connect-0.5.0.vsix --force
 
 - **Member 1:** run **Modernize with Gemini** and **Preview** on `bank-batch`.
 - **Member 1 / Member 2:** merge the backend branches.
-- **Whoever owns mainframe access:** a z/OS host with z/OSMF and read access.
+- **Member 2:** workflow execution from imported data artifacts.
+- **Member 3:** ask the instructor or IBM for the authority fingerprint.
 
 ## 10. Blockers
 
-No Gemini key, no mainframe connection, no confirmed reuse terms for Z Xplore.
+| Blocker | Owner |
+|---|---|
+| Live Gemini pending | Member 1 |
+| Certificate identity not independently verified | Instructor or IBM Z Xplore support |
+| Imported data cannot be run | Member 2 |
+| Reuse terms for Z Xplore source not confirmed | Team |
 
 ## Member 3 plan: 20 tasks
 
@@ -131,18 +163,17 @@ No Gemini key, no mainframe connection, no confirmed reuse terms for Z Xplore.
 | 15 | Targeted test results | Implemented, not verified (no suggestions returned) |
 | 16 | Accept, Edit, Reject | Completed and verified |
 | 17 | Open in Studio | Completed and verified |
-| 18 | Mainframe support | Blocked by external dependency |
+| 18 | Mainframe support | Partially: browse, discovery, save and data import verified live; data cannot be run yet |
 | 19 | VSIX package | Completed and verified |
 | 20 | Tests and documentation | Completed and verified |
 
-**16 of 20 verified (80%)**, 1 partial, 2 implemented but not verified, 1 blocked.
+**16 of 20 verified (80%)**, 2 partial, 2 implemented but not verified.
 
 ## 11. Next steps
 
-1. Send Member 1 the message below.
-2. Optional: connect Zowe, as described in the Z Xplore report.
+1. Approve the commit, then send Member 1 the message below.
 
-> Luzain, please test `feature/connect-jobs` (latest) with your
-> Gemini backend: **Discover JCL Jobs** on `extension/samples/bank-batch`,
-> **Modernize with Gemini**, then **Preview**. Expected: "generated by the backend
-> model", the same candidate hash in both, total 40787.50.
+> Luzain, please test `feature/connect-jobs` (latest) with your Gemini backend:
+> **Discover JCL Jobs** on `extension/samples/bank-batch`, **Modernize with
+> Gemini**, then **Preview**. Expected: "generated by the backend model", the same
+> candidate hash in both, total 40787.50.

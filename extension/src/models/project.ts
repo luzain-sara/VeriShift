@@ -53,8 +53,36 @@ export interface MainframeStatus {
     problem: string | null;
 }
 
+export interface DatasetDetail {
+    name: string;
+    dsorg?: string | null;
+    recfm?: string | null;
+    lrecl?: number | string | null;
+    organization?: 'partitioned' | 'sequential' | 'unsupported' | 'unknown';
+}
+
+/** A dataset or member as bytes (docs/v2/DATASET_CONTENT.md on the backend). */
+export interface DatasetContent {
+    dataset: string;
+    member: string | null;
+    dsorg: string | null;
+    recfm: string | null;
+    lrecl: number | null;
+    mode: 'record' | 'binary';
+    content: string;
+    byte_length: number;
+    sha256: string;
+    record_lengths: number[] | null;
+    framed_sha256: string | null;
+    source_encoding: string | null;
+    encoding_provenance: string;
+    source: string;
+}
+
 export interface MainframeList {
     names: string[];
+    /** Attributes per dataset, from backends that send them. */
+    details?: DatasetDetail[];
     /** True when the backend cut the list off, so there may be more. */
     truncated: boolean;
 }
@@ -73,6 +101,29 @@ export interface UssEntry {
 
 export interface MainframeSource {
     dataset: string;
-    members: string[];
-    kind: 'program' | 'copybook';
+    /** Left out for a sequential dataset, which has none. */
+    members?: string[];
+    /** "data" is stored as bytes, apart from the source snapshot. */
+    kind: 'program' | 'copybook' | 'data';
+}
+
+/** Stored bytes. The workflow runner does not use them. */
+export interface DataArtifact {
+    id: number;
+    path: string;
+    dataset: string;
+    member: string | null;
+    recfm: string | null;
+    lrecl: number | null;
+    byte_length: number;
+    sha256: string;
+    execution_supported: boolean;
+}
+
+export interface MainframeImportResult {
+    /** Null when only data was imported. */
+    snapshot: Snapshot | null;
+    created: boolean;
+    files: unknown[];
+    data_artifacts?: DataArtifact[];
 }

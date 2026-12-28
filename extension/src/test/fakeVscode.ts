@@ -26,6 +26,11 @@ let buttons: (string | undefined)[] = [];
 let picks: unknown[] = [];
 let shown: string[] = [];
 
+/** The items of every pick list shown, for tests that look at them. */
+export const offered: any[][] = [];
+/** The folder the next open dialog returns. */
+export const dialog: { folder?: string } = {};
+
 /** Answers for the next dialogs and pick lists. Returns the messages shown. */
 export function script(
     nextButtons: (string | undefined)[],
@@ -34,6 +39,7 @@ export function script(
     buttons = [...nextButtons];
     picks = [...nextPicks];
     sent.length = 0;
+    offered.length = 0;
     return shown = [];
 }
 
@@ -71,7 +77,14 @@ const fake = {
         showInformationMessage: message,
         showWarningMessage: message,
         showErrorMessage: message,
-        showQuickPick: async () => picks.shift(),
+        // A function chooses from the items it is shown.
+        showQuickPick: async (items: any[]) => {
+            offered.push(items);
+            const next = picks.shift();
+            return typeof next === 'function' ? next(items) : next;
+        },
+        showOpenDialog: async () => dialog.folder
+            ? [{ fsPath: dialog.folder }] : undefined,
         withProgress: async (_: unknown, task: Function) => task(
             { report() {} }, { isCancellationRequested: false })
     },
@@ -82,6 +95,7 @@ const fake = {
         constructor(readonly range: unknown, readonly command: unknown) {}
     },
     workspace: {
+        workspaceFolders: undefined,
         textDocuments: [],
         openTextDocument: async (options: { content: string }) => {
             editor.text = options.content;

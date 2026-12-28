@@ -1,5 +1,75 @@
 # IBM Z Xplore banking discovery
 
+## Update: endpoint and backup application (28 December 2026)
+
+The team supplied the z/OSMF endpoint `204.90.115.200:10443`. **No dataset has
+been listed or retrieved yet.** Sections 1 to 14 below were written before this.
+
+**Since then:** the account owner signed in and discovery succeeded. See
+`ZXPLORE_APPLICATION_MAP.md`; it replaces what this file says about what is
+accessible.
+
+**Source check:** the IBM Z Xplore course document
+[VSC1](https://ibmzxplore-static.s3.eu-gb.cloud-object-storage.appdomain.cloud/VSC1.pdf)
+states the address `204.90.115.200` and z/OSMF port `10443`. It says the
+certificate is self-signed and tells students to set `rejectUnauthorized` to
+`false`. It gives **no hostname and no certificate fingerprint**, so neither of
+those is confirmed by a trusted source. We keep verification on, which is
+stricter than the course instructions.
+
+**Endpoint check (no credentials sent):**
+
+- The port answers. Its certificate is signed by the server's own authority,
+  `z/OSMF CertAuth for Security Domain`.
+- The certificate is issued to the name `S0W1.DAL-EBIS.IHOST.COM`, not to the IP
+  address. With the authority file and that name, verification succeeds in both
+  Python and Node. A different name is rejected.
+- The name does not resolve in DNS, so each computer needs a hosts-file entry.
+- The authority file was taken from the server on first contact. Compare its
+  SHA-256 fingerprint with a trusted source if one is available:
+  `82:83:2A:8F:8F:53:B4:19:48:23:01:55:72:AA:2C:D6:C0:3A:06:52:83:26:56:0D:84:0A:F2:CF:FC:9E:12:74`
+
+**One-step connection (no hosts entry):** `zxplore-discovery/start.py`, kept in
+the user's home folder outside the repository, asks for the sign-in once with
+hidden typing, runs the read-only discovery, then starts the backend
+(`feature/workflow-infrastructure`, 365366a) on port 8010 with certificate
+verification on. It maps the certificate name to the address inside that program
+only. In VS Code set the backend address to `http://127.0.0.1:8010` and run
+**VeriShift: Discover Jobs**.
+
+Tested against a **fake z/OSMF server** serving our `bank-batch` sample, not
+against Z Xplore: the backend accepted the verified certificate and refused a
+wrong authority, only `GET` requests reached the server, Connect imported 8
+members and 3 jobs, and the backend accepted the workflow.
+
+The team's own notes are in `docs/v2/ZXPLORE.md` on the backend branch. They
+advise not signing in until the fingerprint is confirmed, unless the account
+owner accepts trust on first use. If you set the backend up by hand instead,
+`VERISHIFT_ZOSMF_ALLOWED_DATASETS` must be a JSON list, such as
+`["<userid>.**"]`, and the hosts file needs
+`204.90.115.200 S0W1.DAL-EBIS.IHOST.COM`.
+
+**Limitation:** input data files are not imported from a mainframe. The backend
+reads partitioned dataset members only and has no route for sequential datasets.
+This needs agreement with Member 2.
+
+**Backup: IBM Z Open Editor sample** (`IBM/zopeneditor-sample`, commit
+`8f98353`). This is a **repository import, not a live mainframe extraction**.
+
+| Check | Result |
+|---|---|
+| Connect reads it | `SAM1`, `SAM2`, `SAM1LIB`, `CUSTCOPY`, `TRANREC`, `RUN` JCL |
+| GnuCOBOL 3.2 syntax check of `SAM1`, `SAM2` | Passes (missing final newline warning) |
+| Backend import | Accepted, after Connect removes a DOS end-of-file byte |
+| Backend can run `RUN.jcl` | **No**: `SET`, `PARM`, dataset members and work datasets are not supported |
+| Job graph | `SAM2` is called by a variable name, so the call from `SAM1` is not linked |
+| Execution and comparison | Not done; no program from the sample was run |
+
+The repository's `LICENSE` is Apache 2.0, but its JCL headers say "Restricted
+materials of IBM". Do not copy the files into our repository until that is clear.
+
+## Earlier discovery
+
 28 December 2026. Read-only. Nothing was submitted, uploaded or changed on any mainframe.
 
 ## Answer

@@ -5,6 +5,7 @@ import { ApiError, errorMessage, errorTitle } from '../api/request';
 import { Job } from '../models/deployment';
 import { UssEntry } from '../models/project';
 import { DatasetKind, datasetKind } from '../services/copybooks';
+import { explainNotPartitioned, notPartitioned } from '../services/datasets';
 
 export type Section = 'datasets' | 'uss' | 'jobs';
 
@@ -110,7 +111,8 @@ export class MainframeProvider
     }
 
     private async datasets(): Promise<vscode.TreeItem[]> {
-        const { names, truncated } = await this.api.datasets();
+        const list = await this.api.datasets();
+        const { names, truncated } = list;
         const groups: [DatasetKind, string][] = [
             ['program', 'COBOL Programs'], ['copybook', 'Copybooks'],
             ['jcl', 'JCL'], ['other', 'Other']
@@ -121,8 +123,12 @@ export class MainframeProvider
                 return [];
             }
             const group = new MainframeItem(title, 'symbol-folder',
-                async () => inGroup.map((name) => new MainframeItem(
-                    name, 'folder', () => this.members(name))));
+                async () => inGroup.map((name) => {
+                    const flat = notPartitioned(list, name);
+                    return flat
+                        ? flatRow(name, flat)
+                        : new MainframeItem(name, 'folder', () => this.members(name));
+                }));
             group.collapsibleState =
                 vscode.TreeItemCollapsibleState.Expanded;
             return [group];
@@ -131,7 +137,15 @@ export class MainframeProvider
     }
 
     private async members(dataset: string): Promise<vscode.TreeItem[]> {
-        const { names, truncated } = await this.api.members(dataset);
+        let members;
+        try {
+            members = await this.api.members(dataset);
+        } catch (error) {
+            return [warning('Members not available', `${errorMessage(error)}\n` +
+                'If this is a sequential or VSAM dataset, it has no members, ' +
+                'and VeriShift cannot retrieve it yet.')];
+        }
+        const { names, truncated } = members;
         return listing(names.map((name) => {
             const item = new MainframeItem(name, 'file-code');
             item.tooltip = `Open ${dataset}(${name})`;
@@ -295,6 +309,25 @@ function listing(
             new MainframeItem('List cut off, there may be more', 'info')];
     }
     return items.length ? items : [new MainframeItem(empty)];
+}
+
+/** A dataset with no members: it says why instead of opening. */
+function flatRow(
+    name: string, item: Parameters<typeof explainNotPartitioned>[1]
+): vscode.TreeItem {
+    const row = new MainframeItem(name, 'file-binary');
+    const message = explainNotPartitioned(name, item);
+    if (item.organization === 'sequential') {
+        row.contextValue = 'verishift.sequentialDataset';
+    }
+    row.description = [item.dsorg, item.recfm, item.lrecl].filter(Boolean).join(' ');
+    row.tooltip = message;
+    row.command = {
+        command: 'verishift.explainDataset',
+        title: 'Why This Cannot Be Opened',
+        arguments: [message]
+    };
+    return row;
 }
 
 function warning(label: string, tooltip: string): MainframeItem {

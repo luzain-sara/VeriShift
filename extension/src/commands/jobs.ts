@@ -7,10 +7,11 @@ import { errorMessage } from '../api/request';
 import { extract, fromFolder, fromMainframe } from '../services/discovery';
 import { Resource, buildGraph } from '../services/jobGraph';
 import {
-    runReport, storedCandidate, submit, uploadFiles, waitForRun
+    runFailure, runReport, storedCandidate, submit, uploadFiles, waitForRun
 } from '../services/workflow';
 import { jobGraphHtml } from '../views/jobGraphPage';
 import { CommandContext } from './context';
+import { chooseMembers } from './pickMembers';
 
 export function registerJobs(context: CommandContext): vscode.Disposable {
     let output: vscode.OutputChannel | undefined;
@@ -21,7 +22,7 @@ export function registerJobs(context: CommandContext): vscode.Disposable {
         const choice = await vscode.window.showQuickPick(
             [
                 { label: local, detail: 'Read .jcl, .cbl and .cpy files' },
-                { label: 'The mainframe', detail: 'Read JCL, COBOL and copybook datasets through the backend' }
+                { label: 'The mainframe', detail: 'Choose JCL, COBOL and copybook members; read through the backend' }
             ],
             { title: 'Discover JCL jobs', ignoreFocusOut: true });
         if (!choice) {
@@ -45,6 +46,10 @@ export function registerJobs(context: CommandContext): vscode.Disposable {
             root = folder.fsPath;
             origin = `local folder "${path.basename(folder.fsPath)}" (not read from a mainframe)`;
         } else {
+            const selection = await chooseMembers(context.api.projects);
+            if (!selection) {
+                return;
+            }
             const found = await vscode.window.withProgress(
                 {
                     location: vscode.ProgressLocation.Notification,
@@ -53,8 +58,13 @@ export function registerJobs(context: CommandContext): vscode.Disposable {
                 },
                 (progress, token) => fromMainframe(context.api.projects,
                     (message) => progress.report({ message }),
-                    () => token.isCancellationRequested));
-            ({ resources, warnings } = found);
+                    () => token.isCancellationRequested,
+                    selection.members));
+            resources = found.resources;
+            warnings = [...selection.warnings, ...found.warnings];
+            if (resources.length === 0) {
+                throw new Error('None of the chosen members could be read. ' + warnings.join(' '));
+            }
             const status = await context.api.projects.mainframeStatus();
             origin = `mainframe ${status.host ?? '(unnamed)'} through ${context.api.baseUrl}`;
         }
@@ -213,6 +223,11 @@ async function execute(
                 () => token.isCancellationRequested);
             output.appendLine(runReport(run));
             output.show(true);
+            const failure = runFailure(run);
+            if (failure) {
+                // Not awaited: the progress notification must close.
+                vscode.window.showWarningMessage(`VeriShift: ${failure}`);
+            }
             if (run.side === 'python') {
                 for (const program of Object.keys(run.modules ?? {})) {
                     await context.documents.openWorkflowPython(run.id, program);

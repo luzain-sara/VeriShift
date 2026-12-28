@@ -1,6 +1,9 @@
 import * as vscode from 'vscode';
 import { ApiError } from '../api/request';
 import { datasetKind } from '../services/copybooks';
+import { notPartitioned } from '../services/datasets';
+import { memberKind } from '../services/discovery';
+import { decodeContent, saveMember } from '../services/memberFile';
 import { MainframeSource } from '../models/project';
 import { MainframeViews } from '../views/MainframeProvider';
 import { ProjectItem, ProjectsProvider } from '../views/ProjectsProvider';
@@ -63,8 +66,11 @@ export function registerMainframe(
                     modal: true,
                     detail: sources.map((source) =>
                         `${source.dataset} (${source.kind}): ` +
-                        source.members.join(', ')).join('\n') +
-                        '\nThe files form a new snapshot of the project.'
+                        (source.members?.join(', ') ?? 'the whole dataset')).join('\n') +
+                        (sources.some((source) => source.kind !== 'data')
+                            ? '\nThe source files form a new snapshot of the project.' : '') +
+                        (sources.some((source) => source.kind === 'data')
+                            ? '\nData is stored as bytes. Workflows cannot use it yet.' : '')
                 },
                 'Import'
             );
@@ -73,9 +79,16 @@ export function registerMainframe(
             }
             const result = await api.importMainframe(item.project.id, sources);
             projects.refresh();
+            const data = result.data_artifacts ?? [];
+            const parts = [
+                ...(result.snapshot ? [`${result.files.length} source members`] : []),
+                ...(data.length ? [`${data.length} data artifacts (` +
+                    `${data.reduce((sum, item) => sum + item.byte_length, 0)} bytes, ` +
+                    'not used by workflows yet)'] : [])
+            ];
             vscode.window.showInformationMessage(result.created
-                ? `Imported ${result.files.length} members.`
-                : 'These members were already imported. Nothing changed.');
+                ? `Imported ${parts.join(' and ')}.`
+                : 'This was already imported. Nothing changed.');
         });
 
     /** For a backend that cannot read a member: a copy, only if agreed. */
@@ -103,7 +116,7 @@ export function registerMainframe(
         }]);
         projects.refresh();
         await context.documents.openProjectFile(
-            project.id, snapshot.id,
+            project.id, snapshot!.id, // a program or copybook import has one
             `${dataset.toUpperCase()}/${member.toUpperCase()}` +
             (copybook ? '.cpy' : '.cbl'));
     };
@@ -146,7 +159,73 @@ export function registerMainframe(
             await vscode.env.clipboard.writeText(name);
         });
 
-    return [test, importMembers, openMember, openUssFile, copyName];
+    const saveToWorkspace = context.register(
+        'verishift.saveMember', async (item: vscode.TreeItem) => {
+            const argument = (item?.command?.arguments ?? []) as string[];
+            // A sequential dataset has a name and no member.
+            const flat = item?.contextValue === 'verishift.sequentialDataset';
+            const dataset = flat ? String(item.label) : argument[0];
+            const member = flat ? '' : argument[1];
+            if (!dataset || !flat && !member) {
+                throw new Error(
+                    'Right-click a member or sequential dataset in the Data Sets view.');
+            }
+            const name = member ? `${dataset}(${member})` : dataset;
+            const host = await configuredHost();
+            // Source is kept as text; anything else byte for byte.
+            const bytesOnly = flat || datasetKind(dataset) === 'other';
+            let text: string | Buffer;
+            let suffix: string;
+            let details = {};
+            if (bytesOnly) {
+                const answer = await api.datasetContent(dataset, member || undefined,
+                    // Undefined record formats have no records to keep.
+                    /^U/.test(String(item.description).split(' ')[1] ?? '') ? 'binary' : 'record');
+                text = decodeContent(answer);
+                suffix = '.bin';
+                const { content: _, ...rest } = answer;
+                details = rest;
+            } else {
+                text = await api.member(dataset, member);
+                suffix = { jcl: '.jcl', cobol: '.cbl', copybook: '.cpy', data: '.txt' }[
+                    memberKind(dataset, text)];
+            }
+            const [folder] = await vscode.window.showOpenDialog({
+                title: `Folder to save ${name} in`,
+                openLabel: 'Save here',
+                canSelectFolders: true,
+                canSelectFiles: false,
+                defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri
+            }) ?? [];
+            if (!folder) {
+                return;
+            }
+            const reference = { dataset, member, host, backend: context.api.baseUrl };
+            let saved = await saveMember(
+                folder.fsPath, reference, suffix, text, false, details);
+            if (!saved) {
+                const keep = await vscode.window.showWarningMessage(
+                    `${member || dataset}${suffix} is already there with different content.`,
+                    { modal: true, detail: 'The existing file is not changed.' },
+                    'Save as a copy');
+                if (!keep) {
+                    return;
+                }
+                saved = (await saveMember(
+                    folder.fsPath, reference, suffix, text, true, details))!;
+            }
+            vscode.window.showInformationMessage(saved.unchanged
+                ? `Already saved: ${saved.file}`
+                : `Saved ${saved.file}, with its source reference beside it.`);
+        });
+
+    const explainDataset = context.register(
+        'verishift.explainDataset', async (message: string) => {
+            vscode.window.showInformationMessage(message);
+        });
+
+    return [test, importMembers, openMember, openUssFile, copyName,
+        saveToWorkspace, explainDataset];
 }
 
 /** Dataset, members and kind, repeated until done. Undefined if cancelled. */
@@ -155,7 +234,10 @@ async function chooseSources(
 ): Promise<MainframeSource[] | undefined> {
     const api = context.api.projects;
     const datasets = await api.datasets();
-    if (datasets.names.length === 0) {
+    // VSAM and archived datasets cannot be read at all.
+    const libraries = datasets.names.filter((name) =>
+        (notPartitioned(datasets, name)?.organization ?? 'sequential') === 'sequential');
+    if (libraries.length === 0) {
         throw new Error('No allowed datasets are visible.');
     }
     const more = (truncated: boolean) =>
@@ -163,36 +245,40 @@ async function chooseSources(
     const sources: MainframeSource[] = [];
 
     while (sources.length < MAX_SOURCES) {
-        const dataset = await vscode.window.showQuickPick(datasets.names, {
+        const dataset = await vscode.window.showQuickPick(libraries, {
             title: 'Choose a dataset' + more(datasets.truncated),
             ignoreFocusOut: true
         });
         if (!dataset) {
             return undefined;
         }
-        const members = await api.members(dataset);
-        if (members.names.length === 0) {
-            throw new Error(`${dataset} has no members.`);
+        if (notPartitioned(datasets, dataset)) {
+            sources.push({ dataset, kind: 'data' });
+        } else {
+            const members = await api.members(dataset);
+            if (members.names.length === 0) {
+                throw new Error(`${dataset} has no members.`);
+            }
+            const chosen = await vscode.window.showQuickPick(members.names, {
+                title: `Members of ${dataset}` + more(members.truncated),
+                canPickMany: true,
+                ignoreFocusOut: true
+            });
+            if (!chosen?.length) {
+                return undefined;
+            }
+            const kind = await vscode.window.showQuickPick(
+                ['program', 'copybook', 'data'],
+                { title: `What are these members of ${dataset}?`, ignoreFocusOut: true });
+            if (!kind) {
+                return undefined;
+            }
+            sources.push({
+                dataset,
+                members: chosen,
+                kind: kind as MainframeSource['kind']
+            });
         }
-        const chosen = await vscode.window.showQuickPick(members.names, {
-            title: `Members of ${dataset}` + more(members.truncated),
-            canPickMany: true,
-            ignoreFocusOut: true
-        });
-        if (!chosen?.length) {
-            return undefined;
-        }
-        const kind = await vscode.window.showQuickPick(
-            ['program', 'copybook'],
-            { title: `What are these members of ${dataset}?`, ignoreFocusOut: true });
-        if (!kind) {
-            return undefined;
-        }
-        sources.push({
-            dataset,
-            members: chosen,
-            kind: kind as MainframeSource['kind']
-        });
 
         const next = await vscode.window.showQuickPick(
             ['Import now', 'Add another dataset'],

@@ -45,27 +45,42 @@ export function fromFolder(root: string): Resource[] {
     return found;
 }
 
+/** A member's kind: its library's, except JCL kept in a source library. */
+export function memberKind(dataset: string, text: string): Resource['kind'] {
+    const type = datasetKind(dataset);
+    if (type === 'copybook' || type === 'jcl') {
+        return type;
+    }
+    if (/^\/\/\S*\s+(JOB|EXEC|DD|PROC)\b/im.test(text)) {
+        return 'jcl';
+    }
+    return type === 'program' ? 'cobol' : 'data';
+}
+
 export interface MemberSource {
     datasets(): Promise<{ names: string[]; truncated: boolean }>;
     members(dataset: string): Promise<{ names: string[]; truncated: boolean }>;
     member(dataset: string, member: string): Promise<string>;
 }
 
-/** Reads the members of datasets whose names say they hold source or JCL. */
+/**
+ * Reads the chosen members, or else those of every dataset whose name says it
+ * holds source or JCL.
+ */
 export async function fromMainframe(
     api: MemberSource,
     progress: (message: string) => void = () => {},
-    cancelled: () => boolean = () => false
+    cancelled: () => boolean = () => false,
+    chosen?: { dataset: string; member: string }[]
 ): Promise<{ resources: Resource[]; warnings: string[] }> {
     const warnings: string[] = [];
-    const wanted: { dataset: string; member: string; kind: Resource['kind'] }[] = [];
-    const datasets = await api.datasets();
+    const wanted: { dataset: string; member: string }[] = [...chosen ?? []];
+    const datasets = chosen ? { names: [], truncated: false } : await api.datasets();
     if (datasets.truncated) {
         warnings.push('The backend shortened the dataset list.');
     }
     for (const dataset of datasets.names) {
-        const type = datasetKind(dataset);
-        if (type === 'other') {
+        if (datasetKind(dataset) === 'other') {
             continue;
         }
         try {
@@ -73,9 +88,7 @@ export async function fromMainframe(
             if (members.truncated) {
                 warnings.push(`${dataset}: the member list was shortened.`);
             }
-            wanted.push(...members.names.map((member) => ({
-                dataset, member, kind: type === 'program' ? 'cobol' as const : type
-            })));
+            wanted.push(...members.names.map((member) => ({ dataset, member })));
         } catch (error) {
             warnings.push(`${dataset}: ${(error as Error).message}`);
         }
@@ -89,13 +102,13 @@ export async function fromMainframe(
     // A few at a time: quick, without flooding the mainframe.
     await Promise.all(Array.from({ length: 4 }, async () => {
         while (next < wanted.length && !cancelled()) {
-            const { dataset, member, kind } = wanted[next++];
+            const { dataset, member } = wanted[next++];
             const location = `${dataset}(${member})`;
             progress(location);
             try {
+                const text = await api.member(dataset, member);
                 resources.push({
-                    kind, name: member.toUpperCase(), location,
-                    text: await api.member(dataset, member)
+                    kind: memberKind(dataset, text), name: member.toUpperCase(), location, text
                 });
             } catch (error) {
                 warnings.push(`${location}: ${(error as Error).message}`);
