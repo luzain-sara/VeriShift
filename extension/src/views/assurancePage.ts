@@ -118,7 +118,7 @@ function mutationCard(description: string, report?: MutationReport): string {
         `<rect class="${mutant.status === 'killed' ? 'done' : 'rest'}" ` +
         `x="${index * width}%" width="${width - 1}%" height="8"/>`).join('');
     const rows = report.mutants.map((mutant) => `<tr>
-<td class="dim">${escape(mutant.id)}</td>
+<td class="dim" title="${escape(mutant.id)}">${escape(mutant.id.slice(0, 6))}</td>
 <td><code>${escape(mutant.description)}</code></td>
 <td>${badge(mutant.status,
         mutant.status === 'killed' ? 'good' : 'warn')}</td></tr>`).join('');
