@@ -2,6 +2,8 @@
 
 ## 0.5.0
 
+- Preview finds Python made earlier from the same files.
+- Workflow runs are checked sooner, and watching stops after 15 minutes.
 - Right-click a COBOL file for its evidence, comparison, verification and Studio.
 - Run a discovered workflow on the backend, modernize it with the backend's
   Gemini and preview the stored Python.

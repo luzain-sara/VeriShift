@@ -15,6 +15,20 @@ test('the upload is the snapshot, the inputs and the manifest', () => {
     assert.ok(!files.some((f) => f.path.startsWith('expected')));
 });
 
+test('the same files upload identically, so stored Python is found', async () => {
+    const resources = fromFolder(path.join(__dirname, '..', '..', 'samples', 'bank-batch'));
+    const upload = () => uploadFiles(buildGraph(resources), resources, 'sample');
+    const first = upload();
+    await new Promise((done) => setTimeout(done, 5));
+    assert.deepEqual(upload(), first);
+});
+
+test('watching a run that never finishes stops at the time limit', async () => {
+    const api = { workflowRun: async () => ({ status: 'running' }) };
+    const run = await waitForRun(api as any, 1, () => {}, () => false, 1, 20);
+    assert.equal(run.status, 'running');
+});
+
 test('a workflow the backend cannot run is not run, and says why', async () => {
     const api = {
         list: async () => [],

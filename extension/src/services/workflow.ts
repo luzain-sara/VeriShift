@@ -23,7 +23,11 @@ export function uploadFiles(
         ...data,
         {
             path: 'manifest.json',
-            content: JSON.stringify(manifestDocument(graph, resources, origin), null, 2)
+            // No timestamp: the same files must stay the same snapshot, or
+            // Preview cannot find the Python made from them.
+            content: JSON.stringify(
+                { ...manifestDocument(graph, resources, origin), extracted_at: undefined },
+                null, 2)
         }
     ];
 }
@@ -54,15 +58,19 @@ export async function waitForRun(
     id: number,
     update: (run: WorkflowRun) => void,
     cancelled: () => boolean = () => false,
-    pollMs = 2000
+    pollMs = 500,
+    limitMs = 15 * 60_000
 ): Promise<WorkflowRun> {
-    for (;;) {
+    const end = Date.now() + limitMs;
+    for (let polls = 1; ; polls++) {
         const run = await api.workflowRun(id);
         update(run);
-        if (!['queued', 'running'].includes(run.status) || cancelled()) {
+        if (!['queued', 'running'].includes(run.status) || cancelled() || Date.now() >= end) {
             return run;
         }
-        await new Promise((done) => setTimeout(done, pollMs));
+        await new Promise((done) => setTimeout(done,
+            // Most runs take about a second; a translation takes far longer.
+            polls <= 20 ? pollMs : pollMs * 4));
     }
 }
 
