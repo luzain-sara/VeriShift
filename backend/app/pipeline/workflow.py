@@ -17,7 +17,7 @@ from .workflow_contracts import (DD_NAME, PlanStep, ProgramModule, ProgramSource
                                  WorkflowCandidate, WorkflowGraph, WorkflowPlan, WorkflowRule,
                                  canonical_sha256)
 
-PROMPT_VERSION = "workflow-1"
+PROMPT_VERSION = "workflow-3"
 MAX_PROGRAMS = 12
 _READS, _WRITES = {"in", "inout", "stdin"}, {"out", "mod", "inout"}
 
@@ -295,12 +295,17 @@ def workflow_rules(graph: WorkflowGraph, plan: WorkflowPlan) -> tuple[WorkflowRu
 
 INSTRUCTIONS = (
     " This program is one step of a batch job workflow, and this paragraph overrides any statement above "
-    "that only stdin and stdout may be used. workflow_context lists the program's files. Open each file by "
-    "exactly its ASSIGN (DD) name, as a relative path in the working directory, written as a string literal. "
+    "that only stdin and stdout may be used. workflow_context lists the program's files. The runner gives "
+    "each file's path in the environment variable DD_<name>, <name> being its ASSIGN (DD) name. Open it as "
+    "os.environ.get('DD_<name>', '<name>'), with both strings written out as literals. "
     "line_sequential: one record per line, trailing spaces removed on write. sequential: fixed-length "
     "records with no line breaks. Keep every record layout exactly, because the next step reads these "
-    "bytes. End with sys.exit(n) where n is the COBOL RETURN-CODE; let an abnormal end raise. Do not "
-    "open files that are not listed, and do not merge the work of other steps into this program.")
+    "bytes. End with sys.exit(n) where n is the COBOL RETURN-CODE, which the runner accepts only as 0, 4, "
+    "8, 12 or 16; list any other value as unsupported, and let an abnormal end raise. Do not "
+    "open files that are not listed, and do not merge the work of other steps into this program. "
+    "unsupported_constructs lists only what the Python does NOT reproduce; a construct you reproduced, "
+    "including a COBOL intrinsic function written in Python, is not listed there but, if in doubt, in "
+    "uncertainties.")
 
 
 def _context(prepared: PreparedWorkflow, program: str) -> dict:
@@ -344,10 +349,11 @@ def translate_workflow(prepared: PreparedWorkflow, *, gemini: GeminiGateway,
         if result.unsupported_constructs:
             raise WorkflowRejected([f"{program.program}: the translation reports unsupported "
                                     f"{item.construct}" for item in result.unsupported_constructs])
-        unnamed = sorted({f.dd for f in prepared.files[program.program]} - _strings(result.candidate))
+        literals = _strings(result.candidate)
+        unnamed = sorted(f.dd for f in prepared.files[program.program] if f"DD_{f.dd}" not in literals)
         if unnamed:
             raise IntelligenceError("candidate_datasets",
-                                    f"{program.program}: the Python does not name DD {', '.join(unnamed)}.")
+                                    f"{program.program}: the Python does not use DD_ variables for {', '.join(unnamed)}.")
         if cache is not None:
             cache[key] = result
         rules, refs = [], {}

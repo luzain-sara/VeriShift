@@ -36,7 +36,7 @@ class Model:
     def _generate(self, **kw):
         self.prompts.append(kw["contents"])
         program = re.search(r"PROGRAM-ID\. (\w+)\.", kw["contents"]).group(1)
-        source = "".join(f"open('{dd}')\n" for dd in self.dds[program])
+        source = "".join(f"open(env.get('DD_{dd}', '{dd}'))\n" for dd in self.dds[program])
         first = source.splitlines()[0]
         rule = {"id": "BR-1", "description": "d", "cobol_lines": [4], "python_lines": [], "condition": "c",
                 "expected_behavior": "e", "python_first": first, "python_last": first}

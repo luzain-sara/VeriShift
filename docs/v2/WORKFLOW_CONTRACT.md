@@ -37,7 +37,9 @@ Produce `WorkflowGraph`.
 
 ## Member 2: runner
 
-Implement `WorkflowRunner`. For each step, in `plan.steps` order:
+Implemented by `run_workflow` in `backend/app/workflows/execution.py` (Member 2's branch). The runner
+binds each dataset to the environment variable `DD_<name>`; translated Python opens
+`os.environ.get("DD_<name>", "<name>")`. For each step, in `plan.steps` order:
 
 1. Apply job dependencies with `dependency_satisfied`, then `run_when` and `after_abend`. JCL states no
    order or gate between jobs, so that function is VeriShift policy: the earlier job did not abend or stop,

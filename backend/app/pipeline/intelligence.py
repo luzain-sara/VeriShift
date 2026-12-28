@@ -436,14 +436,15 @@ class RepairSuggestion(Contract):
 
 
 def suggest_repair(cobol_source: str, candidate: str, evidence: dict, protocol: ProtocolSpec,
-                   rules: list[RuleContract], *, gemini: GeminiGateway, budget: Budget) -> RepairSuggestion:
+                   rules: list[RuleContract], *, gemini: GeminiGateway, budget: Budget,
+                   extra_instructions: str = "") -> RepairSuggestion:
     budget.reserve(repairs=1)
     behaviour = _protocol_instructions(protocol)
     if candidate.startswith(bundle.HEADER):
         behaviour = ("The candidate is a multi-module bundle. Return the whole bundle as `candidate`, keeping "
                      "its first line, every '# verishift: file=' line, the module list and the entry unchanged. "
                      + behaviour.replace("Generate a single Python", "The bundle as a whole is a Python"))
-    result = gemini.generate(_prompt(behaviour +
+    result = gemini.generate(_prompt(behaviour + extra_instructions +
         " Suggest one repaired candidate using the supplied execution evidence. Do not claim the repair passed tests.",
         {"cobol_source": cobol_source, "candidate": candidate, "evidence": evidence,
          "rules": [r.model_dump(mode="json") for r in rules], "protocol": protocol.model_dump(mode="json")}),
