@@ -1,6 +1,7 @@
 """Run one validated plan, step by step, in the existing sandbox. Datasets live only in this call's
 memory and are seeded from the scenario inputs alone, so no run can read another run's outputs."""
 import hashlib
+import time
 from typing import Callable
 
 from ..executor import sandbox
@@ -10,6 +11,9 @@ from .model import Plan, Step
 # A program that exits with one of these finished normally with that return code. Anything else is
 # an abend: a crash (Python exits 1, a killed process 128+n) must never pass as a low return code.
 RETURN_CODES = (0, 4, 8, 12, 16)
+# For one whole run; the sandbox already limits each step.
+MAX_RUN_CHARS = 20_000_000
+MAX_RUN_SECONDS = 600
 _CRASHED = ("Traceback (most recent call last)", "libcob: error", "libcob: /")
 _OPS = {"GT": lambda a, b: a > b, "GE": lambda a, b: a >= b, "EQ": lambda a, b: a == b,
         "LT": lambda a, b: a < b, "LE": lambda a, b: a <= b, "NE": lambda a, b: a != b}
@@ -61,6 +65,7 @@ def execute(plan: Plan, sources: dict[str, str], language: Language, inputs: dic
     job_rc: dict[str, int | None] = {}  # highest RC; None: the job did not finish
     job_skipped: set[str] = set()       # skipped on a condition, not because something broke
     failed = infra = False
+    produced, deadline = 0, time.monotonic() + MAX_RUN_SECONDS
 
     for job in plan.jobs:
         blocked = next(((a, "not_reached") for a in job.after if job_rc.get(a) is None and a not in job_skipped), None)
@@ -84,7 +89,11 @@ def execute(plan: Plan, sources: dict[str, str], language: Language, inputs: dic
             elif condition:
                 record.update(state="skipped_condition", reason=condition)
             elif broken:
-                record.update(state="not_reached", reason="the sandbox or compiler failed earlier in this job")
+                record.update(state="not_reached", reason="an earlier step of this job did not finish")
+            elif produced > MAX_RUN_CHARS or time.monotonic() > deadline:
+                record.update(state="not_reached", reason="the run reached its total output or time limit")
+                broken = True
+                failed, infra = failed or produced > MAX_RUN_CHARS, infra or produced <= MAX_RUN_CHARS
             elif why := _bypass(step, codes, abended):
                 record.update(state="not_reached" if why.startswith("an earlier") else "skipped_condition", reason=why)
             else:
@@ -119,6 +128,12 @@ def execute(plan: Plan, sources: dict[str, str], language: Language, inputs: dic
                                   duration_ms=result.duration_ms, stdout=result.stdout, stderr=result.stderr,
                                   execution_mode=result.execution_mode, image_id=result.image_id,
                                   runtime_version=result.runtime_version)
+                    produced += len(result.stdout) + len(result.stderr) + sum(map(len, result.output_files.values()))
+                    if produced > MAX_RUN_CHARS:  # keep none of it, so the stored run stays bounded
+                        state = "invalid_output"
+                        record.update(state=state, reason="the run's total output limit was exceeded",
+                                      stdout="", stderr="")
+                        wanted = []
                     for dd in wanted:
                         if dd.dd in result.output_files:
                             content = result.output_files[dd.dd]

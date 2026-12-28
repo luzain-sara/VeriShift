@@ -189,6 +189,27 @@ def test_a_candidate_id_from_another_project_or_lane_is_refused(client, monkeypa
     assert client.get(f"/api/workflow-runs/{made['id']}").json() == made
 
 
+def test_hostile_projects_are_refused_quickly():
+    started = time.monotonic()
+    blank = fx.project_files()["cbl/TOTAL.cbl"].replace("PROCEDURE DIVISION.", "\n" * 60_000 + "PROCEDURE DIVISION.")
+    assert build(**{"cbl/TOTAL.cbl": blank})["supported"]
+    many = manifest(lambda m: m.update(jobs=m["jobs"] * 2000))
+    assert "invalid_manifest" in codes(build(**{"manifest.json": many}))
+    steps = "//J JOB\n" + "//S EXEC PGM=P\n" * 20_000
+    assert "unsupported_jcl" in codes(planner.build({"j.jcl": steps}))
+    assert time.monotonic() - started < 20
+
+
+def test_a_run_has_a_total_output_limit(monkeypatch):
+    monkeypatch.setattr(engine, "MAX_RUN_CHARS", 10)
+    built = build()
+    result = engine.execute(built["plan"], fx.python_modules(), Language.python, built["inputs"],
+                            run_step=fx.local_python)
+    assert result["status"] == "failed"
+    assert [s["state"] for s in result["steps"]] == ["succeeded", "invalid_output"]
+    assert result["steps"][1]["outputs"] == [] and result["steps"][1]["stdout"] == ""
+
+
 def test_dd_names_cannot_leave_the_work_folder():
     _, issues = parse("//J JOB\n//A EXEC PGM=P\n//../X DD DSN=A.B,DISP=SHR\n", "j.jcl")
     assert [i["code"] for i in issues] == ["unsupported_jcl"]

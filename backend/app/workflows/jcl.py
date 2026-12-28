@@ -1,7 +1,9 @@
 """The supported JCL subset. Anything else is reported with its line, never approximated."""
 import re
 
-from .model import DSN, NAME
+from .model import DSN, MAX_STEPS, NAME
+
+MAX_OPERAND, MAX_ISSUES, MAX_DDS = 4_000, 50, 16
 
 _IGNORED_EXEC = {"REGION", "TIME"}
 _IGNORED_DD = {"SPACE", "UNIT", "DCB", "RECFM", "LRECL", "BLKSIZE", "VOL"}  # allocation only
@@ -58,7 +60,7 @@ def statements(content: str):
             yield "", "?", raw, number, None
             continue
         name, operation, operand = match[1], match[2], _operand(match[3])
-        while operand.endswith(",") and i < len(lines) and re.match(r"//\s", lines[i]):
+        while operand.endswith(",") and len(operand) <= MAX_OPERAND and i < len(lines) and re.match(r"//\s", lines[i]):
             operand += _operand(lines[i][2:72].strip())
             i += 1
         data = None
@@ -108,6 +110,13 @@ def parse(content: str, path: str) -> tuple[dict | None, list[dict]]:
         issues.append(issue(code, message, path, line))
 
     for name, operation, operand, line, data in statements(content):
+        if len(operand) > MAX_OPERAND:
+            bad("statement is too long", line)
+            break
+        if len(issues) >= MAX_ISSUES or (job and (len(job["steps"]) > MAX_STEPS
+                                                  or (step and len(step["dds"]) > MAX_DDS))):
+            bad("too many problems, steps or DD statements", line)
+            break
         positional, keyed = _params(operand)
         if operation == "JOB":
             if job:

@@ -2,9 +2,10 @@
 plan is submitted by the Engine. Both are validated by plan.validate and run by engine.execute."""
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 NAME = r"^[A-Z#$@][A-Z0-9#$@]{0,7}$"  # job, step, DD and program names
+MAX_JOBS, MAX_STEPS = 20, 50  # MAX_STEPS is for the whole workflow
 DSN = r"^(&&[A-Z#$@][A-Z0-9#$@]{0,7}|[A-Z#$@][A-Z0-9#$@-]{0,7}(\.[A-Z#$@][A-Z0-9#$@-]{0,7}){0,21})$"
 
 
@@ -50,7 +51,13 @@ class WorkflowPlanJob(_Strict):
 class WorkflowPlan(_Strict):
     name: str = Field(..., max_length=80)
     inputs: list[str] = Field(default_factory=list, max_length=50, description="datasets a scenario supplies")
-    jobs: list[WorkflowPlanJob] = Field(..., min_length=1, max_length=20)
+    jobs: list[WorkflowPlanJob] = Field(..., min_length=1, max_length=MAX_JOBS)
+
+    @model_validator(mode="after")
+    def _bounded(self):
+        if sum(len(job.steps) for job in self.jobs) > MAX_STEPS:
+            raise ValueError(f"at most {MAX_STEPS} steps in one workflow")
+        return self
 
 
 # Published under the long names so they cannot collide with other API schemas.

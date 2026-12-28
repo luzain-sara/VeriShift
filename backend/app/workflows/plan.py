@@ -8,10 +8,25 @@ from ..projects.dependencies import resolve_module, scan
 from ..projects.ingest import COPYBOOK_SUFFIXES, PROGRAM_SUFFIXES
 from . import jcl
 from .jcl import issue
-from .model import DSN, Plan
+from .model import DSN, MAX_JOBS, Plan
 
 MANIFEST = "manifest.json"  # schema_version "1", written by VeriShift Connect
 _ASSIGN = re.compile(r"\bSELECT\s+(?:OPTIONAL\s+)?[A-Z0-9-]+\s+ASSIGN\s+(?:TO\s+)?(\S+)", re.IGNORECASE)
+# one line at a time and no adjacent repeats of the same characters, so matching stays linear
+_DATA_ITEM = re.compile(r"(?:\d{6})?[ \t]*\d\d[ \t]+([A-Za-z0-9-]+)(?=[ \t.]|$)")
+
+
+def _files_opened(source: str) -> list[tuple[str, bool]]:
+    """[(DD name, held in a variable)] for each distinct ASSIGN of one program."""
+    declared = {m[1].upper() for line in source.splitlines() if (m := _DATA_ITEM.match(line.lstrip(" \t")))}
+    found = {}
+    for match in _ASSIGN.finditer(source):
+        target = match[1].rstrip(".")
+        quoted = target[:1] in "\"'"
+        name = target.strip("\"'").upper()[:64]
+        # unquoted, GnuCOBOL takes the word as the external name unless it is a data item
+        found[name] = not quoted and name in declared
+    return list(found.items())[:32]
 
 
 def ordered(jobs: list) -> tuple[list, list[str]]:
@@ -135,10 +150,15 @@ def _manifest(files: dict[str, str], issues: list) -> dict | None:
 
 def _data_links(jobs: list[dict]) -> set[tuple[str, str, str]]:
     """(writer job, reader job, dataset) as the JCL itself says it."""
-    used = [(j["name"], d) for j in jobs for s in j["steps"] for d in s["dds"]
-            if d.get("dsn") and not d["dsn"].startswith("&&")]
-    return {(a, b, w["dsn"]) for a, w in used for b, r in used
-            if a != b and w["dsn"] == r["dsn"] and w["mode"] != "in" and r["mode"] == "in"}
+    writers: dict[str, set] = {}
+    readers: dict[str, set] = {}
+    for job in jobs:
+        for step in job["steps"]:
+            for dd in step["dds"]:
+                if dd.get("dsn") and not dd["dsn"].startswith("&&"):
+                    (readers if dd["mode"] == "in" else writers).setdefault(dd["dsn"], set()).add(job["name"])
+    return {(a, b, dsn) for dsn in writers.keys() & readers.keys()
+            for a in writers[dsn] for b in readers[dsn] if a != b}
 
 
 def _check_against_jcl(manifest: dict, jobs: list[dict], issues: list) -> None:
@@ -181,6 +201,10 @@ def build(files: dict[str, str]) -> dict:
         issues.append(issue("unknown_scheduler_dependency",
                             f"several JCL files and no {MANIFEST}: the job order is unknown"))
     listed = manifest["jobs"] if manifest else [{"jcl": p} for p in jcl_paths]
+    if len(listed) > MAX_JOBS or len({e["jcl"] for e in listed}) != len(listed):
+        issues.append(issue("invalid_manifest", f"at most {MAX_JOBS} jobs, each with its own JCL file",
+                            manifest and manifest["path"], 1))
+        listed, manifest = [], None
     jobs = []
     for entry in listed:
         if entry["jcl"] not in files:
@@ -214,7 +238,7 @@ def build(files: dict[str, str]) -> dict:
         if path.casefold().endswith(PROGRAM_SUFFIXES):
             for name, _ in scan(content).program_ids:
                 declared.setdefault(name, []).append(path)
-    sources, programs = {}, {}
+    sources, programs, opened, refused, cache = {}, {}, {}, set(), {}
     for job in jobs:
         for step in job["steps"]:
             name = step["program"]
@@ -224,26 +248,25 @@ def build(files: dict[str, str]) -> dict:
                                     f"PGM={name}: " + (", ".join(found) if found else "no program in the project"),
                                     job["path"], step["line"]))
                 continue
+            if name in refused:
+                continue
             if name not in sources:
-                module = resolve_module(files, found[0])
+                module = resolve_module(files, found[0], cache)
                 if not module["supported"]:
+                    refused.add(name)
                     issues += [issue(i["code"], i["message"], i["path"], i["line"])
-                               for i in module["issues"] if i["blocking"]]
+                               for i in module["issues"] if i["blocking"]][:20]
                     continue
                 sources[name], programs[name] = module["source"], found[0]
+                opened[name] = _files_opened(module["source"])
             # every file the program opens must be bound by a DD of the step
             bound = {d["dd"] for d in step["dds"]}
-            for match in _ASSIGN.finditer(sources[name]):
-                target = match[1].rstrip(".")
-                quoted = target[:1] in "\"'"
-                name_used = target.strip("\"'").upper() if quoted else target.upper()
-                # unquoted, GnuCOBOL takes the word as the external name unless it is a data item
-                if not quoted and re.search(rf"^\s*(?:\d{{6}})?\s*\d\d\s+{re.escape(name_used)}[\s.]",
-                                            sources[name], re.IGNORECASE | re.MULTILINE):
+            for dd, variable in opened[name]:
+                if variable:
                     issues.append(issue("unsupported_construct", f"{name}: the file name is held in a variable "
-                                        f"({target}), which cannot be bound to a DD", programs[name], 1))
-                elif name_used not in bound:
-                    issues.append(issue("missing_dd", f"{name} opens {name_used}, which step "
+                                        f"({dd}), which cannot be bound to a DD", programs[name], 1))
+                elif dd not in bound:
+                    issues.append(issue("missing_dd", f"{name} opens {dd}, which step "
                                         f"{job['name']}.{step['name']} does not define", job["path"], step["line"]))
 
     plan = None

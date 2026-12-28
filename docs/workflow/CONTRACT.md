@@ -34,6 +34,11 @@ only if every job it depends on ended with at most this return code; default 0) 
 COBOL must name each file after its DD: `ASSIGN TO "TXNIN"` or `ASSIGN TO TXNIN` (a bare word
 that is not a data item). Line sequential text only.
 
+## Limits
+
+20 jobs and 50 steps per workflow, one JCL file per job, 16 DDs per step. One run keeps at most
+20 million characters of output and starts no new step after 10 minutes.
+
 ## Return codes
 
 0, 4, 8, 12 and 16 are return codes. Any other exit code, or a Python traceback, is an abend.
