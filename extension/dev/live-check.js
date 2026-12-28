@@ -118,6 +118,7 @@ async function main() {
             await api.deployments.plan(run.id, candidateSha(run.python_source), 'live-check');
         } catch (error) {
             if (error.status === 404) { throw skip('no deployment routes'); }
+            if (error.status === 503) { throw skip('no mainframe is configured'); }
             expect(error.status === 409 && /approval/.test(error.message), error.message);
             return 'no human approval';
         }
