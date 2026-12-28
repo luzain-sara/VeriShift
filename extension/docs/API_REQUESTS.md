@@ -1,13 +1,9 @@
 # Backend routes VeriShift Connect needs
 
-For: the backend owner. Status: **proposed, not implemented** on
-`feature/engine` (`1d29b14`) or `v2/backend-integration` (`a12c9c7`).
+**Status: implemented** (`5161dad`) with the shapes below, and checked by
+`dev/live-check.js` on 2026-12-28. Kept as the record of what Connect uses.
 
-The extension already calls both routes and explains when they are missing.
-Please reply if you want different names or shapes.
-
-Both only read. The Zowe adapter on `feature/engine` already has the
-operations (`zowe.member_bytes`, `zowe.uss_file`), so each needs a route.
+Both only read.
 
 ## 1. Read one dataset member
 

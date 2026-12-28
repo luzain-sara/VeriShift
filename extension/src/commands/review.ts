@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { ApiError } from '../api/request';
+import { ApiError, errorMessage } from '../api/request';
 import { candidateSha } from '../services/candidate';
 import { EditSession, restoreEdits } from '../services/editSessions';
 import { describeRun } from '../views/runDetails';
@@ -106,7 +106,17 @@ export function registerReview(
             return;
         }
         await context.refresh();
-        vscode.window.showInformationMessage(`Run ${id} was accepted.`);
+        const { acceptance } = await context.api.getEvidence(id);
+        if (!acceptance) {
+            vscode.window.showInformationMessage(`Run ${id} was accepted.`);
+        } else if (acceptance.verified_acceptance) {
+            vscode.window.showInformationMessage(
+                `Run ${id}: verified acceptance recorded.`);
+        } else {
+            vscode.window.showWarningMessage(
+                `Run ${id}: your approval was recorded, but it is NOT a ` +
+                'verified acceptance.');
+        }
     });
 
     const reject = context.register('verishift.reject', async (item) => {
@@ -225,12 +235,23 @@ export function registerReview(
 
         if (result.reverification === 'queued') {
             context.followIfActive(runId, result.run);
-        } else {
+            return;
+        }
+        // Not queued automatically (no model configured, for example), but
+        // the backend may still be able to run the new Python.
+        try {
+            await context.api.reverify(runId, candidateSha(source)!);
+        } catch (error) {
+            const reason = error instanceof ApiError && error.status === 404
+                ? 'this backend cannot re-run verification'
+                : errorMessage(error);
             vscode.window.showWarningMessage(
                 `The Python of run ${runId} was replaced, but it is NOT ` +
-                'verified: this backend has no verification pipeline.'
-            );
+                `verified: ${reason}.`);
+            return;
         }
+        await context.refresh();
+        context.followIfActive(runId, await context.api.getRun(runId));
     });
 
     const rerun = context.register('verishift.rerun', async (item) => {

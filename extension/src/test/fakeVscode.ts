@@ -14,6 +14,14 @@ export const sent: { path: string; body?: unknown }[] = [];
 const commands = new Map<string, (...args: unknown[]) => Promise<void>>();
 export const commandFor = (name: string) => commands.get(name)!;
 
+/** The text the next opened document holds; a test may change it. */
+export const editor = { text: '' };
+
+const document = {
+    uri: { toString: () => 'untitled:Untitled-1' },
+    getText: () => editor.text
+};
+
 let buttons: (string | undefined)[] = [];
 let picks: unknown[] = [];
 let shown: string[] = [];
@@ -52,6 +60,9 @@ const fake = {
     },
     window: {
         tabGroups: { all: [] },
+        activeTextEditor: { document },
+        showTextDocument: async () => undefined,
+        showInputBox: async () => undefined,
         showInformationMessage: message,
         showWarningMessage: message,
         showErrorMessage: message,
@@ -62,6 +73,10 @@ const fake = {
     ProgressLocation: { Notification: 15 },
     workspace: {
         textDocuments: [],
+        openTextDocument: async (options: { content: string }) => {
+            editor.text = options.content;
+            return document;
+        },
         onDidCloseTextDocument: () => ({ dispose() {} }),
         getConfiguration: (section: string) => ({
             get: (key: string, fallback: unknown) =>
