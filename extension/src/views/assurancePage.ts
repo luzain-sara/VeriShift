@@ -51,9 +51,6 @@ function current(run: VerificationRun, view: EvidenceView) {
 const percent = (part: number, whole: number) =>
     Math.round(100 * part / whole);
 
-const link = (action: AssuranceAction, label: string) =>
-    `<a href="#" data-action="${action}">${label}</a>`;
-
 const button = (action: AssuranceAction, label: string, style = '') =>
     `<button data-action="${action}" class="${style}">${label}</button>`;
 

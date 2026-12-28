@@ -93,6 +93,11 @@ export class ProgramPairs {
             .map((command) => new vscode.CodeLens(top, command));
     }
 
+    /** The run made from this file, whether or not it still matches it. */
+    linkedRun(source: string): number | undefined {
+        return this.links()[this.key(source)]?.runId;
+    }
+
     /** The Python of this exact file, or why there is none. */
     async candidate(source: string): Promise<Candidate> {
         const link = this.links()[this.key(source)];
@@ -353,7 +358,27 @@ export function registerPair(
 ): vscode.Disposable[] {
     let paired: string | undefined;
 
+    // What the COBOL right-click menu does with the run made from that file.
+    const forFile = (name: string, command: string) =>
+        context.register(name, async (argument) => {
+            const uri = argument instanceof vscode.Uri
+                ? argument : vscode.window.activeTextEditor?.document.uri;
+            if (uri?.scheme !== 'file' || !COBOL.test(uri.fsPath)) {
+                throw new Error('Open a .cbl or .cob file first.');
+            }
+            const id = pairs.linkedRun(uri.fsPath);
+            if (id === undefined) {
+                throw new Error(`${path.basename(uri.fsPath)} has not been ` +
+                    'modernized yet. Choose "Modernize with VeriShift" first.');
+            }
+            await vscode.commands.executeCommand(command, id);
+        });
+
     return [
+        forFile('verishift.fileEvidence', 'verishift.viewEvidence'),
+        forFile('verishift.fileCompare', 'verishift.compare'),
+        forFile('verishift.fileVerify', 'verishift.rerun'),
+        forFile('verishift.fileStudio', 'verishift.openInStudio'),
         context.register('verishift.openPair', async (argument) => {
             const uri = argument instanceof vscode.Uri
                 ? argument : vscode.window.activeTextEditor?.document.uri;

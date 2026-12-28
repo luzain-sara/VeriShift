@@ -22,7 +22,7 @@ test('a workflow the backend cannot run is not run, and says why', async () => {
         importFiles: async () => ({ snapshot: { id: 2 } }),
         workflow: async () => ({
             supported: false, plan: null,
-            issues: [{ message: 'IF is not supported', path: 'jcl/A.jcl', line: 3 }]
+            problems: ['jcl/A.jcl:3 IF is not supported']
         })
     } as any;
 
@@ -30,15 +30,17 @@ test('a workflow the backend cannot run is not run, and says why', async () => {
 });
 
 test('polling ends with the run, and skipped steps stay skipped', async () => {
-    const step = { job: 'V', step: 'TOTAL', program: 'T', state: 'skipped_condition',
-        reason: null, rc: null, stdout: '', stderr: '', execution_mode: null, outputs: [] };
+    const step = { job: 'V', step: 'TOTAL', program: 'T', status: 'bypassed',
+        state: 'skipped_condition', reason: null, rc: null, stdout: '', stderr: '',
+        execution_mode: null, outputs: { TOTOUT: '000000350\n' } };
     const states = ['queued', 'completed'];
     const run = await waitForRun({
-        workflowRun: async () => ({ id: 4, lane: 'original', status: states.shift(),
+        workflowRun: async () => ({ id: 4, side: 'cobol', status: states.shift(),
             environment: 'gnucobol-sandbox', steps: [step], error_code: null,
             candidate_sha256: null })
     } as any, 4, () => {}, () => false, 1);
 
-    assert.match(runReport(run), /V\.TOTAL \(T\): skipped_condition\n/);
+    assert.match(runReport(run), /V\.TOTAL \(T\): bypassed \/ skipped_condition\n/);
+    assert.match(runReport(run), /TOTOUT:\n    000000350/);
     assert.match(runReport(run), /not a z\/OS result/);
 });

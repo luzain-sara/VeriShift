@@ -1,9 +1,11 @@
-// Shapes of docs/workflow/CONTRACT.md. Only the fields this extension uses.
+// Shapes of docs/workflow/API.md. Only the fields this extension uses.
 export interface WorkflowStep {
     job: string;
     step: string;
     program: string;
-    /** succeeded, skipped_condition, not_reached, compile_error, abended, ... */
+    /** completed, bypassed, not_executed, abended, timeout, ... */
+    status: string;
+    /** succeeded, skipped_condition, not_reached, missing_output, ... */
     state: string;
     reason: string | null;
     rc: number | null;
@@ -11,12 +13,19 @@ export interface WorkflowStep {
     stdout: string;
     stderr: string;
     execution_mode: 'docker' | 'mock' | null;
-    outputs: { dsn: string; content: string }[];
+    /** DD name -> content after the step. */
+    outputs: { [dd: string]: string };
 }
 
 export interface WorkflowRun {
     id: number;
-    lane: 'original' | 'modernized';
+    side: 'cobol' | 'python';
+    has_candidate: boolean;
+    /** generated (the backend's model), submitted (a caller) or original. */
+    origin?: string;
+    stage?: string;
+    modules?: { [program: string]: string } | null;
+    problems?: unknown[] | null;
     /** queued, running, completed, failed or incomplete. */
     status: string;
     environment: string;
@@ -29,19 +38,29 @@ export interface WorkflowRun {
 
 export interface WorkflowRunSummary {
     id: number;
-    lane: string;
+    snapshot_id: number;
     status: string;
+    has_candidate: boolean;
 }
 
 export interface WorkflowPreview {
     snapshot_id: number;
     supported: boolean;
-    plan: { jobs: { name: string }[] } | null;
-    issues: { message: string; path?: string | null; line?: number | null }[];
+    plan: { steps: { step_id: string; job_id: string }[] } | null;
+    problems: string[];
 }
 
-export type NewWorkflowRun = {
+export interface NewWorkflowRun {
     project_id: number;
     snapshot_id?: number;
-    inputs?: { [dsn: string]: string };
-} & ({ lane: 'original' } | { lane: 'modernized'; candidate_run_id: number });
+    side: 'cobol' | 'python';
+    datasets?: { [dsn: string]: string };
+    /** Runs that run's stored Python again, without a model. */
+    candidate_run_id?: number;
+}
+
+export interface NewModernization {
+    snapshot_id: number;
+    datasets?: { [dsn: string]: string };
+    scenario_id?: string;
+}

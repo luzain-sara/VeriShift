@@ -12,6 +12,7 @@ import {
     UssEntry
 } from '../models/project';
 import {
+    NewModernization,
     NewWorkflowRun,
     WorkflowPreview,
     WorkflowRun,
@@ -162,6 +163,16 @@ export class ProjectsApi {
 
     async createWorkflowRun(run: NewWorkflowRun): Promise<number> {
         return (await this.send('/api/workflow-runs', run) as { id: number }).id;
+    }
+
+    /** Sends every program to the backend's model; the id is a workflow run. */
+    async modernizeWorkflow(
+        id: number,
+        request: NewModernization
+    ): Promise<number> {
+        return (await this.send(
+            `/api/projects/${id}/workflow-modernizations`, request
+        ) as { id: number }).id;
     }
 
     async workflowRun(id: number): Promise<WorkflowRun> {

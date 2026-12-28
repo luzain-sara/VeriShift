@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { ApiError, errorMessage } from '../api/request';
 import { candidateSha } from '../services/candidate';
-import { EditSession, restoreEdits } from '../services/editSessions';
+import { restoreEdits } from '../services/editSessions';
 import { describeRun } from '../views/runDetails';
 import { CommandContext } from './context';
 

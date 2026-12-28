@@ -2,7 +2,7 @@
 // mainframe and not the backend's verification.
 import * as vscode from 'vscode';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import * as path from 'node:path';
 import {
     cobcVersion,

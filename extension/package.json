@@ -26,7 +26,8 @@
     "check-types": "tsc --noEmit -p ./",
     "test": "npm run compile && node --test \"dist/test/**/*.test.js\"",
     "package": "npm run compile && vsce package --skip-license",
-    "mock-backend": "node dev/mock-backend.js"
+    "mock-backend": "node dev/mock-backend.js",
+    "lint": "tsc --noEmit --noUnusedLocals --noUnusedParameters -p ./"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
@@ -292,6 +293,26 @@
         "title": "Open COBOL and Python Side by Side",
         "category": "VeriShift",
         "icon": "$(split-horizontal)"
+      },
+      {
+        "command": "verishift.fileEvidence",
+        "title": "Business Rules and Evidence",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.fileCompare",
+        "title": "Compare with Python",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.fileVerify",
+        "title": "Verify Equivalence",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.fileStudio",
+        "title": "Open in Studio",
+        "category": "VeriShift"
       }
     ],
     "menus": {
@@ -362,6 +383,11 @@
           "command": "verishift.openPair",
           "when": "resourceScheme == file && resourceExtname =~ /^\\.(cbl|cob|cobol)$/i",
           "group": "verishift@0"
+        },
+        {
+          "submenu": "verishift.cobol",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.(cbl|cob|cobol)$/i",
+          "group": "verishift@9"
         }
       ],
       "editor/context": [
@@ -369,6 +395,11 @@
           "command": "verishift.modernize",
           "when": "resourceExtname =~ /^\\.(cbl|cob|cobol)$/i && resourceScheme != verishift",
           "group": "verishift"
+        },
+        {
+          "submenu": "verishift.cobol",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.(cbl|cob|cobol)$/i",
+          "group": "verishift@9"
         }
       ],
       "editor/title": [
@@ -545,6 +576,20 @@
           "command": "verishift.copyName",
           "when": "false"
         }
+      ],
+      "verishift.cobol": [
+        {
+          "command": "verishift.fileEvidence"
+        },
+        {
+          "command": "verishift.fileCompare"
+        },
+        {
+          "command": "verishift.fileVerify"
+        },
+        {
+          "command": "verishift.fileStudio"
+        }
       ]
     },
     "viewsContainers": {
@@ -638,6 +683,12 @@
         "language": "jcl",
         "scopeName": "source.jcl",
         "path": "./syntaxes/jcl.tmLanguage.json"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "verishift.cobol",
+        "label": "VeriShift Run"
       }
     ]
   },

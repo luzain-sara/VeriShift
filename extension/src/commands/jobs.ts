@@ -64,8 +64,14 @@ export function registerJobs(context: CommandContext): vscode.Disposable {
             vscode.ViewColumn.One, { enableScripts: true, retainContextWhenHidden: true });
         panel.webview.html = jobGraphHtml(
             graph, origin, randomBytes(16).toString('hex'));
+        let busy = false;
         panel.webview.onDidReceiveMessage(async (message) => {
+            if (message.action && busy) {
+                vscode.window.showInformationMessage('VeriShift: still working on the last request.');
+                return;
+            }
             try {
+                busy ||= !!message.action;
                 if (message.action === 'extract') {
                     await save(graph, resources, origin);
                     return;
@@ -91,6 +97,10 @@ export function registerJobs(context: CommandContext): vscode.Disposable {
                     vscode.Uri.file(resource.location), { viewColumn: vscode.ViewColumn.Two });
             } catch (error) {
                 vscode.window.showErrorMessage(`VeriShift: ${errorMessage(error)}`);
+            } finally {
+                if (message.action) {
+                    busy = false;
+                }
             }
         });
     });
@@ -103,19 +113,32 @@ interface Scenario {
 
 function readScenarios(root: string): Scenario[] {
     const file = path.join(root, 'scenarios.json');
-    return existsSync(file)
-        ? JSON.parse(readFileSync(file, 'utf8')) as Scenario[] : [];
+    if (!existsSync(file)) {
+        return [];
+    }
+    try {
+        const found = JSON.parse(readFileSync(file, 'utf8')) as Scenario[];
+        if (Array.isArray(found) && found.every((item) => item?.id && item.datasets)) {
+            return found;
+        }
+    } catch {
+        // Reported below.
+    }
+    vscode.window.showWarningMessage(
+        'VeriShift: scenarios.json is not a list of {id, datasets}, so it is ignored.');
+    return [];
 }
 
 /** Uploads the application, then runs it as the backend parsed it. */
 async function execute(
     context: CommandContext,
     output: vscode.OutputChannel,
-    action: 'run' | 'preview',
+    action: 'run' | 'modernize' | 'preview',
     files: ReturnType<typeof uploadFiles>,
     scenarios: Scenario[]
 ): Promise<void> {
     let inputs: Scenario['datasets'] | undefined;
+    let scenarioId: string | undefined;
     if (scenarios.length) {
         const picked = await vscode.window.showQuickPick(
             scenarios.map((item) => ({ label: item.id, inputs: item.datasets })),
@@ -124,10 +147,16 @@ async function execute(
             return;
         }
         inputs = picked.inputs;
+        scenarioId = picked.label;
     }
     const confirmed = await vscode.window.showWarningMessage(
         `Upload ${files.length} files to ${context.api.baseUrl} and run them?`,
-        { modal: true, detail: 'They run in the backend sandbox, not on a mainframe.' },
+        {
+            modal: true,
+            detail: action === 'modernize'
+                ? 'The backend sends the COBOL to its AI model (Gemini), then runs the Python in its sandbox.'
+                : 'They run in the backend sandbox, not on a mainframe.'
+        },
         'Run'
     );
     if (confirmed !== 'Run') {
@@ -146,33 +175,57 @@ async function execute(
                 .map((item) => path.parse(item.path).name).join(' ');
             const { projectId, snapshotId } =
                 await submit(api, `${jobs} (workflow from VS Code)`.slice(0, 200), files);
-            const common = {
-                project_id: projectId, snapshot_id: snapshotId,
-                ...(inputs ? { inputs } : {})
-            };
+            const datasets = inputs ? { datasets: inputs } : {};
             let id: number;
             if (action === 'run') {
-                id = await api.createWorkflowRun({ ...common, lane: 'original' });
+                id = await api.createWorkflowRun({
+                    project_id: projectId, snapshot_id: snapshotId,
+                    side: 'cobol', ...datasets
+                });
+            } else if (action === 'modernize') {
+                id = await api.modernizeWorkflow(projectId, {
+                    snapshot_id: snapshotId,
+                    ...datasets,
+                    ...(scenarioId ? { scenario_id: scenarioId } : {})
+                });
             } else {
-                const earlier = (await api.workflowRuns(projectId))
-                    .find((item) => item.lane === 'modernized');
+                // Only Python made from exactly these files.
+                const earlier = (await api.workflowRuns(projectId)).find((item) =>
+                    item.has_candidate && item.snapshot_id === snapshotId);
                 if (!earlier) {
                     throw new Error(
-                        'There is no modernized Python for this workflow yet. ' +
-                        'The backend has no route that generates it, so nothing was run.');
+                        'There is no modernized Python for these files yet. ' +
+                        'Use "Modernize with Gemini" first. Nothing was run.');
                 }
                 id = await api.createWorkflowRun({
-                    ...common, lane: 'modernized', candidate_run_id: earlier.id
+                    project_id: projectId, side: 'python',
+                    candidate_run_id: earlier.id, ...datasets
                 });
             }
             const run = await waitForRun(api, id,
                 (state) => progress.report({
-                    message: `${state.status} ${state.progress.done}/${state.progress.total} steps`
+                    message: `${state.stage ?? state.status}, ` +
+                        `${state.progress.done}/${state.progress.total} steps`
                 }),
                 () => token.isCancellationRequested);
             output.appendLine(runReport(run));
             output.show(true);
+            if (run.side === 'python') {
+                await showPython(run.modules);
+            }
         });
+}
+
+/** The generated Python, one editor per program, beside the graph. */
+async function showPython(
+    modules: { [program: string]: string } | null | undefined
+): Promise<void> {
+    for (const source of Object.values(modules ?? {})) {
+        const document = await vscode.workspace.openTextDocument(
+            { language: 'python', content: source });
+        await vscode.window.showTextDocument(document,
+            { viewColumn: vscode.ViewColumn.Two, preview: false });
+    }
 }
 
 async function save(

@@ -211,3 +211,24 @@ test('a file opens its pair again after everything was closed', () => {
     activated(cobol);
     assert.equal(opened.length, 2);
 });
+
+test('right-click actions use the run made from that file', async () => {
+    const { registerPair } = require('../commands/pair');
+    vscode.window.onDidChangeActiveTextEditor = () => ({ dispose() {} });
+    const ran: unknown[] = [];
+    vscode.commands.executeCommand = async (...args: unknown[]) => { ran.push(args); };
+    const file = (fsPath: string) =>
+        Object.assign(new vscode.Uri(), { scheme: 'file', fsPath });
+    registerPair(
+        new CommandContext({} as any,
+            { onDidChangeTreeData: () => ({ dispose() {} }) } as any,
+            {} as any, {} as any),
+        { linkedRun: (file: string) => file.endsWith('a.cbl') ? 7 : undefined });
+    const messages = script([]);
+
+    await commandFor('verishift.fileEvidence')(file('/x/a.cbl'));
+    await commandFor('verishift.fileCompare')(file('/x/b.cbl'));
+
+    assert.deepEqual(ran, [['verishift.viewEvidence', 7]]);
+    assert.match(messages.join(), /b\.cbl has not been modernized/);
+});

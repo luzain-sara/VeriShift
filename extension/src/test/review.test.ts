@@ -27,7 +27,7 @@ function setUp(reverify?: Error, acceptance?: object) {
                     approval_blockers: [], evidence_revision: 'seen-1'
                 }
             }),
-            addReview: async (id: number, review: unknown) => {
+            addReview: async (_id: number, review: unknown) => {
                 calls.push(review);
             },
             reverify: async (id: number, sha: string) => {

@@ -70,6 +70,7 @@ ${graph.unresolved.length ? `<h2>Unresolved</h2><ul class="missing">${
 <table><tr><th>Resource</th><th>Type</th><th>Status</th></tr>${rows}</table>
 <p><button class="main" data-action="extract">Extract to workspace</button>
 <button class="main" data-action="run">Run original COBOL on the backend</button>
+<button class="main" data-action="modernize">Modernize with Gemini</button>
 <button class="main" data-action="preview">Preview modernized Python</button></p>
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi();

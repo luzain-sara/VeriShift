@@ -11,10 +11,33 @@ Use VeriShift's COBOL-to-Python modernization from inside VS Code.
 ## Install
 
 ```powershell
-code --install-extension verishift-connect-0.4.0.vsix --force
+npm ci
+npm run package
+code --install-extension verishift-connect-0.5.0.vsix --force
 ```
 
 Then run **Developer: Reload Window**.
+
+## Start the backend
+
+The [repository README](../README.md) has the full instructions. In short, from
+the repository root, with Python and Docker installed:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -r backend/requirements.txt -r backend/requirements-core.txt
+cd backend
+..\.venv\Scripts\python -m uvicorn app.main:app --port 8000
+```
+
+- **Gemini:** set `GEMINI_MODEL` and `GEMINI_API_KEY` in the backend's terminal
+  before starting it. The backend does not read a `.env` file, and the
+  extension never needs the key.
+- **Mainframe:** set `VERISHIFT_ZOSMF_URL`, `VERISHIFT_ZOSMF_USER`,
+  `VERISHIFT_ZOSMF_PASSWORD` and `VERISHIFT_ZOSMF_ALLOWED_DATASETS` in the same
+  place. It needs a z/OS system with z/OSMF.
+- **Job workflows:** the backend branch must have the workflow routes. On
+  2026-12-28 they were on `feature/workflow-infrastructure`.
 
 ## Try it without a backend
 
@@ -44,6 +67,34 @@ shows is real. In PowerShell use `npm.cmd`, not `npm`, if scripts are disabled.
 After **Edit Python**, change the copy and click the upload button at the top
 right of the editor. The old results are cleared and the new version has to be
 verified again.
+
+## Right-click a COBOL file
+
+**Modernize with VeriShift**, then under **VeriShift Run**: Business Rules and
+Evidence, Compare with Python, Verify Equivalence and Open in Studio. These use
+the run made from that file.
+
+## Mainframe job modernization
+
+Run **VeriShift: Discover JCL Jobs** (also a button on the Projects and Data
+Sets titles) and pick a folder or the mainframe. A graph page shows the jobs,
+their programs and copybooks, the order inferred from shared datasets, what is
+unresolved, and a manifest.
+
+| Button | What it does |
+|---|---|
+| Extract to workspace | Copies the files to `modernization/jobs*` with `manifest.json` and `snapshot.json` |
+| Run original COBOL on the backend | Uploads them and runs the jobs in the backend's sandbox |
+| Modernize with Gemini | The backend sends the COBOL to its model, then runs the Python |
+| Preview modernized Python | Runs the stored Python for the same files again, without the model |
+
+Results appear in the **VeriShift Workflow** output. A `scenarios.json` (a list
+of `{"id", "datasets"}`) in the folder offers a choice of input data. The
+backend needs the workflow routes (`docs/workflow/API.md`); it runs GnuCOBOL,
+so results are not z/OS results. The graph is a preview: the backend's parse is
+authoritative. `IF`, procedures and symbols are reported, not evaluated.
+Input datasets are not read from the mainframe. Connect shows no parity
+comparison or repair.
 
 ## Workbench extras
 
@@ -82,6 +133,10 @@ in VS Code's secret storage, not in settings.
 
 - Projects (v2 backend) can store folders and check
   dependencies, and start a run for one program with its copybooks.
+- **Run COBOL Program** runs one program on its own. A program that reads input
+  files fails unless those files are there; use the job workflow instead.
+- There is no file-transfer panel, and connection profiles are set on the
+  backend, not in the extension.
 - Mainframe screens are tested with mock responses only, never against a real
   mainframe.
 - Matching outputs do not prove that two programs are equivalent.
