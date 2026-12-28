@@ -8,7 +8,7 @@ import AIFileTree from "../components/kokonutui/ai-file-tree";
 type Source = "upload" | "git" | "mainframe";
 export interface Picked { path: string; file: File }
 
-const SOURCE_FILE = /\.(cbl|cob|cpy)$/i;
+const SOURCE_FILE = /\.(cbl|cob|cobol|cpy|copy)$/i; // the suffixes the backend accepts
 
 /** Reads a file as UTF-8, refusing to replace bytes it cannot decode. */
 export async function readText(file: File): Promise<string> {
@@ -84,8 +84,9 @@ export function ImportForm({ projectId, onDone, onCancel }: { projectId?: number
   const suggest = (value: string) => { if (value) setName((n) => n || value); };
   const take = (picked: { file: File; path: string }[], root: string) => {
     const sorted = sortPicked(picked);
-    setShown(0);
-    setFiles(sorted.accepted);
+    setShown((n) => Math.min(n, files.length)); // what is already listed does not animate again
+    // a later choice adds to the list; choosing the same path again replaces that file
+    setFiles((old) => [...old.filter((f) => !sorted.accepted.some((n) => n.path === f.path)), ...sorted.accepted]);
     setIgnored(sorted.ignored);
     setHidden(sorted.hidden);
     setError(null);
@@ -139,13 +140,14 @@ export function ImportForm({ projectId, onDone, onCancel }: { projectId?: number
           Drop .cbl, .cob or .cpy files or a folder here, or choose files
         </button>
         <button type="button" className="btn ghost" style={{ alignSelf: "flex-start" }} onClick={() => folder.current?.click()}>Choose a folder</button>
-        <input ref={chooser} type="file" multiple hidden aria-label="Files" accept=".cbl,.cob,.cpy" onChange={(e) => { take(fromInput(e.target.files), ""); e.target.value = ""; }} />
+        <input ref={chooser} type="file" multiple hidden aria-label="Files" accept=".cbl,.cob,.cobol,.cpy,.copy" onChange={(e) => { take(fromInput(e.target.files), ""); e.target.value = ""; }} />
         <input ref={folder} type="file" multiple hidden aria-label="Folder" {...{ webkitdirectory: "" }} onChange={(e) => {
           take(fromInput(e.target.files), e.target.files?.[0]?.webkitRelativePath.split("/")[0] ?? ""); e.target.value = "";
         }} />
         {files.length > 0 && <>
           <AIFileTree plain title="Project files" className="max-w-none" role="group" aria-label="Files to import"
-            files={files.slice(0, visible).map((f, i) => ({ path: f.path, status: "added" as const, additions: 0, deletions: 0, writing: !still && i === shown && shown < files.length }))} />
+            files={files.slice(0, visible).map((f, i) => ({ path: f.path, status: "added" as const, additions: 0, deletions: 0, writing: !still && i === shown && shown < files.length }))}
+            onRemove={(path) => setFiles((all) => all.filter((f) => f.path !== path))} />
         </>}
         {ignored.length > 0 && <>
           <p className="note">{ignored.length} ignored (not COBOL or copybook files)</p>

@@ -233,6 +233,11 @@ When `server_generated` is false the findings are still returned in full, but `e
 runs verified before evidence was sealed (verify those again). Only `trust` and `execution` should drive a
 "real execution" label.
 
+**Approvals made before sealing are retired, not erased.** The first start of a database that predates evidence
+sealing adds one review to each run whose latest decision was `approve`: reviewer `verishift`, decision
+`needs_changes`, comment "Approved before evidence was sealed; verify again". The original review rows are not
+updated or deleted and stay in the history. Verify the run again, then record a new approval.
+
 ### `GET /api/runs/{id}/export` → 200, downloadable JSON
 The response has the header `Content-Disposition: attachment; filename="verishift-run-{id}.json"`.
 ```jsonc

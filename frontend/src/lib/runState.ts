@@ -1,5 +1,5 @@
 import { ApiError } from "../api/client";
-import { isV1, type EvidenceReport, type EvidenceView, type Run, type VerificationReport } from "../api/types";
+import { isV1, type CaseComparison, type EvidenceReport, type EvidenceView, type Run, type VerificationReport } from "../api/types";
 
 /** A proxy in front of a stopped backend answers 502-504; without one, fetch throws a TypeError. */
 export const errorText = (e: unknown) =>
@@ -44,6 +44,41 @@ export function uncovered(run: Pick<Run, "test_cases">, v: VerificationReport | 
 
 const cases = (n: number) => `${n} test case${n === 1 ? "" : "s"}`;
 
+/* ---------- what happened to each test case ---------- */
+
+export type CaseState = "passed" | "mismatch" | "error" | "not_executed" | "pending" | "skipped";
+export const STATE_LABELS: Record<CaseState, string> = {
+  passed: "Passed", mismatch: "Behavioural mismatch", error: "Execution error",
+  not_executed: "Not executed", pending: "Pending", skipped: "Skipped",
+};
+
+/** A program that was never run is not a failure: only "mismatch" and "error" are things that happened. */
+export function caseState(verdict: CaseComparison["verdict"]): CaseState {
+  if (verdict === "match") return "passed";
+  if (verdict === "mismatch") return "mismatch";
+  return verdict === "infra_error" ? "not_executed" : "error";
+}
+export const behaved = (c: CaseComparison) => ["mismatch", "error"].includes(caseState(c.verdict));
+
+/** Every configured or reported case. One without a result is pending while it can still arrive, skipped when the
+ *  report left it out, and not executed when the run ended without any report. */
+export function caseStates(run: Run): { id: string; state: CaseState; item?: CaseComparison }[] {
+  const reported = verificationOf(run)?.cases ?? [];
+  const done = new Set(reported.map((c) => c.test_case_id));
+  const absent: CaseState = isActive(run) ? "pending" : reported.length ? "skipped" : run.status === "pending" ? "pending" : "not_executed";
+  return [
+    ...reported.map((item) => ({ id: item.test_case_id, state: caseState(item.verdict), item })),
+    ...(run.test_cases ?? []).filter((t) => !done.has(t.id)).map((t) => ({ id: t.id, state: absent })),
+  ];
+}
+
+/** "15 of 17 passed · 2 not executed" */
+export function describeStates(states: { state: CaseState }[]): string {
+  const n = (k: CaseState) => states.filter((s) => s.state === k).length;
+  const rest = (Object.keys(STATE_LABELS) as CaseState[]).filter((k) => k !== "passed" && n(k)).map((k) => `${n(k)} ${STATE_LABELS[k].toLowerCase()}`);
+  return [`${n("passed")} of ${states.length} passed`, ...rest].join(" · ");
+}
+
 export interface Outcome { tone: "ok" | "warn" | "bad" | "neutral"; title: string; detail?: string }
 
 /** What the stored results say. "ok" only when every case matched in a real, current, completed run. */
@@ -60,9 +95,11 @@ export function outcome(run: Run, stale: boolean): Outcome {
     detail: `Not verified yet: ${missing.join(", ")}. The results below are for the earlier test cases only.` };
   const mock = v.execution_mode === "mock" ? "Mock results: no real program was executed. " : "";
   if (v.matched !== v.total || v.mismatched || v.errored) {
+    const notRun = (v.cases ?? []).filter((c) => c.verdict === "infra_error").length, errored = v.errored - notRun;
     const parts = [v.mismatched && `${v.mismatched} of ${cases(v.total)} differ${v.mismatched === 1 ? "s" : ""}`,
-                   v.errored && `${v.errored} of ${cases(v.total)} could not be compared`].filter(Boolean);
-    return { tone: "bad", title: parts.join(", ") || `Only ${v.matched} of ${cases(v.total)} match`,
+                   errored > 0 && `${errored} of ${cases(v.total)} could not be compared`,
+                   notRun && `${notRun} of ${cases(v.total)} ${notRun === 1 ? "was" : "were"} not executed`].filter(Boolean);
+    return { tone: notRun && !v.mismatched && errored <= 0 ? "warn" : "bad", title: parts.join(", ") || `Only ${v.matched} of ${cases(v.total)} match`,
              detail: `${mock}See the verification tab for details.` };
   }
   if (run.status === "failed")

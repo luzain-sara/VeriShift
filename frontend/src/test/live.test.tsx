@@ -34,10 +34,11 @@ it.skipIf(!base)("project import to re-approval against the real backend", async
   step("project imported");
   await waitFor(() => expect(screen.getAllByRole("option").length).toBeGreaterThan(1), long);
   fireEvent.change(entry, { target: { value: fx.entry } });
+  fireEvent.click(await screen.findByRole("button", { name: "Verify existing Python" }, long));
   const start = await screen.findByRole("form", { name: "Start modernization" });
   fireEvent.change(within(start).getByLabelText(/Test cases/), { target: { value: JSON.stringify(fx.cases) } });
   fireEvent.change(within(start).getByLabelText(/Python candidate/), { target: { value: fx.python } });
-  fireEvent.click(within(start).getByRole("button", { name: "Start modernization" }));
+  fireEvent.click(within(start).getByRole("button", { name: "Create verification run" }));
   await waitFor(() => expect(window.location.hash).toMatch(/workspace\?run=\d+/), long);
   const id = Number(window.location.hash.split("=")[1]);
 

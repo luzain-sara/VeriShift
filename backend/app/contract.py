@@ -14,7 +14,6 @@ from pydantic.json_schema import models_json_schema
 
 from .security import _EXPENSIVE
 from .routers.projects import FileInfo, Snapshot
-from .workflows.model import Plan
 from .schemas import Progress, RunStatus
 from .schemas_v2 import EvidenceTrust
 from .schemas_v2 import Review, Run
@@ -750,75 +749,33 @@ class Job(BaseModel):
     finished_at: Optional[str]
 
 
-class WorkflowIssue(BaseModel):
-    code: str
-    message: str
-    path: Optional[str]
-    line: Optional[int]
-
-
+# graph, plan, candidate, steps and execution are the models of pipeline/workflow_contracts.py
+# (docs/v2/WORKFLOW_CONTRACT.md); they are not repeated here.
 class WorkflowAnalysis(BaseModel):
     project_id: int
     snapshot_id: int
     supported: bool
-    plan: Optional[Plan]
-    programs: dict[str, str]
-    issues: list[WorkflowIssue]
+    problems: list[str]
+    graph: Optional[dict[str, Any]]
+    plan: Optional[dict[str, Any]]
+    input_datasets: list[str]
+    default_datasets: list[str]
 
 
 class WorkflowRunQueued(BaseModel):
     id: int
     status: str
-
-
-class WorkflowDatasetRef(BaseModel):
-    dd: str
-    dsn: Optional[str]
-    sha256: str
-
-
-class WorkflowInput(WorkflowDatasetRef):
-    source: str = Field(alias="from")
-
-
-class WorkflowOutput(WorkflowDatasetRef):
-    content: str
-
-
-class WorkflowStep(BaseModel):
-    job: str
-    step: str
-    program: str
-    state: Literal["succeeded", "skipped_condition", "not_reached", "compile_error", "abended", "timeout",
-                   "missing_output", "invalid_output", "infra_error"]
-    reason: Optional[str]
-    rc: Optional[int]
-    exit_code: Optional[int]
-    duration_ms: int
-    stdout: str
-    stderr: str
-    execution_mode: Optional[Literal["docker", "mock"]]
-    image_id: Optional[str]
-    runtime_version: Optional[str]
-    source_sha256: str
-    inputs: list[WorkflowInput]
-    outputs: list[WorkflowOutput]
-
-
-class WorkflowDataset(BaseModel):
-    content: str
-    sha256: str
-    source: str = Field(alias="from")
+    candidate_sha256: str
 
 
 class WorkflowRunSummary(BaseModel):
     id: int
     snapshot_id: int
-    lane: Literal["original", "modernized"]
+    side: Literal["cobol", "python"]
     status: Literal["queued", "running", "completed", "failed", "incomplete"]
+    candidate_sha256: str
     plan_sha256: str
-    candidate_sha256: Optional[str]
-    inputs_sha256: str
+    scenario_sha256: str
     created_at: str
     finished_at: Optional[str]
 
@@ -830,14 +787,12 @@ class WorkflowProgress(BaseModel):
 
 class WorkflowRun(WorkflowRunSummary):
     project_id: int
-    environment: Literal["gnucobol-sandbox", "python-sandbox"]
-    progress: WorkflowProgress
-    plan: Plan
-    modules: dict[str, str]
-    inputs: dict[str, str]
-    steps: list[WorkflowStep]
-    datasets: dict[str, WorkflowDataset]
+    candidate: dict[str, Any]
+    scenario: dict[str, Any]
+    steps: list[dict[str, Any]]
+    execution: Optional[dict[str, Any]]
     error_code: Optional[str]
+    progress: WorkflowProgress
 
 
 _DEPLOYMENT = "/api/deployments/{deployment_id}"

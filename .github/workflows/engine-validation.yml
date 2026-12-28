@@ -2,7 +2,7 @@ name: Engine validation (real Docker)
 
 on:
   push:
-    branches: [feature/engine, integration-engine-plus-v2, studio-final, studio-hardened-validation, feature/workflow-infrastructure]
+    branches: [feature/engine, integration-engine-plus-v2, studio-final, studio-hardened-validation, member2-final, feature/m2-sprint, feature/workflow-infrastructure]
   workflow_dispatch:
 
 permissions:
@@ -29,18 +29,17 @@ jobs:
           (cd zowe-adapter && npm ci --ignore-scripts)
           sh sandbox/build.sh
       - name: Studio build and tests
-        if: github.ref == 'refs/heads/studio-final' || github.ref == 'refs/heads/studio-hardened-validation'
+        if: github.ref == 'refs/heads/studio-final' || github.ref == 'refs/heads/studio-hardened-validation' || github.ref == 'refs/heads/member2-final' || github.ref == 'refs/heads/feature/m2-sprint'
         run: cd frontend && npm ci && npm run build && npm test
       - name: Studio in a real browser, against real Docker
-        if: github.ref == 'refs/heads/studio-final' || github.ref == 'refs/heads/studio-hardened-validation'
+        if: github.ref == 'refs/heads/studio-final' || github.ref == 'refs/heads/studio-hardened-validation' || github.ref == 'refs/heads/member2-final' || github.ref == 'refs/heads/feature/m2-sprint'
         run: |
           pip install playwright==1.66.1
           playwright install --with-deps chromium
           python tools/studio_e2e.py --shots studio-shots
-      - name: Fetch Connect's bank sample for the workflow tests (pinned; skipped by tests if absent)
+      - name: Fetch Connect's bank sample for the workflow tests (pinned commit)
         run: |
-          git fetch --depth=1 origin 7a94b1db2f38628d2e205d6d92238e3ebadb294f
-          git checkout FETCH_HEAD -- extension/samples/bank-batch
+          git checkout 7a94b1db2f38628d2e205d6d92238e3ebadb294f -- extension/samples/bank-batch   # history is already complete (fetch-depth 0)
       - name: Workflow evidence (real Docker, Connect's bank sample)
         run: python tools/workflow_evidence.py
       - name: All backend tests, nothing skipped for Docker or Node
@@ -87,6 +86,34 @@ jobs:
             banking-report.json
             tests.xml
             studio-shots/
+
+  # VeriShift Connect's own live check, taken unchanged from its branch, against this backend. No Gemini key.
+  connect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: "24"
+      - name: Install dependencies and sandbox images
+        run: |
+          sudo apt-get update && sudo apt-get install -y acl
+          pip install -r backend/requirements.txt -r backend/requirements-core.txt
+          (cd zowe-adapter && npm ci --ignore-scripts)
+          sh sandbox/build.sh
+      - name: Connect live check
+        run: |
+          mkdir -p "$RUNNER_TEMP/connect"
+          git archive HEAD extension | tar -x -C "$RUNNER_TEMP/connect"
+          (cd "$RUNNER_TEMP/connect/extension" && npm ci --ignore-scripts && npm run compile)
+          python tools/connect_check.py "$RUNNER_TEMP/connect/extension"
 
   # The only job that holds the Gemini key. It runs on its own clean machine, so nothing the job above
   # installs or runs can reach it. The key is an *environment* secret: create the environment "gemini"

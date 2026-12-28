@@ -64,7 +64,7 @@ def approval(api, rid, **extra) -> dict:
 #   real_docker : requires a real Docker daemon (skipped when unavailable)
 #   mock_docker : exercises the executor with a FAKE docker runner
 #   no_docker   : no execution at all (models, SQLite, API, docs)
-REAL = {"test_docker_integration.py", "test_multifile_docker.py"}
+REAL = {"test_docker_integration.py", "test_multifile_docker.py", "test_banking_repair_docker.py"}
 MOCK = {"test_sandbox.py", "test_batch.py", "test_limits.py", "test_hardening.py",
         "test_sandbox_security.py", "test_pipeline_executor.py", "test_pipeline_runtime.py"}
 

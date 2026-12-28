@@ -5,9 +5,10 @@ import { useStore } from "../state/store";
 import { editorOptions } from "../ide/CodeEditor";
 import "../ide/monaco";
 import { Decide } from "../ide/Decide";
+import { RepairOutcome } from "../ide/SidePanel";
 import { useTheme } from "../theme";
 import { decisionLabel } from "../lib/evidence";
-import { verificationOf } from "../lib/runState";
+import { behaved, caseStates, describeStates, verificationOf } from "../lib/runState";
 import { useRuleCases } from "../lib/analysis";
 import { applyDiff } from "../lib/diff";
 
@@ -30,7 +31,7 @@ export function Review() {
   const v = verificationOf(run), stale = !!s.view?.stale;
   const idle = !s.busy && run.status !== "running" && !s.unsaved;
   const originals = s.files.filter((f) => f.group === "original");
-  const results = (version: number) => (version !== list?.current_version ? "" : !v ? ", not verified" : `, ${v.total - v.matched} of ${v.total} differ${s.session!.decision ? `, ${decisionLabel(s.session!.decision)}` : ""}`);
+  const results = (version: number) => (version !== list?.current_version ? "" : !v ? ", not verified" : `, ${describeStates(caseStates(run))}${s.session!.decision ? `, ${decisionLabel(s.session!.decision)}` : ""}`);
   return (
     <div className="review">
       <aside className="history">
@@ -76,12 +77,13 @@ export function Review() {
 
       <aside className="verdict"><div className="scroll">
         <Decide />
+        {s.session!.repairs.filter((r) => r.status === "applied").slice(-1).map((r) => <RepairOutcome key={r.id} repair={r} />)}
         {stale && <button className="btn small" disabled={!idle || !run.test_cases?.length} onClick={() => void s.actions.reverify()}>Re-run verification</button>}
         {v && rules.length > 0 && <>
           <h3>Rule results{stale && <span className="tone-warn">, stale</span>}</h3>
           <ul className={`plain${stale ? " is-stale" : ""}`}>{rules.map((r) => {
-            const linked = linkedCases(r.id), bad = linked.filter((c) => c.verdict !== "match").length;
-            return <li key={r.id} className="rule-line"><span>{r.label} {r.title}</span><b className={bad ? "tone-bad" : linked.length ? "tone-ok" : ""}>{!linked.length ? "none" : bad ? `${bad} differ` : "match"}</b></li>;
+            const linked = linkedCases(r.id), bad = linked.filter(behaved).length, good = linked.filter((c) => c.verdict === "match").length;
+            return <li key={r.id} className="rule-line"><span>{r.label} {r.title}</span><b className={bad ? "tone-bad" : !linked.length ? "" : good < linked.length ? "tone-warn" : "tone-ok"}>{!linked.length ? "none" : bad ? `${bad} differ` : good < linked.length ? "not executed" : "match"}</b></li>;
           })}</ul>
         </>}
       </div></aside>

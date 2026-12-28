@@ -138,7 +138,7 @@ Workflow and payloads: [MAINFRAME_ROUNDTRIP.md](MAINFRAME_ROUNDTRIP.md).
 | `GET /api/mainframe/jobs` | job records, newest first |
 | `GET /api/mainframe/jobs/{job_id}` | one job |
 | `POST /api/mainframe/jobs/{job_id}/refresh` | poll; collect spool and parity when ended |
-| `GET /api/projects/{project_id}/workflow` | JCL workflow plan and blocking issues ([contract](../workflow/CONTRACT.md)) |
+| `GET /api/projects/{project_id}/workflow` | JCL workflow plan and blocking issues ([details](../workflow/API.md)) |
 | `POST /api/workflow-runs` | run the original or a submitted Python workflow |
 | `GET /api/workflow-runs/{run_id}` | status, per-step evidence and datasets |
 | `GET /api/projects/{project_id}/workflow-runs` | run records |

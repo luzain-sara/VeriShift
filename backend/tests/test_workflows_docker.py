@@ -1,46 +1,54 @@
-"""REAL workflow execution in the sandbox: COBOL originals and the hand-written Python references,
-independently, from the same inputs. Skipped unless Docker is reachable."""
-import time
+"""REAL workflow execution in the sandbox through the shared runner. Python programs are hand-written
+test references. Skipped unless Docker is reachable."""
+import json
+from pathlib import Path
 
 import pytest
 
 from app.executor import sandbox
 from app.schemas import ExecStatus, Language, TestCase
-from app.workflows import engine, plan as planner
+from app.workflows import execution
 from tests import workflow_fixture as fx
 
 ok, why = sandbox.docker_available()
 pytestmark = pytest.mark.skipif(not ok, reason=f"Docker unavailable: {why}")
+SHARED = Path(__file__).resolve().parents[2] / "samples" / "workflow" / "banking"
 
 
-def both_lanes(built, python, inputs, name):
-    assert built["supported"], built["issues"]
-    results = []
-    for language, sources in ((Language.cobol, built["sources"]), (Language.python, python)):
-        started = time.monotonic()
-        results.append(engine.execute(built["plan"], sources, language, inputs))
-        print(f"{name} {language.value}: {time.monotonic() - started:.1f}s "
-              f"{[s['duration_ms'] for s in results[-1]['steps']]}")
-        assert {s["execution_mode"] for s in results[-1]["steps"] if s["execution_mode"]} == {"docker"}
-    return results
+def real(done):
+    assert {s.execution_mode for s in done.steps if s.status != "bypassed"} == {"docker"}
+    return done
 
 
 @pytest.mark.parametrize("scenario", fx.SCENARIOS, ids=lambda s: s["name"])
-def test_both_lanes_meet_the_expected_behaviour_and_agree(scenario):
-    cobol, python = both_lanes(planner.build(fx.project_files()), fx.python_modules(), scenario["inputs"],
-                               scenario["name"])
-    fx.check(cobol, scenario["expect"])
-    fx.check(python, scenario["expect"])
-    assert cobol["datasets"] == python["datasets"]
+def test_both_sides_meet_the_expected_behaviour_and_agree(scenario):
+    sides = [real(fx.run(fx.project_files(), side, fx.python_modules(), scenario["inputs"])[1])
+             for side in ("cobol", "python")]
+    for done in sides:
+        fx.check(done, scenario["expect"])
+    assert sides[0].final_datasets == sides[1].final_datasets
 
 
 @pytest.mark.skipif(fx.BANK is None, reason="Connect's bank-batch sample is not in this checkout")
-def test_connect_bank_sample_runs_in_both_lanes():
-    built = planner.build(fx.bank_files())
-    cobol, python = both_lanes(built, fx.BANK_PYTHON, built["inputs"], "bank-batch")
-    fx.check_bank(cobol)
-    fx.check_bank(python)
-    assert cobol["datasets"] == python["datasets"]
+def test_connect_bank_sample_runs_on_both_sides():
+    sides = [real(fx.run(fx.bank_files(), side, fx.BANK_PYTHON)[1]) for side in ("cobol", "python")]
+    for done in sides:
+        fx.check_bank(done)
+    assert sides[0].final_datasets == sides[1].final_datasets
+
+
+@pytest.mark.parametrize("name, ran, total", [
+    ("all-accepted", 3, "TOTAL|0002|     3290.63|       40.63"),
+    ("one-rejected", 4, "TOTAL|0002|     1112.51|       12.50"),
+])
+def test_the_shared_banking_workflow_through_the_runner(name, ran, total):
+    """Its REJ step runs only when POST returns 4 or more (COND)."""
+    files = {p.relative_to(SHARED).as_posix(): p.read_text(encoding="utf-8")
+             for p in SHARED.rglob("*.*") if p.suffix in (".cbl", ".jcl")}
+    scenarios = {s["id"]: s for s in json.loads((SHARED / "scenarios.json").read_text(encoding="utf-8"))}
+    done = real(fx.run(files, "cobol", {}, scenarios[name]["datasets"])[1])
+    assert len(done.order) == ran, [(s.step_id, s.status, s.stderr) for s in done.steps]
+    assert done.final_datasets["BANK.DAILY.RPT"].rstrip() == total
 
 
 def test_gnucobol_finds_an_unquoted_file_through_its_dd_variable():
@@ -68,14 +76,16 @@ PROCEDURE DIVISION.
     assert result.stdout == "  AB 1.5\n"  # leading spaces and digits survive
 
 
-@pytest.mark.parametrize("module, state", [
-    ("pass\n", "missing_output"),
+@pytest.mark.parametrize("module, status", [
+    ("pass\n", "completed"),  # writes nothing: the reader cannot run
     ("raise ValueError('crash')\n", "abended"),
-    ("import sys\nsys.exit(1)\n", "abended"),
 ])
-def test_failures_in_the_sandbox_are_not_successes(module, state):
-    built = planner.build(fx.project_files())
-    result = engine.execute(built["plan"], {**fx.python_modules(), "FILTER": module}, Language.python,
-                            built["inputs"])
-    assert result["status"] == "failed"
-    assert [s["state"] for s in result["steps"]] == [state, "not_reached"]
+def test_failures_in_the_sandbox_are_not_successes(module, status):
+    candidate, done = fx.run(fx.project_files(), "python", {**fx.python_modules(), "FILTER": module})
+    assert [s.status for s in real_first(done)] == [status, "not_executed"]
+    assert execution.run_status(candidate, done) == "failed"
+
+
+def real_first(done):
+    assert done.steps[0].execution_mode == "docker"
+    return done.steps

@@ -1,0 +1,3099 @@
+{
+  "export_schema_version": "1",
+  "exported_at": "2026-12-28T14:00:23.580914+00:00",
+  "notice": null,
+  "run": {
+    "name": "phase2 live linked billing",
+    "cobol_source": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. BILL.\n       DATA DIVISION.\n       WORKING-STORAGE SECTION.\n       01 DAYS-LATE PIC 9(3).\n       01 FEE PIC 9(3).\n       PROCEDURE DIVISION.\n           ACCEPT DAYS-LATE.\n           CALL \"PENALTY\" USING DAYS-LATE FEE.\n           DISPLAY FEE.\n           STOP RUN.\n       END PROGRAM BILL.\n       IDENTIFICATION DIVISION.\n       PROGRAM-ID. PENALTY.\n       DATA DIVISION.\n       LINKAGE SECTION.\n       01 DAYS-LATE PIC 9(3).\n       01 FEE PIC 9(3).\n       PROCEDURE DIVISION USING DAYS-LATE FEE.\n           IF DAYS-LATE > 30\n               MOVE 500 TO FEE\n           ELSE\n               MOVE 0 TO FEE\n           END-IF.\n           GOBACK.\n       END PROGRAM PENALTY.\n",
+    "python_source": "# verishift: python-bundle entry=bill.py\n# verishift: file=bill.py\nimport sys\nfrom decimal import Decimal\nimport penalty\ndef main():\n    days_late = [Decimal('000')]\n    fee = [Decimal('000')]\n    try:\n        line = sys.stdin.readline()\n        if line:\n            days_late[0] = Decimal(line.strip())\n    except EOFError:\n        pass\n    penalty.calculate_penalty(days_late, fee)\n    print(f'{fee[0]:03d}')\nif __name__ == '__main__':\n    main()\n# verishift: file=penalty.py\nfrom decimal import Decimal\ndef calculate_penalty(days_late, fee):\n    if days_late[0] > Decimal('30'):\n        fee[0] = Decimal('500')\n    else:\n        fee[0] = Decimal('000')\n",
+    "business_rules": [
+      {
+        "id": "RULE-001",
+        "description": "Calculate penalty fee based on days late",
+        "cobol_lines": [
+          20,
+          21,
+          22,
+          23,
+          24
+        ],
+        "python_lines": [
+          22,
+          23,
+          24,
+          25
+        ],
+        "name": "",
+        "variables": [],
+        "condition": "DAYS-LATE > 30",
+        "expected_behavior": "If days late is greater than 30, set fee to 500, otherwise set to 0",
+        "valid_domain": "",
+        "boundaries": [],
+        "uncertainties": [],
+        "candidate_sha256": "24311ad77ade64f686d507275a867c89fb20c697ab3054e9e108e88e2a402fea"
+      }
+    ],
+    "test_cases": [
+      {
+        "id": "D0",
+        "stdin": "0\n",
+        "files": {},
+        "output_files": [],
+        "origin": "manual",
+        "rule_ids": [],
+        "description": null
+      },
+      {
+        "id": "D10",
+        "stdin": "10\n",
+        "files": {},
+        "output_files": [],
+        "origin": "manual",
+        "rule_ids": [],
+        "description": null
+      },
+      {
+        "id": "D30",
+        "stdin": "30\n",
+        "files": {},
+        "output_files": [],
+        "origin": "manual",
+        "rule_ids": [],
+        "description": null
+      },
+      {
+        "id": "D31",
+        "stdin": "31\n",
+        "files": {},
+        "output_files": [],
+        "origin": "manual",
+        "rule_ids": [],
+        "description": null
+      },
+      {
+        "id": "D999",
+        "stdin": "999\n",
+        "files": {},
+        "output_files": [],
+        "origin": "manual",
+        "rule_ids": [],
+        "description": null
+      }
+    ],
+    "unsupported_constructs": [],
+    "id": 2,
+    "status": "failed",
+    "created_at": "2026-12-28T13:59:33.335328Z",
+    "verification": {
+      "schema_version": "1",
+      "execution_mode": "docker",
+      "cobol_sha256": "ff347aaebc5f3c62058d35d23946bf729eeb27448f2b54644189a6a47ff152fc",
+      "candidate_sha256": "24311ad77ade64f686d507275a867c89fb20c697ab3054e9e108e88e2a402fea",
+      "policy": {
+        "exact": true,
+        "allowed_normalizations": []
+      },
+      "total": 5,
+      "matched": 0,
+      "mismatched": 0,
+      "errored": 5,
+      "cases": [
+        {
+          "test_case_id": "D0",
+          "origin": "manual",
+          "verdict": "python_error",
+          "cobol": {
+            "test_case_id": "D0",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "000\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 827,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+            "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+            "attempts": 1
+          },
+          "python": {
+            "test_case_id": "D0",
+            "status": "runtime_error",
+            "exit_code": 1,
+            "stdout": "",
+            "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+            "output_files": {},
+            "duration_ms": 843,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+            "runtime_version": "Python 3.12.16",
+            "attempts": 1
+          },
+          "diffs": [
+            {
+              "channel": "stdout",
+              "line": 1,
+              "expected": "000\n",
+              "actual": ""
+            },
+            {
+              "channel": "stderr",
+              "line": 1,
+              "expected": "",
+              "actual": "Traceback (most recent call last):\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 2,
+              "expected": "",
+              "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 3,
+              "expected": "",
+              "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 4,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 5,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 6,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 7,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 8,
+              "expected": "",
+              "actual": "    main()\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 9,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 10,
+              "expected": "",
+              "actual": "    print(f'{fee[0]:03d}')\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 11,
+              "expected": "",
+              "actual": "            ^^^^^^^^^^^^\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 12,
+              "expected": "",
+              "actual": "ValueError: invalid format string\n"
+            },
+            {
+              "channel": "exit_code",
+              "line": null,
+              "expected": "0",
+              "actual": "1"
+            }
+          ],
+          "normalizations_applied": []
+        },
+        {
+          "test_case_id": "D10",
+          "origin": "manual",
+          "verdict": "python_error",
+          "cobol": {
+            "test_case_id": "D10",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "000\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 827,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+            "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+            "attempts": 1
+          },
+          "python": {
+            "test_case_id": "D10",
+            "status": "runtime_error",
+            "exit_code": 1,
+            "stdout": "",
+            "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+            "output_files": {},
+            "duration_ms": 1015,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+            "runtime_version": "Python 3.12.16",
+            "attempts": 1
+          },
+          "diffs": [
+            {
+              "channel": "stdout",
+              "line": 1,
+              "expected": "000\n",
+              "actual": ""
+            },
+            {
+              "channel": "stderr",
+              "line": 1,
+              "expected": "",
+              "actual": "Traceback (most recent call last):\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 2,
+              "expected": "",
+              "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 3,
+              "expected": "",
+              "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 4,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 5,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 6,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 7,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 8,
+              "expected": "",
+              "actual": "    main()\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 9,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 10,
+              "expected": "",
+              "actual": "    print(f'{fee[0]:03d}')\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 11,
+              "expected": "",
+              "actual": "            ^^^^^^^^^^^^\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 12,
+              "expected": "",
+              "actual": "ValueError: invalid format string\n"
+            },
+            {
+              "channel": "exit_code",
+              "line": null,
+              "expected": "0",
+              "actual": "1"
+            }
+          ],
+          "normalizations_applied": []
+        },
+        {
+          "test_case_id": "D30",
+          "origin": "manual",
+          "verdict": "python_error",
+          "cobol": {
+            "test_case_id": "D30",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "000\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 657,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+            "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+            "attempts": 1
+          },
+          "python": {
+            "test_case_id": "D30",
+            "status": "runtime_error",
+            "exit_code": 1,
+            "stdout": "",
+            "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+            "output_files": {},
+            "duration_ms": 922,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+            "runtime_version": "Python 3.12.16",
+            "attempts": 1
+          },
+          "diffs": [
+            {
+              "channel": "stdout",
+              "line": 1,
+              "expected": "000\n",
+              "actual": ""
+            },
+            {
+              "channel": "stderr",
+              "line": 1,
+              "expected": "",
+              "actual": "Traceback (most recent call last):\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 2,
+              "expected": "",
+              "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 3,
+              "expected": "",
+              "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 4,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 5,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 6,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 7,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 8,
+              "expected": "",
+              "actual": "    main()\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 9,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 10,
+              "expected": "",
+              "actual": "    print(f'{fee[0]:03d}')\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 11,
+              "expected": "",
+              "actual": "            ^^^^^^^^^^^^\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 12,
+              "expected": "",
+              "actual": "ValueError: invalid format string\n"
+            },
+            {
+              "channel": "exit_code",
+              "line": null,
+              "expected": "0",
+              "actual": "1"
+            }
+          ],
+          "normalizations_applied": []
+        },
+        {
+          "test_case_id": "D31",
+          "origin": "manual",
+          "verdict": "python_error",
+          "cobol": {
+            "test_case_id": "D31",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "500\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 734,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+            "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+            "attempts": 1
+          },
+          "python": {
+            "test_case_id": "D31",
+            "status": "runtime_error",
+            "exit_code": 1,
+            "stdout": "",
+            "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+            "output_files": {},
+            "duration_ms": 1234,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+            "runtime_version": "Python 3.12.16",
+            "attempts": 1
+          },
+          "diffs": [
+            {
+              "channel": "stdout",
+              "line": 1,
+              "expected": "500\n",
+              "actual": ""
+            },
+            {
+              "channel": "stderr",
+              "line": 1,
+              "expected": "",
+              "actual": "Traceback (most recent call last):\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 2,
+              "expected": "",
+              "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 3,
+              "expected": "",
+              "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 4,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 5,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 6,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 7,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 8,
+              "expected": "",
+              "actual": "    main()\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 9,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 10,
+              "expected": "",
+              "actual": "    print(f'{fee[0]:03d}')\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 11,
+              "expected": "",
+              "actual": "            ^^^^^^^^^^^^\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 12,
+              "expected": "",
+              "actual": "ValueError: invalid format string\n"
+            },
+            {
+              "channel": "exit_code",
+              "line": null,
+              "expected": "0",
+              "actual": "1"
+            }
+          ],
+          "normalizations_applied": []
+        },
+        {
+          "test_case_id": "D999",
+          "origin": "manual",
+          "verdict": "python_error",
+          "cobol": {
+            "test_case_id": "D999",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "500\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 670,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+            "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+            "attempts": 1
+          },
+          "python": {
+            "test_case_id": "D999",
+            "status": "runtime_error",
+            "exit_code": 1,
+            "stdout": "",
+            "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+            "output_files": {},
+            "duration_ms": 1125,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+            "runtime_version": "Python 3.12.16",
+            "attempts": 1
+          },
+          "diffs": [
+            {
+              "channel": "stdout",
+              "line": 1,
+              "expected": "500\n",
+              "actual": ""
+            },
+            {
+              "channel": "stderr",
+              "line": 1,
+              "expected": "",
+              "actual": "Traceback (most recent call last):\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 2,
+              "expected": "",
+              "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 3,
+              "expected": "",
+              "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 4,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 5,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 6,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 7,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 8,
+              "expected": "",
+              "actual": "    main()\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 9,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 10,
+              "expected": "",
+              "actual": "    print(f'{fee[0]:03d}')\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 11,
+              "expected": "",
+              "actual": "            ^^^^^^^^^^^^\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 12,
+              "expected": "",
+              "actual": "ValueError: invalid format string\n"
+            },
+            {
+              "channel": "exit_code",
+              "line": null,
+              "expected": "0",
+              "actual": "1"
+            }
+          ],
+          "normalizations_applied": []
+        }
+      ]
+    },
+    "mutation": null,
+    "progress": {
+      "stage": "incomplete",
+      "completed": null,
+      "total": null,
+      "message": "Analysis incomplete; this run cannot be approved. See the verification errors.",
+      "updated_at": "2026-12-28T14:00:21.577977Z"
+    },
+    "evidence": {
+      "schema_version": "1",
+      "run_id": 2,
+      "execution_mode": "docker",
+      "candidate_sha256": "24311ad77ade64f686d507275a867c89fb20c697ab3054e9e108e88e2a402fea",
+      "verification": {
+        "schema_version": "1",
+        "execution_mode": "docker",
+        "cobol_sha256": "ff347aaebc5f3c62058d35d23946bf729eeb27448f2b54644189a6a47ff152fc",
+        "candidate_sha256": "24311ad77ade64f686d507275a867c89fb20c697ab3054e9e108e88e2a402fea",
+        "policy": {
+          "exact": true,
+          "allowed_normalizations": []
+        },
+        "total": 5,
+        "matched": 0,
+        "mismatched": 0,
+        "errored": 5,
+        "cases": [
+          {
+            "test_case_id": "D0",
+            "origin": "manual",
+            "verdict": "python_error",
+            "cobol": {
+              "test_case_id": "D0",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "000\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 827,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+              "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+              "attempts": 1
+            },
+            "python": {
+              "test_case_id": "D0",
+              "status": "runtime_error",
+              "exit_code": 1,
+              "stdout": "",
+              "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+              "output_files": {},
+              "duration_ms": 843,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+              "runtime_version": "Python 3.12.16",
+              "attempts": 1
+            },
+            "diffs": [
+              {
+                "channel": "stdout",
+                "line": 1,
+                "expected": "000\n",
+                "actual": ""
+              },
+              {
+                "channel": "stderr",
+                "line": 1,
+                "expected": "",
+                "actual": "Traceback (most recent call last):\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 2,
+                "expected": "",
+                "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 3,
+                "expected": "",
+                "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 4,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 5,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 6,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 7,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 8,
+                "expected": "",
+                "actual": "    main()\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 9,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 10,
+                "expected": "",
+                "actual": "    print(f'{fee[0]:03d}')\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 11,
+                "expected": "",
+                "actual": "            ^^^^^^^^^^^^\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 12,
+                "expected": "",
+                "actual": "ValueError: invalid format string\n"
+              },
+              {
+                "channel": "exit_code",
+                "line": null,
+                "expected": "0",
+                "actual": "1"
+              }
+            ],
+            "normalizations_applied": []
+          },
+          {
+            "test_case_id": "D10",
+            "origin": "manual",
+            "verdict": "python_error",
+            "cobol": {
+              "test_case_id": "D10",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "000\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 827,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+              "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+              "attempts": 1
+            },
+            "python": {
+              "test_case_id": "D10",
+              "status": "runtime_error",
+              "exit_code": 1,
+              "stdout": "",
+              "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+              "output_files": {},
+              "duration_ms": 1015,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+              "runtime_version": "Python 3.12.16",
+              "attempts": 1
+            },
+            "diffs": [
+              {
+                "channel": "stdout",
+                "line": 1,
+                "expected": "000\n",
+                "actual": ""
+              },
+              {
+                "channel": "stderr",
+                "line": 1,
+                "expected": "",
+                "actual": "Traceback (most recent call last):\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 2,
+                "expected": "",
+                "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 3,
+                "expected": "",
+                "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 4,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 5,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 6,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 7,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 8,
+                "expected": "",
+                "actual": "    main()\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 9,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 10,
+                "expected": "",
+                "actual": "    print(f'{fee[0]:03d}')\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 11,
+                "expected": "",
+                "actual": "            ^^^^^^^^^^^^\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 12,
+                "expected": "",
+                "actual": "ValueError: invalid format string\n"
+              },
+              {
+                "channel": "exit_code",
+                "line": null,
+                "expected": "0",
+                "actual": "1"
+              }
+            ],
+            "normalizations_applied": []
+          },
+          {
+            "test_case_id": "D30",
+            "origin": "manual",
+            "verdict": "python_error",
+            "cobol": {
+              "test_case_id": "D30",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "000\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 657,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+              "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+              "attempts": 1
+            },
+            "python": {
+              "test_case_id": "D30",
+              "status": "runtime_error",
+              "exit_code": 1,
+              "stdout": "",
+              "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+              "output_files": {},
+              "duration_ms": 922,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+              "runtime_version": "Python 3.12.16",
+              "attempts": 1
+            },
+            "diffs": [
+              {
+                "channel": "stdout",
+                "line": 1,
+                "expected": "000\n",
+                "actual": ""
+              },
+              {
+                "channel": "stderr",
+                "line": 1,
+                "expected": "",
+                "actual": "Traceback (most recent call last):\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 2,
+                "expected": "",
+                "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 3,
+                "expected": "",
+                "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 4,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 5,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 6,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 7,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 8,
+                "expected": "",
+                "actual": "    main()\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 9,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 10,
+                "expected": "",
+                "actual": "    print(f'{fee[0]:03d}')\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 11,
+                "expected": "",
+                "actual": "            ^^^^^^^^^^^^\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 12,
+                "expected": "",
+                "actual": "ValueError: invalid format string\n"
+              },
+              {
+                "channel": "exit_code",
+                "line": null,
+                "expected": "0",
+                "actual": "1"
+              }
+            ],
+            "normalizations_applied": []
+          },
+          {
+            "test_case_id": "D31",
+            "origin": "manual",
+            "verdict": "python_error",
+            "cobol": {
+              "test_case_id": "D31",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "500\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 734,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+              "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+              "attempts": 1
+            },
+            "python": {
+              "test_case_id": "D31",
+              "status": "runtime_error",
+              "exit_code": 1,
+              "stdout": "",
+              "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+              "output_files": {},
+              "duration_ms": 1234,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+              "runtime_version": "Python 3.12.16",
+              "attempts": 1
+            },
+            "diffs": [
+              {
+                "channel": "stdout",
+                "line": 1,
+                "expected": "500\n",
+                "actual": ""
+              },
+              {
+                "channel": "stderr",
+                "line": 1,
+                "expected": "",
+                "actual": "Traceback (most recent call last):\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 2,
+                "expected": "",
+                "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 3,
+                "expected": "",
+                "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 4,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 5,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 6,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 7,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 8,
+                "expected": "",
+                "actual": "    main()\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 9,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 10,
+                "expected": "",
+                "actual": "    print(f'{fee[0]:03d}')\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 11,
+                "expected": "",
+                "actual": "            ^^^^^^^^^^^^\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 12,
+                "expected": "",
+                "actual": "ValueError: invalid format string\n"
+              },
+              {
+                "channel": "exit_code",
+                "line": null,
+                "expected": "0",
+                "actual": "1"
+              }
+            ],
+            "normalizations_applied": []
+          },
+          {
+            "test_case_id": "D999",
+            "origin": "manual",
+            "verdict": "python_error",
+            "cobol": {
+              "test_case_id": "D999",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "500\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 670,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+              "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+              "attempts": 1
+            },
+            "python": {
+              "test_case_id": "D999",
+              "status": "runtime_error",
+              "exit_code": 1,
+              "stdout": "",
+              "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+              "output_files": {},
+              "duration_ms": 1125,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+              "runtime_version": "Python 3.12.16",
+              "attempts": 1
+            },
+            "diffs": [
+              {
+                "channel": "stdout",
+                "line": 1,
+                "expected": "500\n",
+                "actual": ""
+              },
+              {
+                "channel": "stderr",
+                "line": 1,
+                "expected": "",
+                "actual": "Traceback (most recent call last):\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 2,
+                "expected": "",
+                "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 3,
+                "expected": "",
+                "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 4,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 5,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 6,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 7,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 8,
+                "expected": "",
+                "actual": "    main()\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 9,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 10,
+                "expected": "",
+                "actual": "    print(f'{fee[0]:03d}')\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 11,
+                "expected": "",
+                "actual": "            ^^^^^^^^^^^^\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 12,
+                "expected": "",
+                "actual": "ValueError: invalid format string\n"
+              },
+              {
+                "channel": "exit_code",
+                "line": null,
+                "expected": "0",
+                "actual": "1"
+              }
+            ],
+            "normalizations_applied": []
+          }
+        ]
+      },
+      "mutation": null,
+      "generated_tests": [],
+      "repairs": [],
+      "unsupported_constructs": [],
+      "limitations": [
+        "The implementation assumes standard input provides numeric values compatible with the PIC 9(3) definition.",
+        "The use of lists for mutable parameters is a specific pattern to emulate COBOL BY REFERENCE behavior.",
+        "Module correspondence: BILL (COBOL lines 1-12) -> bill.py [entry], calls PENALTY; PENALTY (COBOL lines 13-26) -> penalty.py.",
+        "Rule anchors in a multi-module candidate are chosen by the model; review them.",
+        "Static validation only; protocol preservation and behavior require sandboxed differential execution.",
+        "Outside loan-processing-v1, input and output behaviour is checked only on the supplied test cases",
+        "Numeric overflow, truncation and representation semantics require real COBOL validation",
+        "Baseline execution incomplete; mutation analysis was not attempted.",
+        "Input-suite SHA256: a34b53fe8d5f7680c2ef8421d9be1b192fe75afa46cf119f23dac8256d05bea3"
+      ],
+      "final_decision": null
+    },
+    "trust": {
+      "server_generated": true,
+      "approval_eligible": false,
+      "approval_blockers": [
+        "the run is failed, not completed"
+      ],
+      "evidence_revision": "aad278c9678fff61286831a9174bf469b0d1021901438547ca666b83ff88d48b"
+    },
+    "source_files": [
+      {
+        "path": "src/BILL.cbl",
+        "language": "cobol",
+        "role": "entry_point",
+        "sha256": "2a4dff705893841dbfb910cb97e7acd507b1adebf7ac564823b225ae2a2deb4f"
+      },
+      {
+        "path": "copy/WSDAYS.cpy",
+        "language": "cobol",
+        "role": "copybook",
+        "sha256": "e8f44a83d66c95a04b20c325b5afb06253094f6c85c913f9622a1520c2e0237e"
+      },
+      {
+        "path": "src/PENALTY.cbl",
+        "language": "cobol",
+        "role": "program",
+        "sha256": "3aa3c3282478bc67e8e576cebf228eb37e8dd64e8ac321adf8ab181a69a65dc9"
+      },
+      {
+        "path": "bill.py",
+        "language": "python",
+        "role": "entry_point",
+        "sha256": "3ba4a79d176effab02b082f7805ba0ae149a12569fdb6fb15014aa33b3612740"
+      },
+      {
+        "path": "penalty.py",
+        "language": "python",
+        "role": "module",
+        "sha256": "05949ea7d57c7b39ede671bdc37868bec9f57da45b6c8ad1b252c29e35600b16"
+      }
+    ],
+    "project_id": 11,
+    "snapshot_id": 11,
+    "module_path": "src/BILL.cbl",
+    "source_map": [
+      {
+        "start": 1,
+        "end": 4,
+        "path": "src/BILL.cbl",
+        "path_start": 1,
+        "path_end": 4
+      },
+      {
+        "start": 5,
+        "end": 5,
+        "path": "copy/WSDAYS.cpy",
+        "path_start": 1,
+        "path_end": 1
+      },
+      {
+        "start": 6,
+        "end": 11,
+        "path": "src/BILL.cbl",
+        "path_start": 6,
+        "path_end": 11
+      },
+      {
+        "start": 13,
+        "end": 16,
+        "path": "src/PENALTY.cbl",
+        "path_start": 1,
+        "path_end": 4
+      },
+      {
+        "start": 17,
+        "end": 17,
+        "path": "copy/WSDAYS.cpy",
+        "path_start": 1,
+        "path_end": 1
+      },
+      {
+        "start": 18,
+        "end": 25,
+        "path": "src/PENALTY.cbl",
+        "path_start": 6,
+        "path_end": 13
+      }
+    ],
+    "candidate_version": 1
+  },
+  "evidence_view": {
+    "acceptance": {
+      "verification_state": "inconclusive",
+      "human_decision": null,
+      "verified_acceptance": false
+    },
+    "run_id": 2,
+    "status": "failed",
+    "candidate_sha256": "24311ad77ade64f686d507275a867c89fb20c697ab3054e9e108e88e2a402fea",
+    "evidence": {
+      "schema_version": "1",
+      "run_id": 2,
+      "execution_mode": "docker",
+      "candidate_sha256": "24311ad77ade64f686d507275a867c89fb20c697ab3054e9e108e88e2a402fea",
+      "verification": {
+        "schema_version": "1",
+        "execution_mode": "docker",
+        "cobol_sha256": "ff347aaebc5f3c62058d35d23946bf729eeb27448f2b54644189a6a47ff152fc",
+        "candidate_sha256": "24311ad77ade64f686d507275a867c89fb20c697ab3054e9e108e88e2a402fea",
+        "policy": {
+          "exact": true,
+          "allowed_normalizations": []
+        },
+        "total": 5,
+        "matched": 0,
+        "mismatched": 0,
+        "errored": 5,
+        "cases": [
+          {
+            "test_case_id": "D0",
+            "origin": "manual",
+            "verdict": "python_error",
+            "cobol": {
+              "test_case_id": "D0",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "000\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 827,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+              "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+              "attempts": 1
+            },
+            "python": {
+              "test_case_id": "D0",
+              "status": "runtime_error",
+              "exit_code": 1,
+              "stdout": "",
+              "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+              "output_files": {},
+              "duration_ms": 843,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+              "runtime_version": "Python 3.12.16",
+              "attempts": 1
+            },
+            "diffs": [
+              {
+                "channel": "stdout",
+                "line": 1,
+                "expected": "000\n",
+                "actual": ""
+              },
+              {
+                "channel": "stderr",
+                "line": 1,
+                "expected": "",
+                "actual": "Traceback (most recent call last):\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 2,
+                "expected": "",
+                "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 3,
+                "expected": "",
+                "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 4,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 5,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 6,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 7,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 8,
+                "expected": "",
+                "actual": "    main()\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 9,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 10,
+                "expected": "",
+                "actual": "    print(f'{fee[0]:03d}')\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 11,
+                "expected": "",
+                "actual": "            ^^^^^^^^^^^^\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 12,
+                "expected": "",
+                "actual": "ValueError: invalid format string\n"
+              },
+              {
+                "channel": "exit_code",
+                "line": null,
+                "expected": "0",
+                "actual": "1"
+              }
+            ],
+            "normalizations_applied": []
+          },
+          {
+            "test_case_id": "D10",
+            "origin": "manual",
+            "verdict": "python_error",
+            "cobol": {
+              "test_case_id": "D10",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "000\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 827,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+              "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+              "attempts": 1
+            },
+            "python": {
+              "test_case_id": "D10",
+              "status": "runtime_error",
+              "exit_code": 1,
+              "stdout": "",
+              "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+              "output_files": {},
+              "duration_ms": 1015,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+              "runtime_version": "Python 3.12.16",
+              "attempts": 1
+            },
+            "diffs": [
+              {
+                "channel": "stdout",
+                "line": 1,
+                "expected": "000\n",
+                "actual": ""
+              },
+              {
+                "channel": "stderr",
+                "line": 1,
+                "expected": "",
+                "actual": "Traceback (most recent call last):\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 2,
+                "expected": "",
+                "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 3,
+                "expected": "",
+                "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 4,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 5,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 6,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 7,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 8,
+                "expected": "",
+                "actual": "    main()\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 9,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 10,
+                "expected": "",
+                "actual": "    print(f'{fee[0]:03d}')\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 11,
+                "expected": "",
+                "actual": "            ^^^^^^^^^^^^\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 12,
+                "expected": "",
+                "actual": "ValueError: invalid format string\n"
+              },
+              {
+                "channel": "exit_code",
+                "line": null,
+                "expected": "0",
+                "actual": "1"
+              }
+            ],
+            "normalizations_applied": []
+          },
+          {
+            "test_case_id": "D30",
+            "origin": "manual",
+            "verdict": "python_error",
+            "cobol": {
+              "test_case_id": "D30",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "000\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 657,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+              "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+              "attempts": 1
+            },
+            "python": {
+              "test_case_id": "D30",
+              "status": "runtime_error",
+              "exit_code": 1,
+              "stdout": "",
+              "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+              "output_files": {},
+              "duration_ms": 922,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+              "runtime_version": "Python 3.12.16",
+              "attempts": 1
+            },
+            "diffs": [
+              {
+                "channel": "stdout",
+                "line": 1,
+                "expected": "000\n",
+                "actual": ""
+              },
+              {
+                "channel": "stderr",
+                "line": 1,
+                "expected": "",
+                "actual": "Traceback (most recent call last):\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 2,
+                "expected": "",
+                "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 3,
+                "expected": "",
+                "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 4,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 5,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 6,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 7,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 8,
+                "expected": "",
+                "actual": "    main()\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 9,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 10,
+                "expected": "",
+                "actual": "    print(f'{fee[0]:03d}')\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 11,
+                "expected": "",
+                "actual": "            ^^^^^^^^^^^^\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 12,
+                "expected": "",
+                "actual": "ValueError: invalid format string\n"
+              },
+              {
+                "channel": "exit_code",
+                "line": null,
+                "expected": "0",
+                "actual": "1"
+              }
+            ],
+            "normalizations_applied": []
+          },
+          {
+            "test_case_id": "D31",
+            "origin": "manual",
+            "verdict": "python_error",
+            "cobol": {
+              "test_case_id": "D31",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "500\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 734,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+              "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+              "attempts": 1
+            },
+            "python": {
+              "test_case_id": "D31",
+              "status": "runtime_error",
+              "exit_code": 1,
+              "stdout": "",
+              "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+              "output_files": {},
+              "duration_ms": 1234,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+              "runtime_version": "Python 3.12.16",
+              "attempts": 1
+            },
+            "diffs": [
+              {
+                "channel": "stdout",
+                "line": 1,
+                "expected": "500\n",
+                "actual": ""
+              },
+              {
+                "channel": "stderr",
+                "line": 1,
+                "expected": "",
+                "actual": "Traceback (most recent call last):\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 2,
+                "expected": "",
+                "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 3,
+                "expected": "",
+                "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 4,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 5,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 6,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 7,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 8,
+                "expected": "",
+                "actual": "    main()\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 9,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 10,
+                "expected": "",
+                "actual": "    print(f'{fee[0]:03d}')\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 11,
+                "expected": "",
+                "actual": "            ^^^^^^^^^^^^\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 12,
+                "expected": "",
+                "actual": "ValueError: invalid format string\n"
+              },
+              {
+                "channel": "exit_code",
+                "line": null,
+                "expected": "0",
+                "actual": "1"
+              }
+            ],
+            "normalizations_applied": []
+          },
+          {
+            "test_case_id": "D999",
+            "origin": "manual",
+            "verdict": "python_error",
+            "cobol": {
+              "test_case_id": "D999",
+              "status": "ok",
+              "exit_code": 0,
+              "stdout": "500\n",
+              "stderr": "",
+              "output_files": {},
+              "duration_ms": 670,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+              "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+              "attempts": 1
+            },
+            "python": {
+              "test_case_id": "D999",
+              "status": "runtime_error",
+              "exit_code": 1,
+              "stdout": "",
+              "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+              "output_files": {},
+              "duration_ms": 1125,
+              "truncated": false,
+              "execution_mode": "docker",
+              "undecoded_sha256": {},
+              "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+              "runtime_version": "Python 3.12.16",
+              "attempts": 1
+            },
+            "diffs": [
+              {
+                "channel": "stdout",
+                "line": 1,
+                "expected": "500\n",
+                "actual": ""
+              },
+              {
+                "channel": "stderr",
+                "line": 1,
+                "expected": "",
+                "actual": "Traceback (most recent call last):\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 2,
+                "expected": "",
+                "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 3,
+                "expected": "",
+                "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 4,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 5,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 6,
+                "expected": "",
+                "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 7,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 8,
+                "expected": "",
+                "actual": "    main()\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 9,
+                "expected": "",
+                "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 10,
+                "expected": "",
+                "actual": "    print(f'{fee[0]:03d}')\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 11,
+                "expected": "",
+                "actual": "            ^^^^^^^^^^^^\n"
+              },
+              {
+                "channel": "stderr",
+                "line": 12,
+                "expected": "",
+                "actual": "ValueError: invalid format string\n"
+              },
+              {
+                "channel": "exit_code",
+                "line": null,
+                "expected": "0",
+                "actual": "1"
+              }
+            ],
+            "normalizations_applied": []
+          }
+        ]
+      },
+      "mutation": null,
+      "generated_tests": [],
+      "repairs": [],
+      "unsupported_constructs": [],
+      "limitations": [
+        "The implementation assumes standard input provides numeric values compatible with the PIC 9(3) definition.",
+        "The use of lists for mutable parameters is a specific pattern to emulate COBOL BY REFERENCE behavior.",
+        "Module correspondence: BILL (COBOL lines 1-12) -> bill.py [entry], calls PENALTY; PENALTY (COBOL lines 13-26) -> penalty.py.",
+        "Rule anchors in a multi-module candidate are chosen by the model; review them.",
+        "Static validation only; protocol preservation and behavior require sandboxed differential execution.",
+        "Outside loan-processing-v1, input and output behaviour is checked only on the supplied test cases",
+        "Numeric overflow, truncation and representation semantics require real COBOL validation",
+        "Baseline execution incomplete; mutation analysis was not attempted.",
+        "Input-suite SHA256: a34b53fe8d5f7680c2ef8421d9be1b192fe75afa46cf119f23dac8256d05bea3"
+      ],
+      "final_decision": null
+    },
+    "verification": {
+      "schema_version": "1",
+      "execution_mode": "docker",
+      "cobol_sha256": "ff347aaebc5f3c62058d35d23946bf729eeb27448f2b54644189a6a47ff152fc",
+      "candidate_sha256": "24311ad77ade64f686d507275a867c89fb20c697ab3054e9e108e88e2a402fea",
+      "policy": {
+        "exact": true,
+        "allowed_normalizations": []
+      },
+      "total": 5,
+      "matched": 0,
+      "mismatched": 0,
+      "errored": 5,
+      "cases": [
+        {
+          "test_case_id": "D0",
+          "origin": "manual",
+          "verdict": "python_error",
+          "cobol": {
+            "test_case_id": "D0",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "000\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 827,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+            "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+            "attempts": 1
+          },
+          "python": {
+            "test_case_id": "D0",
+            "status": "runtime_error",
+            "exit_code": 1,
+            "stdout": "",
+            "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+            "output_files": {},
+            "duration_ms": 843,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+            "runtime_version": "Python 3.12.16",
+            "attempts": 1
+          },
+          "diffs": [
+            {
+              "channel": "stdout",
+              "line": 1,
+              "expected": "000\n",
+              "actual": ""
+            },
+            {
+              "channel": "stderr",
+              "line": 1,
+              "expected": "",
+              "actual": "Traceback (most recent call last):\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 2,
+              "expected": "",
+              "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 3,
+              "expected": "",
+              "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 4,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 5,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 6,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 7,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 8,
+              "expected": "",
+              "actual": "    main()\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 9,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 10,
+              "expected": "",
+              "actual": "    print(f'{fee[0]:03d}')\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 11,
+              "expected": "",
+              "actual": "            ^^^^^^^^^^^^\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 12,
+              "expected": "",
+              "actual": "ValueError: invalid format string\n"
+            },
+            {
+              "channel": "exit_code",
+              "line": null,
+              "expected": "0",
+              "actual": "1"
+            }
+          ],
+          "normalizations_applied": []
+        },
+        {
+          "test_case_id": "D10",
+          "origin": "manual",
+          "verdict": "python_error",
+          "cobol": {
+            "test_case_id": "D10",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "000\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 827,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+            "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+            "attempts": 1
+          },
+          "python": {
+            "test_case_id": "D10",
+            "status": "runtime_error",
+            "exit_code": 1,
+            "stdout": "",
+            "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+            "output_files": {},
+            "duration_ms": 1015,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+            "runtime_version": "Python 3.12.16",
+            "attempts": 1
+          },
+          "diffs": [
+            {
+              "channel": "stdout",
+              "line": 1,
+              "expected": "000\n",
+              "actual": ""
+            },
+            {
+              "channel": "stderr",
+              "line": 1,
+              "expected": "",
+              "actual": "Traceback (most recent call last):\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 2,
+              "expected": "",
+              "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 3,
+              "expected": "",
+              "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 4,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 5,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 6,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 7,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 8,
+              "expected": "",
+              "actual": "    main()\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 9,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 10,
+              "expected": "",
+              "actual": "    print(f'{fee[0]:03d}')\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 11,
+              "expected": "",
+              "actual": "            ^^^^^^^^^^^^\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 12,
+              "expected": "",
+              "actual": "ValueError: invalid format string\n"
+            },
+            {
+              "channel": "exit_code",
+              "line": null,
+              "expected": "0",
+              "actual": "1"
+            }
+          ],
+          "normalizations_applied": []
+        },
+        {
+          "test_case_id": "D30",
+          "origin": "manual",
+          "verdict": "python_error",
+          "cobol": {
+            "test_case_id": "D30",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "000\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 657,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+            "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+            "attempts": 1
+          },
+          "python": {
+            "test_case_id": "D30",
+            "status": "runtime_error",
+            "exit_code": 1,
+            "stdout": "",
+            "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+            "output_files": {},
+            "duration_ms": 922,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+            "runtime_version": "Python 3.12.16",
+            "attempts": 1
+          },
+          "diffs": [
+            {
+              "channel": "stdout",
+              "line": 1,
+              "expected": "000\n",
+              "actual": ""
+            },
+            {
+              "channel": "stderr",
+              "line": 1,
+              "expected": "",
+              "actual": "Traceback (most recent call last):\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 2,
+              "expected": "",
+              "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 3,
+              "expected": "",
+              "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 4,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 5,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 6,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 7,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 8,
+              "expected": "",
+              "actual": "    main()\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 9,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 10,
+              "expected": "",
+              "actual": "    print(f'{fee[0]:03d}')\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 11,
+              "expected": "",
+              "actual": "            ^^^^^^^^^^^^\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 12,
+              "expected": "",
+              "actual": "ValueError: invalid format string\n"
+            },
+            {
+              "channel": "exit_code",
+              "line": null,
+              "expected": "0",
+              "actual": "1"
+            }
+          ],
+          "normalizations_applied": []
+        },
+        {
+          "test_case_id": "D31",
+          "origin": "manual",
+          "verdict": "python_error",
+          "cobol": {
+            "test_case_id": "D31",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "500\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 734,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+            "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+            "attempts": 1
+          },
+          "python": {
+            "test_case_id": "D31",
+            "status": "runtime_error",
+            "exit_code": 1,
+            "stdout": "",
+            "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+            "output_files": {},
+            "duration_ms": 1234,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+            "runtime_version": "Python 3.12.16",
+            "attempts": 1
+          },
+          "diffs": [
+            {
+              "channel": "stdout",
+              "line": 1,
+              "expected": "500\n",
+              "actual": ""
+            },
+            {
+              "channel": "stderr",
+              "line": 1,
+              "expected": "",
+              "actual": "Traceback (most recent call last):\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 2,
+              "expected": "",
+              "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 3,
+              "expected": "",
+              "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 4,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 5,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 6,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 7,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 8,
+              "expected": "",
+              "actual": "    main()\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 9,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 10,
+              "expected": "",
+              "actual": "    print(f'{fee[0]:03d}')\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 11,
+              "expected": "",
+              "actual": "            ^^^^^^^^^^^^\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 12,
+              "expected": "",
+              "actual": "ValueError: invalid format string\n"
+            },
+            {
+              "channel": "exit_code",
+              "line": null,
+              "expected": "0",
+              "actual": "1"
+            }
+          ],
+          "normalizations_applied": []
+        },
+        {
+          "test_case_id": "D999",
+          "origin": "manual",
+          "verdict": "python_error",
+          "cobol": {
+            "test_case_id": "D999",
+            "status": "ok",
+            "exit_code": 0,
+            "stdout": "500\n",
+            "stderr": "",
+            "output_files": {},
+            "duration_ms": 670,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:1a96e6f87396b9baa22503d8c07220e8572730b046773aeced438197109cd8c7",
+            "runtime_version": "cobc (GnuCOBOL) 3.1.2.0",
+            "attempts": 1
+          },
+          "python": {
+            "test_case_id": "D999",
+            "status": "runtime_error",
+            "exit_code": 1,
+            "stdout": "",
+            "stderr": "Traceback (most recent call last):\n  File \"/src/program.py\", line 14, in <module>\n    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/src/app/bill.py\", line 16, in <module>\n    main()\n  File \"/src/app/bill.py\", line 14, in main\n    print(f'{fee[0]:03d}')\n            ^^^^^^^^^^^^\nValueError: invalid format string\n",
+            "output_files": {},
+            "duration_ms": 1125,
+            "truncated": false,
+            "execution_mode": "docker",
+            "undecoded_sha256": {},
+            "image_id": "sha256:5483bd18bff81ead6860ca80413f68d7ed182cb2e39bb2dcb2ee7a153d8dcd95",
+            "runtime_version": "Python 3.12.16",
+            "attempts": 1
+          },
+          "diffs": [
+            {
+              "channel": "stdout",
+              "line": 1,
+              "expected": "500\n",
+              "actual": ""
+            },
+            {
+              "channel": "stderr",
+              "line": 1,
+              "expected": "",
+              "actual": "Traceback (most recent call last):\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 2,
+              "expected": "",
+              "actual": "  File \"/src/program.py\", line 14, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 3,
+              "expected": "",
+              "actual": "    runpy.run_path(ROOT + \"/\" + ENTRY, run_name=\"__main__\")\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 4,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 287, in run_path\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 5,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 98, in _run_module_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 6,
+              "expected": "",
+              "actual": "  File \"<frozen runpy>\", line 88, in _run_code\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 7,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 16, in <module>\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 8,
+              "expected": "",
+              "actual": "    main()\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 9,
+              "expected": "",
+              "actual": "  File \"/src/app/bill.py\", line 14, in main\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 10,
+              "expected": "",
+              "actual": "    print(f'{fee[0]:03d}')\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 11,
+              "expected": "",
+              "actual": "            ^^^^^^^^^^^^\n"
+            },
+            {
+              "channel": "stderr",
+              "line": 12,
+              "expected": "",
+              "actual": "ValueError: invalid format string\n"
+            },
+            {
+              "channel": "exit_code",
+              "line": null,
+              "expected": "0",
+              "actual": "1"
+            }
+          ],
+          "normalizations_applied": []
+        }
+      ]
+    },
+    "mutation": null,
+    "execution_modes": [
+      "docker"
+    ],
+    "execution": {
+      "status": "real_sandbox",
+      "configured_mode": "docker",
+      "coverage": "complete",
+      "cases_total": 5,
+      "cases_executed": 5,
+      "verification": {
+        "total": 5,
+        "matched": 0,
+        "mismatched": 0,
+        "errored": 5
+      },
+      "failing_cases": [
+        {
+          "test_case_id": "D0",
+          "verdict": "python_error"
+        },
+        {
+          "test_case_id": "D10",
+          "verdict": "python_error"
+        },
+        {
+          "test_case_id": "D30",
+          "verdict": "python_error"
+        },
+        {
+          "test_case_id": "D31",
+          "verdict": "python_error"
+        },
+        {
+          "test_case_id": "D999",
+          "verdict": "python_error"
+        }
+      ]
+    },
+    "trust": {
+      "server_generated": true,
+      "approval_eligible": false,
+      "approval_blockers": [
+        "the run is failed, not completed"
+      ],
+      "evidence_revision": "aad278c9678fff61286831a9174bf469b0d1021901438547ca666b83ff88d48b"
+    },
+    "stale": false,
+    "stale_reasons": []
+  },
+  "reviews": [],
+  "latest_human_decision": null,
+  "provenance": {
+    "cobol_sha256": "ff347aaebc5f3c62058d35d23946bf729eeb27448f2b54644189a6a47ff152fc",
+    "candidate_sha256": "24311ad77ade64f686d507275a867c89fb20c697ab3054e9e108e88e2a402fea",
+    "candidate_version": 1,
+    "suite_sha256": "a34b53fe8d5f7680c2ef8421d9be1b192fe75afa46cf119f23dac8256d05bea3",
+    "project": {
+      "project_id": 11,
+      "snapshot_id": 11,
+      "snapshot_digest": "008679ed14111a7d51c6ef76d190a7814bf8e693e80f417cd42f21b18c8a68a0",
+      "module_path": "src/BILL.cbl",
+      "files": [
+        {
+          "path": "copy/WSDAYS.cpy",
+          "sha256": "e8f44a83d66c95a04b20c325b5afb06253094f6c85c913f9622a1520c2e0237e",
+          "size_bytes": 30
+        },
+        {
+          "path": "src/BILL.cbl",
+          "sha256": "2a4dff705893841dbfb910cb97e7acd507b1adebf7ac564823b225ae2a2deb4f",
+          "size_bytes": 303
+        },
+        {
+          "path": "src/PENALTY.cbl",
+          "sha256": "3aa3c3282478bc67e8e576cebf228eb37e8dd64e8ac321adf8ab181a69a65dc9",
+          "size_bytes": 340
+        }
+      ],
+      "origins": [],
+      "used_files": [
+        "src/BILL.cbl",
+        "copy/WSDAYS.cpy",
+        "src/PENALTY.cbl"
+      ],
+      "dependency_notes": [
+        {
+          "code": "protocol_unsupported",
+          "path": "src/BILL.cbl",
+          "line": 1,
+          "name": "src/BILL.cbl",
+          "message": "automated gap generation and loan contracts need the loan-processing-v1 protocol; translation is generic and checked only on supplied test cases",
+          "blocking": false
+        }
+      ],
+      "source_map": [
+        {
+          "start": 1,
+          "end": 4,
+          "path": "src/BILL.cbl",
+          "path_start": 1,
+          "path_end": 4
+        },
+        {
+          "start": 5,
+          "end": 5,
+          "path": "copy/WSDAYS.cpy",
+          "path_start": 1,
+          "path_end": 1
+        },
+        {
+          "start": 6,
+          "end": 11,
+          "path": "src/BILL.cbl",
+          "path_start": 6,
+          "path_end": 11
+        },
+        {
+          "start": 13,
+          "end": 16,
+          "path": "src/PENALTY.cbl",
+          "path_start": 1,
+          "path_end": 4
+        },
+        {
+          "start": 17,
+          "end": 17,
+          "path": "copy/WSDAYS.cpy",
+          "path_start": 1,
+          "path_end": 1
+        },
+        {
+          "start": 18,
+          "end": 25,
+          "path": "src/PENALTY.cbl",
+          "path_start": 6,
+          "path_end": 13
+        }
+      ]
+    },
+    "candidate_versions": [
+      {
+        "version": 1,
+        "candidate_sha256": "24311ad77ade64f686d507275a867c89fb20c697ab3054e9e108e88e2a402fea",
+        "origin": "pipeline",
+        "created_at": "2026-12-28T14:00:14.987735+00:00"
+      }
+    ],
+    "rules": [
+      {
+        "rule_id": "RULE-001",
+        "description": "Calculate penalty fee based on days late",
+        "condition": "DAYS-LATE > 30",
+        "expected_behavior": "If days late is greater than 30, set fee to 500, otherwise set to 0",
+        "cobol_lines": [
+          20,
+          21,
+          22,
+          23,
+          24
+        ],
+        "reference_status": "valid",
+        "source_refs": [
+          {
+            "path": "src/PENALTY.cbl",
+            "start_line": 8,
+            "end_line": 12
+          }
+        ],
+        "snapshot_id": 11,
+        "cobol_sha256": "ff347aaebc5f3c62058d35d23946bf729eeb27448f2b54644189a6a47ff152fc",
+        "extraction": "unreviewed_metadata",
+        "uncertainties": [],
+        "contract": null,
+        "verification_status": "no_contract",
+        "evaluation": null,
+        "execution_mode": null
+      }
+    ],
+    "extraction": {
+      "extractor": "veriShift-subset-1",
+      "rules": [
+        {
+          "id": "X-9a28efc65247",
+          "kind": "threshold",
+          "paragraph": "",
+          "extraction": "deterministic",
+          "proven": false,
+          "condition": {
+            "op": ">",
+            "left": {
+              "var": "DAYS-LATE"
+            },
+            "right": {
+              "num": "30"
+            }
+          },
+          "condition_text": "DAYS-LATE > 30",
+          "guards": [],
+          "actions": [
+            "MOVE 500 TO FEE"
+          ],
+          "otherwise": [
+            "MOVE 0 TO FEE"
+          ],
+          "variables": [
+            "DAYS-LATE"
+          ],
+          "lines": [
+            20,
+            21,
+            22,
+            23,
+            24
+          ],
+          "semantics": "supported",
+          "reasons": [],
+          "contracts": [],
+          "reached_via": [],
+          "source_refs": [
+            {
+              "path": "src/PENALTY.cbl",
+              "start_line": 8,
+              "end_line": 12
+            }
+          ]
+        }
+      ],
+      "data_items": [
+        {
+          "name": "DAYS-LATE",
+          "level": 1,
+          "line": 5,
+          "picture": "9(3)",
+          "category": "numeric",
+          "signed": false,
+          "integer_digits": 3,
+          "decimal_digits": 0,
+          "condition_values": [],
+          "parent": null
+        },
+        {
+          "name": "FEE",
+          "level": 1,
+          "line": 6,
+          "picture": "9(3)",
+          "category": "numeric",
+          "signed": false,
+          "integer_digits": 3,
+          "decimal_digits": 0,
+          "condition_values": [],
+          "parent": null
+        },
+        {
+          "name": "DAYS-LATE",
+          "level": 1,
+          "line": 17,
+          "picture": "9(3)",
+          "category": "numeric",
+          "signed": false,
+          "integer_digits": 3,
+          "decimal_digits": 0,
+          "condition_values": [],
+          "parent": null
+        },
+        {
+          "name": "FEE",
+          "level": 1,
+          "line": 18,
+          "picture": "9(3)",
+          "category": "numeric",
+          "signed": false,
+          "integer_digits": 3,
+          "decimal_digits": 0,
+          "condition_values": [],
+          "parent": null
+        }
+      ],
+      "limitations": [
+        "No contract derived for linked programs: a CALL can change variables through its parameters."
+      ],
+      "unsupported": [],
+      "cobol_sha256": "ff347aaebc5f3c62058d35d23946bf729eeb27448f2b54644189a6a47ff152fc",
+      "execution_mode": "docker"
+    },
+    "execution": {
+      "status": "real_sandbox",
+      "configured_mode": "docker",
+      "coverage": "complete",
+      "cases_total": 5,
+      "cases_executed": 5,
+      "verification": {
+        "total": 5,
+        "matched": 0,
+        "mismatched": 0,
+        "errored": 5
+      },
+      "failing_cases": [
+        {
+          "test_case_id": "D0",
+          "verdict": "python_error"
+        },
+        {
+          "test_case_id": "D10",
+          "verdict": "python_error"
+        },
+        {
+          "test_case_id": "D30",
+          "verdict": "python_error"
+        },
+        {
+          "test_case_id": "D31",
+          "verdict": "python_error"
+        },
+        {
+          "test_case_id": "D999",
+          "verdict": "python_error"
+        }
+      ]
+    },
+    "unsupported_constructs": [],
+    "limitations": [
+      "The implementation assumes standard input provides numeric values compatible with the PIC 9(3) definition.",
+      "The use of lists for mutable parameters is a specific pattern to emulate COBOL BY REFERENCE behavior.",
+      "Module correspondence: BILL (COBOL lines 1-12) -> bill.py [entry], calls PENALTY; PENALTY (COBOL lines 13-26) -> penalty.py.",
+      "Rule anchors in a multi-module candidate are chosen by the model; review them.",
+      "Static validation only; protocol preservation and behavior require sandboxed differential execution.",
+      "Outside loan-processing-v1, input and output behaviour is checked only on the supplied test cases",
+      "Numeric overflow, truncation and representation semantics require real COBOL validation",
+      "Baseline execution incomplete; mutation analysis was not attempted.",
+      "Input-suite SHA256: a34b53fe8d5f7680c2ef8421d9be1b192fe75afa46cf119f23dac8256d05bea3",
+      "AI usage status at export: recorded. Missing usage does not mean zero tokens or zero cost."
+    ],
+    "repair_proposals": [],
+    "gemini": {
+      "repair_models": [],
+      "token_usage": null,
+      "note": "Provider token usage and cost are not recorded."
+    }
+  },
+  "ai_usage": [
+    {
+      "id": 2,
+      "run_id": 2,
+      "candidate_sha256": "24311ad77ade64f686d507275a867c89fb20c697ab3054e9e108e88e2a402fea",
+      "operation": "translation",
+      "requested_model": "gemini-3.1-flash-lite",
+      "model": "gemini-3.1-flash-lite",
+      "duration_ms": 41608,
+      "input_tokens": 922,
+      "output_tokens": 584,
+      "total_tokens": 1636,
+      "retries": 1,
+      "outcome": "ok",
+      "estimated_cost_usd": null,
+      "created_at": "2026-12-28T14:00:21.579975+00:00"
+    }
+  ]
+}

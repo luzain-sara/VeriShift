@@ -166,16 +166,15 @@ CREATE TABLE IF NOT EXISTS workflow_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   snapshot_id INTEGER NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
-  lane TEXT NOT NULL,
+  side TEXT NOT NULL,
   status TEXT NOT NULL,
-  plan TEXT NOT NULL,
+  candidate TEXT NOT NULL,
+  candidate_sha256 TEXT NOT NULL,
   plan_sha256 TEXT NOT NULL,
-  modules TEXT NOT NULL,
-  candidate_sha256 TEXT,
-  inputs TEXT NOT NULL,
-  inputs_sha256 TEXT NOT NULL,
+  scenario TEXT NOT NULL,
+  scenario_sha256 TEXT NOT NULL,
   steps TEXT NOT NULL,
-  datasets TEXT NOT NULL,
+  execution TEXT,
   error_code TEXT,
   created_at TEXT NOT NULL,
   finished_at TEXT
@@ -219,7 +218,8 @@ V2_COLUMNS = {
              "source_map": "TEXT", "candidate_version": "INTEGER",
              "evidence_seal": "TEXT",  # written only by the pipeline; never part of a response
              "evidence_generation": "INTEGER",  # counts evidence publications
-             "queued_action": "TEXT"},  # "verify": the queued job only re-runs what is stored
+             "queued_action": "TEXT",  # "verify": the queued job only re-runs what is stored
+             "submitted_from": "TEXT"},  # reported by the client that created the run
     "reviews": {"candidate_sha256": "TEXT", "suite_sha256": "TEXT", "candidate_version": "INTEGER",
                 "snapshot_id": "INTEGER", "evidence_revision": "TEXT",
                 "verification_state": "TEXT"},  # what the evidence showed at the decision; a record only

@@ -6,7 +6,7 @@ import { verificationOf, uncovered } from "../lib/runState";
 import { CaseDetail } from "./Findings";
 import { useGoto } from "./useGoto";
 
-const tone = (text: string) => (/failed|refused|could not/i.test(text) ? "bad" : /awaiting|queued|stale/i.test(text) ? "warn" : /^status:/.test(text) ? "dim" : "ok");
+const tone = (text: string) => (/failed|refused|could not/i.test(text) ? "bad" : /awaiting|queued|stale|incomplete/i.test(text) ? "warn" : /^status:/.test(text) ? "dim" : "ok");
 
 /** The log and its command line. Commands only reach what the buttons already do. */
 export function Terminal({ lines, onCommand }: { lines: { text: string; tone?: string }[]; onCommand: (name: string) => string | void }) {

@@ -83,8 +83,7 @@ export function Shell({ path, projectId, children }: { path: string; projectId: 
   const settings = <div className="menu-wrap">{panel(menu === "settings", "Settings", <Settings2 size={15} />, () => toggle("settings"))}{settingsMenu}</div>;
   const account = <ProfileDropdown compact accounts={[{ id: "local", name: person, email: "This browser, no sign-in", initials: person.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase() }]}
     theme={mode} onThemeChange={(t) => { if (t !== mode) toggleTheme(); }}
-    items={[{ label: "All projects", onSelect: () => go("/projects") }, { label: "Reviewer name", value: s.reviewer.trim() || "not set", onSelect: () => setMenu("settings") }]}
-    onSignOut={() => go("/")} className="vs-account" />;
+    items={[{ label: "All projects", onSelect: () => go("/projects") }, { label: "Reviewer name", value: s.reviewer.trim() || "not set", onSelect: () => setMenu("settings") }]} className="vs-account" />;
   const cancel = run && s.running && <button className="as-btn" disabled={!!s.busy} onClick={s.actions.cancel}><Square size={11} />Cancel run</button>;
   const brand = <a className="brand" href="#/" aria-label="VeriShift home"><Mark /><Wordmark height={13} /></a>;
 

@@ -6070,7 +6070,7 @@
           "workflows"
         ],
         "summary": "Workflow",
-        "description": "The original plan parsed from the snapshot's JCL, with everything that blocks running it.",
+        "description": "The WorkflowGraph and WorkflowPlan of the snapshot, or why it cannot run.",
         "operationId": "workflow_api_projects__project_id__workflow_get",
         "parameters": [
           {
@@ -6259,6 +6259,7 @@
           "workflows"
         ],
         "summary": "Get Run",
+        "description": "`execution` is a WorkflowExecution once finished; `steps` fills while it runs.",
         "operationId": "get_run_api_workflow_runs__run_id__get",
         "parameters": [
           {
@@ -6421,30 +6422,6 @@
           "editor"
         ],
         "title": "CancelRequest"
-      },
-      "Candidate": {
-        "properties": {
-          "plan": {
-            "$ref": "#/components/schemas/WorkflowPlan"
-          },
-          "modules": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object",
-            "maxProperties": 20,
-            "minProperties": 1,
-            "title": "Modules",
-            "description": "program name -> Python source"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "plan",
-          "modules"
-        ],
-        "title": "Candidate"
       },
       "CandidateEdit": {
         "properties": {
@@ -7366,6 +7343,23 @@
               }
             ],
             "title": "Module Path"
+          },
+          "submitted_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "studio",
+                  "github",
+                  "vscode"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted From",
+            "description": "which client created the run; recorded as reported, not verified"
           }
         },
         "type": "object",
@@ -8210,6 +8204,17 @@
               }
             ],
             "title": "Candidate Version"
+          },
+          "submitted_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted From"
           }
         },
         "type": "object",
@@ -8437,265 +8442,6 @@
         ],
         "title": "ValidationError"
       },
-      "WorkflowBinding": {
-        "properties": {
-          "dd": {
-            "type": "string",
-            "pattern": "^[A-Z#$@][A-Z0-9#$@]{0,7}$",
-            "title": "Dd"
-          },
-          "dsn": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 44,
-                "pattern": "^(&&[A-Z#$@][A-Z0-9#$@]{0,7}|[A-Z#$@][A-Z0-9#$@-]{0,7}(\\.[A-Z#$@][A-Z0-9#$@-]{0,7}){0,21})$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dsn"
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "in",
-              "out",
-              "append"
-            ],
-            "title": "Mode"
-          },
-          "disposition": {
-            "type": "string",
-            "enum": [
-              "keep",
-              "pass",
-              "delete"
-            ],
-            "title": "Disposition",
-            "default": "keep"
-          },
-          "inline": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 100000
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Inline",
-            "description": "DD * data"
-          },
-          "line": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Line"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "dd",
-          "mode"
-        ],
-        "title": "WorkflowBinding"
-      },
-      "WorkflowCondition": {
-        "properties": {
-          "code": {
-            "type": "integer",
-            "maximum": 4095.0,
-            "minimum": 0.0,
-            "title": "Code"
-          },
-          "op": {
-            "type": "string",
-            "enum": [
-              "GT",
-              "GE",
-              "EQ",
-              "LT",
-              "LE",
-              "NE"
-            ],
-            "title": "Op"
-          },
-          "step": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[A-Z#$@][A-Z0-9#$@]{0,7}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Step",
-            "description": "null: every earlier step"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "code",
-          "op"
-        ],
-        "title": "WorkflowCondition",
-        "description": "JCL COND test: the step is BYPASSED when `code op rc` is true."
-      },
-      "WorkflowPlan": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "maxLength": 80,
-            "title": "Name"
-          },
-          "inputs": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "maxItems": 50,
-            "title": "Inputs",
-            "description": "datasets a scenario supplies"
-          },
-          "jobs": {
-            "items": {
-              "$ref": "#/components/schemas/WorkflowPlanJob"
-            },
-            "type": "array",
-            "maxItems": 20,
-            "minItems": 1,
-            "title": "Jobs"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "name",
-          "jobs"
-        ],
-        "title": "WorkflowPlan"
-      },
-      "WorkflowPlanJob": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "pattern": "^[A-Z#$@][A-Z0-9#$@]{0,7}$",
-            "title": "Name"
-          },
-          "after": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "maxItems": 20,
-            "title": "After"
-          },
-          "max_rc": {
-            "type": "integer",
-            "maximum": 16.0,
-            "minimum": 0.0,
-            "title": "Max Rc",
-            "description": "runs only if every job in `after` ran with a highest RC at most this",
-            "default": 0
-          },
-          "steps": {
-            "items": {
-              "$ref": "#/components/schemas/WorkflowPlanStep"
-            },
-            "type": "array",
-            "maxItems": 20,
-            "minItems": 1,
-            "title": "Steps"
-          },
-          "path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Path"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "name",
-          "steps"
-        ],
-        "title": "WorkflowPlanJob"
-      },
-      "WorkflowPlanStep": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "pattern": "^[A-Z#$@][A-Z0-9#$@]{0,7}$",
-            "title": "Name"
-          },
-          "program": {
-            "type": "string",
-            "pattern": "^[A-Z#$@][A-Z0-9#$@]{0,7}$",
-            "title": "Program"
-          },
-          "dds": {
-            "items": {
-              "$ref": "#/components/schemas/WorkflowBinding"
-            },
-            "type": "array",
-            "maxItems": 16,
-            "title": "Dds"
-          },
-          "cond": {
-            "items": {
-              "$ref": "#/components/schemas/WorkflowCondition"
-            },
-            "type": "array",
-            "maxItems": 8,
-            "title": "Cond"
-          },
-          "even": {
-            "type": "boolean",
-            "title": "Even",
-            "default": false
-          },
-          "only": {
-            "type": "boolean",
-            "title": "Only",
-            "default": false
-          },
-          "line": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Line"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "name",
-          "program"
-        ],
-        "title": "WorkflowPlanStep"
-      },
       "WorkflowRunCreate": {
         "properties": {
           "project_id": {
@@ -8717,32 +8463,57 @@
             ],
             "title": "Snapshot Id"
           },
-          "lane": {
+          "side": {
             "type": "string",
             "enum": [
-              "original",
-              "modernized"
+              "cobol",
+              "python"
             ],
-            "title": "Lane"
+            "title": "Side"
           },
-          "inputs": {
+          "datasets": {
             "additionalProperties": {
               "type": "string"
             },
             "type": "object",
             "maxProperties": 50,
-            "title": "Inputs",
-            "description": "dataset name -> text; replaces the project's data file"
+            "title": "Datasets",
+            "description": "external dataset -> text; replaces the project's data file"
           },
-          "candidate": {
+          "scenario_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9#@$_.&-]{1,64}$",
+            "title": "Scenario Id",
+            "default": "preview"
+          },
+          "modules": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Candidate"
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object",
+                "maxProperties": 12
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Modules",
+            "description": "program -> Python source"
+          },
+          "candidate": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate",
+            "description": "a WorkflowCandidate"
           },
           "candidate_run_id": {
             "anyOf": [
@@ -8756,14 +8527,14 @@
               }
             ],
             "title": "Candidate Run Id",
-            "description": "run the exact modernized plan and modules of an earlier run, with these inputs"
+            "description": "use exactly the candidate of an earlier run"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "project_id",
-          "lane"
+          "side"
         ],
         "title": "WorkflowRunCreate"
       },
@@ -12863,28 +12634,49 @@
             "title": "Supported",
             "type": "boolean"
           },
-          "plan": {
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "graph": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/WorkflowPlan"
+                "additionalProperties": true,
+                "type": "object"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Graph"
           },
-          "programs": {
-            "additionalProperties": {
+          "plan": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "input_datasets": {
+            "items": {
               "type": "string"
             },
-            "title": "Programs",
-            "type": "object"
+            "title": "Input Datasets",
+            "type": "array"
           },
-          "issues": {
+          "default_datasets": {
             "items": {
-              "$ref": "#/components/schemas/WorkflowIssue"
+              "type": "string"
             },
-            "title": "Issues",
+            "title": "Default Datasets",
             "type": "array"
           }
         },
@@ -12892,146 +12684,13 @@
           "project_id",
           "snapshot_id",
           "supported",
+          "problems",
+          "graph",
           "plan",
-          "programs",
-          "issues"
+          "input_datasets",
+          "default_datasets"
         ],
         "title": "WorkflowAnalysis",
-        "type": "object"
-      },
-      "WorkflowDataset": {
-        "properties": {
-          "content": {
-            "title": "Content",
-            "type": "string"
-          },
-          "sha256": {
-            "title": "Sha256",
-            "type": "string"
-          },
-          "from": {
-            "title": "From",
-            "type": "string"
-          }
-        },
-        "required": [
-          "content",
-          "sha256",
-          "from"
-        ],
-        "title": "WorkflowDataset",
-        "type": "object"
-      },
-      "WorkflowInput": {
-        "properties": {
-          "dd": {
-            "title": "Dd",
-            "type": "string"
-          },
-          "dsn": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dsn"
-          },
-          "sha256": {
-            "title": "Sha256",
-            "type": "string"
-          },
-          "from": {
-            "title": "From",
-            "type": "string"
-          }
-        },
-        "required": [
-          "dd",
-          "dsn",
-          "sha256",
-          "from"
-        ],
-        "title": "WorkflowInput",
-        "type": "object"
-      },
-      "WorkflowIssue": {
-        "properties": {
-          "code": {
-            "title": "Code",
-            "type": "string"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Path"
-          },
-          "line": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Line"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "path",
-          "line"
-        ],
-        "title": "WorkflowIssue",
-        "type": "object"
-      },
-      "WorkflowOutput": {
-        "properties": {
-          "dd": {
-            "title": "Dd",
-            "type": "string"
-          },
-          "dsn": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dsn"
-          },
-          "sha256": {
-            "title": "Sha256",
-            "type": "string"
-          },
-          "content": {
-            "title": "Content",
-            "type": "string"
-          }
-        },
-        "required": [
-          "dd",
-          "dsn",
-          "sha256",
-          "content"
-        ],
-        "title": "WorkflowOutput",
         "type": "object"
       },
       "WorkflowProgress": {
@@ -13062,12 +12721,12 @@
             "title": "Snapshot Id",
             "type": "integer"
           },
-          "lane": {
+          "side": {
             "enum": [
-              "original",
-              "modernized"
+              "cobol",
+              "python"
             ],
-            "title": "Lane",
+            "title": "Side",
             "type": "string"
           },
           "status": {
@@ -13081,23 +12740,16 @@
             "title": "Status",
             "type": "string"
           },
+          "candidate_sha256": {
+            "title": "Candidate Sha256",
+            "type": "string"
+          },
           "plan_sha256": {
             "title": "Plan Sha256",
             "type": "string"
           },
-          "candidate_sha256": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Candidate Sha256"
-          },
-          "inputs_sha256": {
-            "title": "Inputs Sha256",
+          "scenario_sha256": {
+            "title": "Scenario Sha256",
             "type": "string"
           },
           "created_at": {
@@ -13119,47 +12771,35 @@
             "title": "Project Id",
             "type": "integer"
           },
-          "environment": {
-            "enum": [
-              "gnucobol-sandbox",
-              "python-sandbox"
-            ],
-            "title": "Environment",
-            "type": "string"
-          },
-          "progress": {
-            "$ref": "#/components/schemas/WorkflowProgress"
-          },
-          "plan": {
-            "$ref": "#/components/schemas/WorkflowPlan"
-          },
-          "modules": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Modules",
+          "candidate": {
+            "additionalProperties": true,
+            "title": "Candidate",
             "type": "object"
           },
-          "inputs": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Inputs",
+          "scenario": {
+            "additionalProperties": true,
+            "title": "Scenario",
             "type": "object"
           },
           "steps": {
             "items": {
-              "$ref": "#/components/schemas/WorkflowStep"
+              "additionalProperties": true,
+              "type": "object"
             },
             "title": "Steps",
             "type": "array"
           },
-          "datasets": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/WorkflowDataset"
-            },
-            "title": "Datasets",
-            "type": "object"
+          "execution": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution"
           },
           "error_code": {
             "anyOf": [
@@ -13171,27 +12811,28 @@
               }
             ],
             "title": "Error Code"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/WorkflowProgress"
           }
         },
         "required": [
           "id",
           "snapshot_id",
-          "lane",
+          "side",
           "status",
-          "plan_sha256",
           "candidate_sha256",
-          "inputs_sha256",
+          "plan_sha256",
+          "scenario_sha256",
           "created_at",
           "finished_at",
           "project_id",
-          "environment",
-          "progress",
-          "plan",
-          "modules",
-          "inputs",
+          "candidate",
+          "scenario",
           "steps",
-          "datasets",
-          "error_code"
+          "execution",
+          "error_code",
+          "progress"
         ],
         "title": "WorkflowRun",
         "type": "object"
@@ -13205,11 +12846,16 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "candidate_sha256": {
+            "title": "Candidate Sha256",
+            "type": "string"
           }
         },
         "required": [
           "id",
-          "status"
+          "status",
+          "candidate_sha256"
         ],
         "title": "WorkflowRunQueued",
         "type": "object"
@@ -13224,12 +12870,12 @@
             "title": "Snapshot Id",
             "type": "integer"
           },
-          "lane": {
+          "side": {
             "enum": [
-              "original",
-              "modernized"
+              "cobol",
+              "python"
             ],
-            "title": "Lane",
+            "title": "Side",
             "type": "string"
           },
           "status": {
@@ -13243,23 +12889,16 @@
             "title": "Status",
             "type": "string"
           },
+          "candidate_sha256": {
+            "title": "Candidate Sha256",
+            "type": "string"
+          },
           "plan_sha256": {
             "title": "Plan Sha256",
             "type": "string"
           },
-          "candidate_sha256": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Candidate Sha256"
-          },
-          "inputs_sha256": {
-            "title": "Inputs Sha256",
+          "scenario_sha256": {
+            "title": "Scenario Sha256",
             "type": "string"
           },
           "created_at": {
@@ -13281,166 +12920,15 @@
         "required": [
           "id",
           "snapshot_id",
-          "lane",
+          "side",
           "status",
-          "plan_sha256",
           "candidate_sha256",
-          "inputs_sha256",
+          "plan_sha256",
+          "scenario_sha256",
           "created_at",
           "finished_at"
         ],
         "title": "WorkflowRunSummary",
-        "type": "object"
-      },
-      "WorkflowStep": {
-        "properties": {
-          "job": {
-            "title": "Job",
-            "type": "string"
-          },
-          "step": {
-            "title": "Step",
-            "type": "string"
-          },
-          "program": {
-            "title": "Program",
-            "type": "string"
-          },
-          "state": {
-            "enum": [
-              "succeeded",
-              "skipped_condition",
-              "not_reached",
-              "compile_error",
-              "abended",
-              "timeout",
-              "missing_output",
-              "invalid_output",
-              "infra_error"
-            ],
-            "title": "State",
-            "type": "string"
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
-          },
-          "rc": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rc"
-          },
-          "exit_code": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Exit Code"
-          },
-          "duration_ms": {
-            "title": "Duration Ms",
-            "type": "integer"
-          },
-          "stdout": {
-            "title": "Stdout",
-            "type": "string"
-          },
-          "stderr": {
-            "title": "Stderr",
-            "type": "string"
-          },
-          "execution_mode": {
-            "anyOf": [
-              {
-                "enum": [
-                  "docker",
-                  "mock"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Execution Mode"
-          },
-          "image_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Image Id"
-          },
-          "runtime_version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Runtime Version"
-          },
-          "source_sha256": {
-            "title": "Source Sha256",
-            "type": "string"
-          },
-          "inputs": {
-            "items": {
-              "$ref": "#/components/schemas/WorkflowInput"
-            },
-            "title": "Inputs",
-            "type": "array"
-          },
-          "outputs": {
-            "items": {
-              "$ref": "#/components/schemas/WorkflowOutput"
-            },
-            "title": "Outputs",
-            "type": "array"
-          }
-        },
-        "required": [
-          "job",
-          "step",
-          "program",
-          "state",
-          "reason",
-          "rc",
-          "exit_code",
-          "duration_ms",
-          "stdout",
-          "stderr",
-          "execution_mode",
-          "image_id",
-          "runtime_version",
-          "source_sha256",
-          "inputs",
-          "outputs"
-        ],
-        "title": "WorkflowStep",
         "type": "object"
       }
     },

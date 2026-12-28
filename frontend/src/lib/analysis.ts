@@ -1,12 +1,12 @@
 /* What the backend's deterministic extraction found in one entry program and what is linked to it. */
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
-import type { Dependencies, ModuleRules, ProjectFiles, Run, SourceRef } from "../api/types";
+import type { Dependencies, ModuleRules, Origin, ProjectFiles, Run, SourceRef } from "../api/types";
 import { moduleLine, modulesOf } from "./bundle";
 import { errorText, verificationOf } from "./runState";
 import { casesOf, rulesOf, type Rule } from "./view";
 
-export interface Source { name: string; files: ProjectFiles["files"]; contents: Record<string, string>; snapshot: number; entries: string[] }
+export interface Source { name: string; files: ProjectFiles["files"]; contents: Record<string, string>; snapshot: number; entries: string[]; origins: Origin[] }
 export interface Analysis { deps: Dependencies; report: ModuleRules }
 
 /** The reading view stays up at least this long, so a fast answer is seen to have been read. */
@@ -25,9 +25,9 @@ export function useSource(project: number | null, snapshot?: number | null) {
       const detail = await api.project(project);
       const id = snapshot ?? detail.snapshots.reduce((n, x) => Math.max(n, x.id), 0);
       if (!id) throw new Error("this project has no imported source yet");
-      const { files } = await api.projectFiles(project, id);
+      const { files, origins = [] } = await api.projectFiles(project, id);
       const contents = Object.fromEntries(await Promise.all(files.map(async (f) => [f.path, (await api.fileContent(project, f.path, id)).content] as const)));
-      sources.set(key, { name: detail.name, files, contents, snapshot: id, entries: files.filter((f) => f.entry_point).map((f) => f.path) });
+      sources.set(key, { name: detail.name, files, contents, snapshot: id, origins, entries: files.filter((f) => f.entry_point).map((f) => f.path) });
       if (live) set({ key, source: sources.get(key) });
     })().catch((e) => { if (live) set({ key, error: errorText(e) }); });
     return () => { live = false; };

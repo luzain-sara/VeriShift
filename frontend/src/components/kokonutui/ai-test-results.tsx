@@ -50,7 +50,7 @@ export interface AITestResultsProps
   className?: string;
 }
 
-const WORDS = { passed: "passed", failed: "failed", skipped: "skipped", expected: "+ Expected", received: "− Received", noun: "test", rerun: "Run again" };
+const WORDS = { passed: "passed", failed: "failed", skipped: "not run", expected: "+ Expected", received: "− Received", noun: "test", rerun: "Run again" };
 const Words = createContext(WORDS);
 
 const APPLE = /Mac|iPhone|iPad/;
@@ -222,6 +222,9 @@ export default function AITestResults({
   } else if (failed > 0) {
     state = "failed";
     headerStatus = "fail";
+  } else if (skipped > 0) {
+    state = "incomplete";
+    headerStatus = "skip";
   }
 
   return (
@@ -277,7 +280,7 @@ export default function AITestResults({
             ms={ms}
             onRerun={rerun}
             running={running}
-            total={slots}
+            total={running ? slots : slots - skipped}
           />
         </div>
         <p aria-live="polite" className="sr-only">
@@ -568,7 +571,7 @@ function Suite({ suite }: { suite: TestSuite }) {
     status = "running";
   } else if (failures.length > 0) {
     status = "fail";
-  } else if (!passed) {
+  } else if (!passed || suite.tests.some((t) => t.status === "skip")) {
     status = "skip";
   }
 

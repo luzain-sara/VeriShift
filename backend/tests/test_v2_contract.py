@@ -73,10 +73,9 @@ def workflow_calls(call, monkeypatch):
     pid = call("post", "/api/projects", {"name": "workflow"}, expect=201)["id"]
     files = [{"path": p, "content": c} for p, c in fx.project_files().items()]
     call("post", P + "/import", {"files": files}, project_id=pid, expect=201)
-    plan = call("get", P + "/workflow", project_id=pid)["plan"]
+    call("get", P + "/workflow", project_id=pid)
     queued = call("post", "/api/workflow-runs", {
-        "project_id": pid, "lane": "modernized", "inputs": fx.SCENARIOS[0]["inputs"],
-        "candidate": {"plan": plan, "modules": fx.python_modules()}}, expect=202)
+        "project_id": pid, "side": "python", "modules": fx.python_modules()}, expect=202)
     for _ in range(600):
         run = call("get", "/api/workflow-runs/{run_id}", run_id=queued["id"])
         if run["status"] not in ("queued", "running"):

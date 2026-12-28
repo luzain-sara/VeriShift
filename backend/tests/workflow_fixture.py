@@ -2,13 +2,15 @@
 (extension/samples/bank-batch). The Python programs here are hand-written test references, NOT AI
 translations."""
 import json
-import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
+from app.pipeline.contracts import Budget
+from app.pipeline.workflow_contracts import Scenario
 from app.schemas import ExecResult, ExecStatus
+from app.workflows import execution, graph, runner
 
 ROOT = Path(__file__).resolve().parents[2]
 BANK = next((p for p in (ROOT / "extension" / "samples" / "bank-batch",
@@ -49,14 +51,14 @@ MAIN-PARA.
 
 
 def _jcl(job: str, program: str, source: str, target: str) -> str:
-    return (f"//{job} JOB\n//RUN EXEC PGM={program}\n//IN DD DSN={source},DISP=SHR\n"
-            f"//OUT DD DSN={target},DISP=(NEW,CATLG)\n//SYSOUT DD SYSOUT=*\n")
+    return (f"//{job} JOB\n//RUN EXEC PGM={program}\n//NUMIN DD DSN={source},DISP=SHR\n"
+            f"//NUMOUT DD DSN={target},DISP=(NEW,CATLG)\n//SYSOUT DD SYSOUT=*\n")
 
 
 def _step(program: str, source: str, target: str) -> dict:
     return {"name": "RUN", "program": program, "procedure": None,
-            "dd": [{"name": "IN", "dataset": source, "disp": "SHR"},
-                   {"name": "OUT", "dataset": target, "disp": "NEW"},
+            "dd": [{"name": "NUMIN", "dataset": source, "disp": "SHR"},
+                   {"name": "NUMOUT", "dataset": target, "disp": "NEW"},
                    {"name": "SYSOUT", "dataset": None, "disp": "NEW"}]}
 
 
@@ -72,8 +74,7 @@ MANIFEST = {
 
 
 def project_files() -> dict[str, str]:
-    """RC 4 when a line is not a number, 8 when there is no input. FILTER names its files with
-    literals, TOTAL with bare words: both bind to DD names."""
+    """RC 4 when a line is not a number, 8 when there is no input."""
     filter_body = """                ADD 1 TO WS-READ
                 IF NUM-REC IS NUMERIC
                     WRITE OUT-REC FROM NUM-REC
@@ -86,7 +87,7 @@ def project_files() -> dict[str, str]:
         "jcl/FILTER.jcl": _jcl("FILTER", "FILTER", "DEMO.IN", "DEMO.MID"),
         "jcl/TOTAL.jcl": _jcl("TOTAL", "TOTAL", "DEMO.MID", "DEMO.OUT"),
         "copybooks/NUMREC.cpy": "01 NUM-REC PIC 9(3).\n",
-        "cbl/FILTER.cbl": _program("FILTER", ('"IN"', '"OUT"'), filter_body) + """    CLOSE SRC DST
+        "cbl/FILTER.cbl": _program("FILTER", ("NUMIN", "NUMOUT"), filter_body) + """    CLOSE SRC DST
     IF WS-READ = 0
         MOVE 8 TO RETURN-CODE
     ELSE
@@ -96,7 +97,7 @@ def project_files() -> dict[str, str]:
     END-IF
     STOP RUN.
 """,
-        "cbl/TOTAL.cbl": _program("TOTAL", ("IN", "OUT"), "                ADD NUM-REC TO WS-TOTAL") +
+        "cbl/TOTAL.cbl": _program("TOTAL", ("NUMIN", "NUMOUT"), "                ADD NUM-REC TO WS-TOTAL") +
         """    WRITE OUT-REC FROM WS-TOTAL
     CLOSE SRC DST
     DISPLAY "TOTAL " WS-TOTAL
@@ -107,15 +108,14 @@ def project_files() -> dict[str, str]:
 
 def python_modules() -> dict[str, str]:
     return {
-        "FILTER": """import os, sys
-lines = open(os.environ["DD_IN"]).read().splitlines()
+        "FILTER": """import sys
+lines = open("NUMIN").read().splitlines()
 good = [x for x in lines if len(x) == 3 and x.isdigit()]
-open(os.environ["DD_OUT"], "w").write("".join(x + "\\n" for x in good))
+open("NUMOUT", "w").write("".join(x + "\\n" for x in good))
 sys.exit(8 if not lines else 4 if len(good) < len(lines) else 0)
 """,
-        "TOTAL": """import os
-total = sum(int(x) for x in open(os.environ["DD_IN"]).read().splitlines())
-open(os.environ["DD_OUT"], "w").write(f"{total:05d}\\n")
+        "TOTAL": """total = sum(int(x) for x in open("NUMIN").read().splitlines())
+open("NUMOUT", "w").write(f"{total:05d}\\n")
 print(f"TOTAL {total:05d}")
 """,
     }
@@ -146,20 +146,17 @@ def bank_expected(name: str) -> str:
 
 
 BANK_PYTHON = {
-    "ACCTEXT": """import os
-with open(os.environ["DD_CUSTIN"]) as src, open(os.environ["DD_ACCTOUT"], "w") as out:
+    "ACCTEXT": """with open("CUSTIN") as src, open("ACCTOUT", "w") as out:
     out.writelines(line for line in src if line[5:6] == "A")
 """,
-    "ACCTINT": """import os
-with open(os.environ["DD_ACCTIN"]) as src, open(os.environ["DD_POSTOUT"], "w") as out:
+    "ACCTINT": """with open("ACCTIN") as src, open("POSTOUT", "w") as out:
     for line in src.read().splitlines():
         cents = int(line[6:15])
         rate = 150 if cents <= 1000000 else 225  # hundredths of a percent
         out.write(f"{line[:6]}{(cents * 10000 + cents * rate + 5000) // 10000:09d}\\n")
 """,
-    "ACCTRPT": """import os
-total = 0
-for line in open(os.environ["DD_POSTIN"]).read().splitlines():
+    "ACCTRPT": """total = 0
+for line in open("POSTIN").read().splitlines():
     cents = int(line[6:15])
     total += cents
     print(f"{line[:5]} {cents // 100}.{cents % 100:02d}")
@@ -168,36 +165,53 @@ print(f"TOTAL {total // 100}.{total % 100:02d}")
 }
 
 
-def check_bank(result: dict) -> None:
-    assert result["status"] == "completed", [(s["job"], s["state"], s["reason"], s["stderr"]) for s in result["steps"]]
-    assert [(s["job"], s["rc"]) for s in result["steps"]] == [("DLYEXTR", 0), ("DLYINT", 0), ("DLYRPT", 0)]
+# ----- running a prepared workflow through the shared runner -----
+
+def run(files: dict[str, str], side: str, modules: dict[str, str], datasets: dict[str, str] | None = None,
+        run_step=None):
+    """(candidate, execution) for one side, seeded from the project's data files unless replaced."""
+    found = graph.intake(files)
+    assert found.prepared is not None, found.problems
+    candidate = runner.candidate_of(found.prepared, modules)
+    scenario = Scenario(id="test", datasets={**found.defaults, **(datasets or {})})
+    return candidate, execution.run_workflow(candidate, scenario, side, budget=Budget(), run_step=run_step)
+
+
+def steps_by_job(done) -> dict:
+    return {s.step_id.split(".")[0]: s for s in done.steps}
+
+
+def check(done, expect: dict) -> None:
+    steps = steps_by_job(done)
+    assert {job: s.return_code for job, s in steps.items() if s.status == "completed"} == expect["rc"], \
+        [(s.step_id, s.status, s.stderr) for s in done.steps]
+    assert [job for job, s in steps.items() if s.status == "bypassed"] == expect["skipped"]
+    assert all(s.status in ("completed", "bypassed") for s in done.steps)
+    for dsn, content in expect["datasets"].items():
+        assert done.final_datasets[dsn] == content, dsn
+
+
+def check_bank(done) -> None:
+    assert [(s.step_id, s.status, s.return_code) for s in done.steps] == [
+        ("DLYEXTR.EXTRACT", "completed", 0), ("DLYINT.INTEREST", "completed", 0),
+        ("DLYRPT.REPORT", "completed", 0)], [s.stderr for s in done.steps]
     for dsn in ("DEMO.BANK.ACTIVE", "DEMO.BANK.POSTED"):
-        assert result["datasets"][dsn]["content"] == bank_expected(dsn + ".txt"), dsn
-    assert result["steps"][2]["stdout"] == bank_expected("DLYRPT.sysout.txt")
+        assert done.final_datasets[dsn] == bank_expected(dsn + ".txt"), dsn
+    assert done.steps[2].stdout == bank_expected("DLYRPT.sysout.txt")
 
 
 # ----- execution outside Docker -----
 
-def local_python(language, source, case, bindings=None) -> ExecResult:
+def local_python(language, source, case, timeout=None, bindings=None) -> ExecResult:
     """NOT the sandbox: runs a trusted test program in a temporary folder. Labelled mock."""
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
         (work / "program.py").write_text(source, encoding="utf-8")
         for name, content in case.files.items():
             (work / name).write_text(content, encoding="utf-8", newline="\n")
-        env = {**os.environ, **{f"DD_{dd}": str(work / name) for dd, name in (bindings or {}).items()}}
-        done = subprocess.run([sys.executable, "-I", "program.py"], cwd=work, env=env, capture_output=True,
-                              timeout=30)
+        done = subprocess.run([sys.executable, "-I", "program.py"], cwd=work, capture_output=True, timeout=30,
+                              input=case.stdin.encode())
         outputs = {n: (work / n).read_text(encoding="utf-8") for n in case.output_files if (work / n).exists()}
     return ExecResult(test_case_id=case.id, status=ExecStatus.ok if done.returncode == 0 else ExecStatus.runtime_error,
                       exit_code=done.returncode, stdout=done.stdout.decode().replace("\r\n", "\n"),
                       stderr=done.stderr.decode(), output_files=outputs, execution_mode="mock")
-
-
-def check(result: dict, expect: dict) -> None:
-    rc = {s["job"]: s["rc"] for s in result["steps"] if s["state"] == "succeeded"}
-    assert result["status"] == "completed", [(s["job"], s["state"], s["reason"], s["stderr"]) for s in result["steps"]]
-    assert rc == expect["rc"]
-    assert [s["job"] for s in result["steps"] if s["state"] == "skipped_condition"] == expect["skipped"]
-    for dsn, content in expect["datasets"].items():
-        assert result["datasets"][dsn]["content"] == content, dsn

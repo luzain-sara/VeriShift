@@ -1,8 +1,9 @@
 """The supported JCL subset. Anything else is reported with its line, never approximated."""
 import re
 
-from .model import DSN, MAX_STEPS, NAME
-
+NAME = r"^[A-Z#$@][A-Z0-9#$@]{0,7}$"  # job, step, DD and program names
+DSN = r"^(&&[A-Z#$@][A-Z0-9#$@]{0,7}|[A-Z#$@][A-Z0-9#$@-]{0,7}(\.[A-Z#$@][A-Z0-9#$@-]{0,7}){0,21})$"
+MAX_STEPS = 50  # for one job here, and for the whole workflow in graph.py
 MAX_OPERAND, MAX_ISSUES, MAX_DDS = 4_000, 50, 16
 
 _IGNORED_EXEC = {"REGION", "TIME"}
@@ -161,8 +162,8 @@ def parse(content: str, path: str) -> tuple[dict | None, list[dict]]:
                 bad(f"DD {name} outside a step", line)
             elif not re.match(NAME, name):
                 bad(f"unsupported DD name {name!r}", line)
-            elif "SYSOUT" in keyed:
-                continue  # printed output is captured as the step's stdout
+            elif "SYSOUT" in keyed:  # printed output: captured as the step's stdout
+                step["dds"].append({"dd": name, "mode": "sysout", "line": line})
             elif data is not None:
                 step["dds"].append({"dd": name, "mode": "in", "inline": data, "line": line})
             else:

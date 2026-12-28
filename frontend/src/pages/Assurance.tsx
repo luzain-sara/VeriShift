@@ -7,7 +7,7 @@ import { useRuleCases, type StageRule } from "../lib/analysis";
 import { Repair } from "../ide/SidePanel";
 import { MutationCards } from "./MutationCards";
 import { go } from "../nav";
-import { verificationOf } from "../lib/runState";
+import { behaved, uncovered, verificationOf } from "../lib/runState";
 import { useGoto } from "../ide/useGoto";
 import "../styles/assurance.css";
 
@@ -31,19 +31,22 @@ export function Assurance() {
 
   const v = verificationOf(run);
   const { rules, linked: linkedCases } = useRuleCases(run);
-  const badOf = (id: string) => linkedCases(id).filter((x) => x.verdict !== "match").length;
+  const badOf = (id: string) => linkedCases(id).filter(behaved).length;
+  const matchOf = (id: string) => linkedCases(id).filter((x) => x.verdict === "match").length;
   const failed = (r: StageRule) => badOf(r.id) > 0;
-  const passedRule = (r: StageRule) => linkedCases(r.id).length > 0 && !failed(r);
+  const passedRule = (r: StageRule) => linkedCases(r.id).length > 0 && matchOf(r.id) === linkedCases(r.id).length;
 
   const chosen = rule === ALL ? undefined : rules.find((r) => r.id === rule) ?? rules[0];
   const results = v?.cases ?? [];
   const linked = chosen ? linkedCases(chosen.id) : [];
   const cases = chosen && linked.length ? linked : results;
-  const bad = cases.filter((x) => x.verdict !== "match");
+  const bad = cases.filter(behaved);
+  const good = cases.filter((x) => x.verdict === "match").length;
+  const unrun = cases.length - good - bad.length;
   const shownTab: Tab = tab === "differs" && !bad.length ? "all" : tab;
   const input = (id: string) => run.test_cases?.find((t) => t.id === id)?.stdin ?? "";
   const rows = cases
-    .filter((x) => shownTab === "all" || (shownTab === "match") === (x.verdict === "match"))
+    .filter((x) => shownTab === "all" || (shownTab === "match" ? x.verdict === "match" : behaved(x)))
     .filter((x) => `${x.test_case_id} ${input(x.test_case_id)}`.toLowerCase().includes(search.toLowerCase()));
   const focus = cases.find((x) => x.test_case_id === picked) ?? bad[0] ?? cases[0];
   const matched = results.filter((x) => x.verdict === "match").length;
@@ -79,7 +82,8 @@ export function Assurance() {
   const badge = (id: string) => {
     const linked = linkedCases(id), n = badOf(id);
     return stale ? <span className="as-chip warn">stale</span> : !linked.length ? <span className="as-chip">No linked cases</span>
-      : n ? <span className="as-chip bad">{n} / {linked.length} differ</span> : <span className="as-pass"><Check size={11} />{linked.length}/{linked.length} passed</span>;
+      : n ? <span className="as-chip bad">{n} / {linked.length} differ</span>
+      : matchOf(id) < linked.length ? <span className="as-chip warn">{linked.length - matchOf(id)} / {linked.length} not executed</span> : <span className="as-pass"><Check size={11} />{linked.length}/{linked.length} passed</span>;
   };
   const title = chosen ? `${chosen.label} ${chosen.title}` : "Verification evidence";
 
@@ -97,7 +101,7 @@ export function Assurance() {
             <button key={id} aria-pressed={group === id} onClick={() => setGroup(id)}>{label} ({n})</button>)}
         </div>
         <ul>
-          <li><button aria-current={!chosen} onClick={() => pick(ALL)}><b>All cases</b><span>{results.length} compared</span></button></li>
+          <li><button aria-current={!chosen} onClick={() => pick(ALL)}><b>All cases</b><span>{results.filter((x) => x.verdict !== "infra_error").length} compared</span></button></li>
           {listed.map((r) => (
             <li key={r.id}><button aria-current={chosen?.id === r.id} onClick={() => pick(r.id)}>
               <b>{r.label}</b>{chosen?.id === r.id && <span className="as-active">Active selection</span>}<span>{r.title}</span><small>{badge(r.id)}</small>
@@ -117,7 +121,7 @@ export function Assurance() {
           <div>
             <h1>{title}</h1>
             {chosen && !linked.length && <p className="note">No test case is linked to this rule, so all cases are shown.</p>}
-            <p><span className={`as-chip ${bad.length ? "bad" : cases.length ? "ok" : ""}`}>{bad.length} Mismatches (differ)</span> {cases.length} test cases total
+            <p><span className={`as-chip ${bad.length ? "bad" : unrun ? "warn" : cases.length ? "ok" : ""}`}>{bad.length} Mismatches (differ)</span> {cases.length} test cases total{unrun > 0 && `, ${unrun} not executed`}{v && uncovered(run, v).length > 0 && `, ${uncovered(run, v).length} skipped`}
               {v && ` · Last run: ${v.execution_mode === "docker" ? "Docker" : "Mock, nothing was executed"}`}{s.view && !s.view.trust.server_generated && " · not produced by this server"}</p>
           </div>
           <div className="as-actions">
@@ -159,7 +163,7 @@ export function Assurance() {
               })}
               <div className="as-delta" style={{ order: 1 }}>
                 <b data-ok={focus.verdict === "match"}>{focus.verdict === "match" ? "Δ 0" : focus.diffs.length ? `Δ ${focus.diffs.length} diff${focus.diffs.length === 1 ? "" : "s"}` : VERDICTS[focus.verdict].label}</b>
-                <p>{focus.verdict === "match" ? "Outputs match" : focus.diffs.map((d) => `${d.channel}${d.line ? ` line ${d.line}` : ""}`).join(", ") || "Outputs do not match"}</p>
+                <p>{focus.verdict === "match" ? "Outputs match" : focus.diffs.map((d) => `${d.channel}${d.line ? ` line ${d.line}` : ""}`).join(", ") || (behaved(focus) ? "Outputs do not match" : "Nothing was compared")}</p>
               </div>
             </div>
           </section>
@@ -183,7 +187,7 @@ export function Assurance() {
         <h2 className="as-h2">Differential Evidence &amp; Test Cases Explorer</h2>
         <div className="as-tools">
           <div className="as-seg">
-            {([["differs", "Differs", bad.length], ["match", "Match", cases.length - bad.length], ["all", "All", cases.length]] as const).map(([id, label, n]) =>
+            {([["differs", "Differs", bad.length], ["match", "Match", good], ["all", "All", cases.length]] as const).map(([id, label, n]) =>
               <button key={id} data-tone={id} aria-pressed={shownTab === id} onClick={() => setTab(id)}>{label} ({n})</button>)}
           </div>
           <label className="as-search"><Search size={13} /><input aria-label="Search cases" placeholder="Search cases..." value={search} onChange={(e) => setSearch(e.target.value)} /></label>
@@ -196,7 +200,7 @@ export function Assurance() {
                 <td>{x.test_case_id} · {x.origin}</td>
                 <td>{input(x.test_case_id).trimEnd().split("\n").map((l, i) => <span key={i} className="as-chip">{l}</span>)}</td>
                 <td><b><code>{out(x.cobol.stdout)}</code></b></td>
-                <td>{x.verdict === "match" ? <code>{out(x.python.stdout)}</code> : <><code className="as-red">{out(x.python.stdout)}</code> <span className="as-chip bad">mismatch</span></>}</td>
+                <td>{x.verdict !== "mismatch" ? <code>{out(x.python.stdout)}</code> : <><code className="as-red">{out(x.python.stdout)}</code> <span className="as-chip bad">mismatch</span></>}</td>
                 <td><span className={`as-chip ${VERDICTS[x.verdict].tone}`}>{VERDICTS[x.verdict].label}</span></td>
                 <td className="as-rowactions">
                   <button className="as-btn" onClick={inspect}>Inspect Diff</button>

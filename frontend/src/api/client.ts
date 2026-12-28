@@ -40,6 +40,7 @@ const at = (query: Record<string, string | number>) => `?${new URLSearchParams(O
 export interface NewRun {
   name: string; test_cases?: TestCase[]; python_source?: string | null; cobol_source?: string;
   project_id?: number; snapshot_id?: number; module_path?: string;
+  submitted_from?: "studio" | "github" | "vscode";
 }
 export interface ReviewInput {
   reviewer: string; decision: ReviewDecision; comment?: string;
