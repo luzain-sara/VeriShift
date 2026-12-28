@@ -15,6 +15,12 @@ export type AssuranceAction = 'accept' | 'edit' | 'reject' | 'studio' | 'save' |
 const escape = (text: string) => text.replace(/[&<>"']/g,
     (c) => `&#${c.charCodeAt(0)};`);
 
+/** A page with one sentence: no scripts, nothing to click. */
+export function messageHtml(text: string): string {
+    return '<!DOCTYPE html><meta http-equiv="Content-Security-Policy" ' +
+        `content="default-src 'none'"><p>${escape(text)}</p>`;
+}
+
 /** The same rows as the sidebar, so the two never disagree. */
 function results(run: VerificationRun, view: EvidenceView) {
     return describeRun(run, view).filter((row) => row.shows === 'evidence');

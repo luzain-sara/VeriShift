@@ -4,9 +4,11 @@ import {
     AssuranceAction,
     assuranceHtml,
     logLines,
+    messageHtml,
     programName,
     proposalReport
 } from '../views/assurancePage';
+import { errorMessage } from '../api/request';
 import { CommandContext } from './context';
 
 const ACTIONS: Record<AssuranceAction, string> = {
@@ -61,30 +63,39 @@ export function registerAssurance(
                     '<p>Click the shield on a verification run.</p>';
                 resolved.onDidDispose(() => { panel = undefined; });
                 // Picks up what changed while hidden, such as a re-run.
-                resolved.onDidChangeVisibility(() => {
-                    if (resolved.visible && shown) {
-                        render().catch(() => undefined);
-                    }
-                });
+                resolved.onDidChangeVisibility(() => void redraw());
                 resolved.webview.onDidReceiveMessage(async (action) => {
                     if (rendered && Object.hasOwn(ACTIONS, action)) {
                         await vscode.commands.executeCommand(
                             ACTIONS[action as AssuranceAction], rendered);
-                        await render();
+                        await redraw();
                     }
                 });
             }
         });
 
-    /** Draws again what is on screen, if anything is. */
+    /**
+     * Draws again what is on screen, if anything is. If that fails, the old
+     * results must not stay there looking current.
+     */
     const redraw = async () => {
-        if (panel?.visible && shown) {
+        if (!panel?.visible || !shown) {
+            return;
+        }
+        try {
             await render();
+        } catch (error) {
+            if (panel) {
+                rendered = 0;
+                panel.webview.html = messageHtml(
+                    `Could not load run ${shown}: ${errorMessage(error)} ` +
+                    'Use the shield on the run to try again.');
+            }
         }
     };
     // A finished, accepted or re-run run reloads the run list.
     const watching = context.runs.onDidChangeTreeData(() => {
-        redraw().catch(() => undefined);
+        void redraw();
     });
 
     const paths = (name: string) => [
