@@ -355,7 +355,8 @@ def _anchored(result, check, modules: list[dict], cobol: str, *, gemini: GeminiG
 
 
 def modernize(cobol_source: str, protocol: ProtocolSpec, rule_context: list[RuleContract], *,
-              gemini: GeminiGateway, budget: Budget) -> Modernization:
+              gemini: GeminiGateway, budget: Budget, extra_instructions: str = "",
+              extra_data: dict | None = None) -> Modernization:
     if not cobol_source.strip():
         raise ValueError("COBOL source is empty")
     identifiers = [rule.id for rule in rule_context]
@@ -366,7 +367,7 @@ def modernize(cobol_source: str, protocol: ProtocolSpec, rule_context: list[Rule
     data = {
         "cobol_source": _numbered(cobol_source), "protocol": protocol.model_dump(mode="json"),
         "rule_context": [r.model_dump(mode="json") for r in rule_context],
-    }
+    } | (extra_data or {})
     def check(translated: Modernization) -> Modernization:
         try:
             if any(not rule.id.strip() for rule in translated.rules):
@@ -382,7 +383,7 @@ def modernize(cobol_source: str, protocol: ProtocolSpec, rule_context: list[Rule
                                     "Gemini source mappings are invalid for the supplied sources.") from error
         return translated
 
-    instructions = _protocol_instructions(protocol) + NUMBERED
+    instructions = _protocol_instructions(protocol) + extra_instructions + NUMBERED
     programs = linked_programs(cobol_source)
     if programs:
         from .multifile import translate

@@ -1,0 +1,225 @@
+{
+ "schema_version": "1",
+ "name": "daily-banking",
+ "jobs": [
+  {
+   "id": "POSTJOB",
+   "ref": {
+    "path": "jcl/POSTJOB.jcl",
+    "start_line": 1,
+    "end_line": 1
+   },
+   "steps": [
+    {
+     "id": "POSTJOB.POST",
+     "program": "POSTTXN",
+     "source_path": "src/POSTTXN.cbl",
+     "ref": {
+      "path": "jcl/POSTJOB.jcl",
+      "start_line": 2,
+      "end_line": 2
+     },
+     "bindings": [
+      {
+       "dd": "TXNIN",
+       "dataset": "BANK.DAILY.TXN",
+       "mode": "in",
+       "ref": {
+        "path": "jcl/POSTJOB.jcl",
+        "start_line": 3,
+        "end_line": 3
+       }
+      },
+      {
+       "dd": "BALOUT",
+       "dataset": "BANK.DAILY.BAL",
+       "mode": "out",
+       "ref": {
+        "path": "jcl/POSTJOB.jcl",
+        "start_line": 4,
+        "end_line": 4
+       }
+      },
+      {
+       "dd": "REJOUT",
+       "dataset": "BANK.DAILY.REJ",
+       "mode": "out",
+       "ref": {
+        "path": "jcl/POSTJOB.jcl",
+        "start_line": 5,
+        "end_line": 5
+       }
+      }
+     ]
+    },
+    {
+     "id": "POSTJOB.REJ",
+     "program": "REJLIST",
+     "source_path": "src/REJLIST.cbl",
+     "ref": {
+      "path": "jcl/POSTJOB.jcl",
+      "start_line": 7,
+      "end_line": 7
+     },
+     "bindings": [
+      {
+       "dd": "REJIN",
+       "dataset": "BANK.DAILY.REJ",
+       "mode": "in",
+       "ref": {
+        "path": "jcl/POSTJOB.jcl",
+        "start_line": 8,
+        "end_line": 8
+       }
+      },
+      {
+       "dd": "SYSOUT",
+       "dataset": null,
+       "mode": "sysout",
+       "ref": {
+        "path": "jcl/POSTJOB.jcl",
+        "start_line": 9,
+        "end_line": 9
+       }
+      }
+     ],
+     "run_when": {
+      "not_of": {
+       "step": "POSTJOB.POST",
+       "relation": "lt",
+       "value": 4
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "INTJOB",
+   "ref": {
+    "path": "jcl/INTJOB.jcl",
+    "start_line": 1,
+    "end_line": 1
+   },
+   "steps": [
+    {
+     "id": "INTJOB.INT",
+     "program": "INTCALC",
+     "source_path": "src/INTCALC.cbl",
+     "ref": {
+      "path": "jcl/INTJOB.jcl",
+      "start_line": 2,
+      "end_line": 2
+     },
+     "bindings": [
+      {
+       "dd": "BALIN",
+       "dataset": "BANK.DAILY.BAL",
+       "mode": "in",
+       "ref": {
+        "path": "jcl/INTJOB.jcl",
+        "start_line": 3,
+        "end_line": 3
+       }
+      },
+      {
+       "dd": "INTOUT",
+       "dataset": "BANK.DAILY.INT",
+       "mode": "out",
+       "ref": {
+        "path": "jcl/INTJOB.jcl",
+        "start_line": 4,
+        "end_line": 4
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "RPTJOB",
+   "ref": {
+    "path": "jcl/RPTJOB.jcl",
+    "start_line": 1,
+    "end_line": 1
+   },
+   "steps": [
+    {
+     "id": "RPTJOB.RPT",
+     "program": "DAYRPT",
+     "source_path": "src/DAYRPT.cbl",
+     "ref": {
+      "path": "jcl/RPTJOB.jcl",
+      "start_line": 2,
+      "end_line": 2
+     },
+     "bindings": [
+      {
+       "dd": "INTIN",
+       "dataset": "BANK.DAILY.INT",
+       "mode": "in",
+       "ref": {
+        "path": "jcl/RPTJOB.jcl",
+        "start_line": 3,
+        "end_line": 3
+       }
+      },
+      {
+       "dd": "RPTOUT",
+       "dataset": "BANK.DAILY.RPT",
+       "mode": "out",
+       "ref": {
+        "path": "jcl/RPTJOB.jcl",
+        "start_line": 4,
+        "end_line": 4
+       }
+      },
+      {
+       "dd": "SYSOUT",
+       "dataset": null,
+       "mode": "sysout",
+       "ref": {
+        "path": "jcl/RPTJOB.jcl",
+        "start_line": 5,
+        "end_line": 5
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "datasets": [
+  {
+   "name": "BANK.DAILY.TXN",
+   "external": true
+  },
+  {
+   "name": "BANK.DAILY.BAL"
+  },
+  {
+   "name": "BANK.DAILY.REJ"
+  },
+  {
+   "name": "BANK.DAILY.INT"
+  },
+  {
+   "name": "BANK.DAILY.RPT"
+  }
+ ],
+ "dependencies": [
+  {
+   "before": "POSTJOB",
+   "after": "INTJOB",
+   "kind": "dataset",
+   "detail": "BANK.DAILY.BAL",
+   "inferred": true
+  },
+  {
+   "before": "INTJOB",
+   "after": "RPTJOB",
+   "kind": "dataset",
+   "detail": "BANK.DAILY.INT",
+   "inferred": true
+  }
+ ]
+}

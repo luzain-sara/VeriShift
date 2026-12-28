@@ -1,0 +1,5 @@
+[
+ {"id": "all-accepted", "datasets": {"BANK.DAILY.TXN": "A001D000100000000050000\nA002W000200000000025000\n"}},
+ {"id": "one-rejected", "datasets": {"BANK.DAILY.TXN": "A001W000010000000050000\nA002D000100000000000001\n"}},
+ {"id": "interest-threshold", "datasets": {"BANK.DAILY.TXN": "A001D000100000000000000\nA002D000100000000000001\n"}}
+]
