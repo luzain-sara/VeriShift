@@ -120,6 +120,26 @@ def test_background_repair(api, monkeypatch):
     assert listed[1]["status"] == "failed" and "secret detail" not in json.dumps(listed)
 
 
+def test_a_repair_answered_by_the_fallback_records_that_model(api, monkeypatch):
+    rid, sha = failing_run(api)
+
+    class Overloaded(Exception):
+        code, status = 503, "UNAVAILABLE"
+
+    def generate_content(**kwargs):
+        if kwargs["model"] == "fake-model":
+            raise Overloaded()
+        return SimpleNamespace(usage_metadata=None, text=json.dumps(
+            {"candidate": candidate_source(30), "reason": "threshold"}))
+
+    fake = SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+    monkeypatch.setattr(repair, "gateway_factory",
+                        lambda: GoogleGeminiGateway(model="fake-model", client=fake))
+    api.post(f"/api/runs/{rid}/repair-proposals", json={"expected_candidate_sha256": sha})
+    row = api.get(f"/api/runs/{rid}/repair-proposals").json()[0]
+    assert row["status"] == "proposed" and row["model"] == "gemini-3.1-flash-lite"
+
+
 @pytest.mark.parametrize("fail", [False, True])
 def test_cancelling_while_gemini_answers_discards_the_answer(api, monkeypatch, fail):
     rid, sha = failing_run(api)

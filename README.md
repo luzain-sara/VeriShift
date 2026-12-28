@@ -76,8 +76,9 @@ stay "Not started" and the backend log says the pipeline is disabled.
 ### Windows (PowerShell)
 
 Once installed, put `GEMINI_API_KEY` and `GEMINI_MODEL` in a `.env` file at the repository root and start both
-servers with `powershell -ExecutionPolicy Bypass -File tools\start.ps1`. `GEMINI_FALLBACK_MODEL` (default there:
-`gemini-3.1-flash-lite`) is tried when the main model is overloaded or too slow.
+servers with `powershell -ExecutionPolicy Bypass -File tools\start.ps1`. When the main model is overloaded or too
+slow, the one retry goes to `gemini-3.1-flash-lite`, however the backend was started. A `GEMINI_FALLBACK_MODEL` line in `.env` chooses
+another model; an empty value turns the fallback off.
 
 ```powershell
 # 1. Sandbox images (Docker Desktop must be running).

@@ -9,6 +9,7 @@ def _no_live_gemini(monkeypatch):
     """The app starts the pipeline when these are set; tests must never reach real Gemini."""
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.delenv("GEMINI_FALLBACK_MODEL", raising=False)
 
 
 @pytest.fixture

@@ -21,9 +21,8 @@ foreach ($name in "GEMINI_API_KEY", "GEMINI_MODEL") {
     # uvicorn does not override variables that are already set, so a stale one in this terminal would win
     Remove-Item "Env:$name" -ErrorAction SilentlyContinue
 }
-
-# used only when the main model is overloaded or too slow; set GEMINI_FALLBACK_MODEL in .env to choose another
-if (-not (Select-String -Path $EnvFile -Pattern "^\s*GEMINI_FALLBACK_MODEL\s*=" -Quiet)) { $env:GEMINI_FALLBACK_MODEL = "gemini-3.1-flash-lite" }
+# the backend has its own fallback model; .env may choose another with GEMINI_FALLBACK_MODEL
+Remove-Item Env:GEMINI_FALLBACK_MODEL -ErrorAction SilentlyContinue
 
 $python = Find-First @((Join-Path $root ".venv\Scripts\python.exe"), (Join-Path $sibling ".integration\venv-app\Scripts\python.exe"))
 if (-not $python) { Stop-Start "no Python environment. See README.md, step 2." }

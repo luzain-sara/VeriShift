@@ -14,7 +14,7 @@ from .. import bundle
 from ..projects.dependencies import LinkedProgram
 from .contracts import (Budget, Contract, GeminiGateway, Modernization, RuleContract,
                         UnsupportedConstruct)
-from .intelligence import IntelligenceError
+from .intelligence import IntelligenceError, _anchored, _numbered
 
 
 class ModuleTranslation(Contract):
@@ -22,12 +22,34 @@ class ModuleTranslation(Contract):
     source: str = Field(min_length=1, max_length=200_000)
 
 
+class LinkedRule(RuleContract):
+    """A rule as the model returns it. It quotes its Python lines, because a model cannot count them reliably."""
+    python_first: str
+    python_last: str
+
+
+QUOTES = {"python_first", "python_last"}
+
+
 class LinkedModernization(Contract):
     explanation: str = Field(min_length=1)
     modules: tuple[ModuleTranslation, ...] = Field(min_length=1, max_length=bundle.MAX_FILES)
-    rules: tuple[RuleContract, ...]
+    rules: tuple[LinkedRule, ...]
     unsupported_constructs: tuple[UnsupportedConstruct, ...] = ()
     uncertainties: tuple[str, ...] = ()
+
+
+def quoted_lines(rule: LinkedRule, source: list[str]) -> tuple[int, ...]:
+    """The module lines from the quoted first line to the quoted last one. Never picks between matches."""
+    first, last = rule.python_first.strip(), rule.python_last.strip()
+    if not first and not last and not rule.python_lines:
+        return ()  # no Python for this rule; reported as a missing mapping
+    starts = [n for n, line in enumerate(source, 1) if first and line.strip() == first]
+    ends = [n for n, line in enumerate(source, 1) if last and starts and n >= starts[0] and line.strip() == last]
+    if len(starts) != 1 or len(ends) != 1:
+        raise IntelligenceError("source_mapping", "A rule's quoted Python lines are missing or ambiguous "
+                                                  "in its program's module.")
+    return tuple(range(starts[0], ends[0] + 1))
 
 
 def module_paths(programs: list[LinkedProgram]) -> dict[str, str]:
@@ -54,8 +76,10 @@ def instructions(behaviour: str) -> str:
         "absolutely and by module name, and nothing else local. Working-storage of a called program keeps its "
         "values between CALLs. Changes a called program makes to BY REFERENCE parameters must reach the "
         "caller. GOBACK returns to the caller; STOP RUN ends the whole application from any module. "
-        "Each rule's cobol_lines must lie within one program's lines; its python_lines are line numbers within "
-        "that program's module. "
+        "Each rule's cobol_lines must lie within one program's lines; list every line of the rule, not only the "
+        "first and last. Set python_first and python_last to the exact text of the first and last line that "
+        "implement the rule in that program's module, choosing lines whose text occurs once there, and leave "
+        "python_lines empty. "
         + behaviour.replace("Generate a single Python 3.11 standard-library-only stdin/stdout program",
                             "The application as a whole is a Python 3.11 standard-library-only stdin/stdout program"))
 
@@ -78,7 +102,7 @@ def assemble(result: LinkedModernization, programs: list[LinkedProgram]) -> Mode
         raise IntelligenceError("module_mapping", "The translation does not hold exactly one module per program.")
     local = {path[:-3] for path in paths.values()}
     text = [f"# verishift: python-bundle entry={paths[programs[0].name]}"]
-    offsets, lengths = {}, {}
+    offsets, module_lines = {}, {}
     for program in programs:
         path = paths[program.name]
         lines = sources[path].rstrip().splitlines()
@@ -91,7 +115,7 @@ def assemble(result: LinkedModernization, programs: list[LinkedProgram]) -> Mode
         if _local_imports(tree, local) != {paths[callee][:-3] for callee in program.calls}:
             raise IntelligenceError("module_dependencies", "Module imports do not match the COBOL CALL graph.")
         text.append(f"# verishift: file={path}")
-        offsets[path], lengths[path] = len(text), len(lines)
+        offsets[path], module_lines[path] = len(text), lines
         text.extend(lines)
     candidate = "\n".join(text) + "\n"
     try:
@@ -108,17 +132,18 @@ def assemble(result: LinkedModernization, programs: list[LinkedProgram]) -> Mode
         if owner is None:
             raise IntelligenceError("source_mapping", "A rule's COBOL lines do not lie within one program.")
         path = paths[owner.name]
-        if rule.python_lines and rule.python_lines[-1] > lengths[path]:
+        python_lines = quoted_lines(rule, module_lines[path]) if isinstance(rule, LinkedRule) else rule.python_lines
+        if python_lines and python_lines[-1] > len(module_lines[path]):
             raise IntelligenceError("source_mapping", "A rule's Python lines lie outside its program's module.")
         identifier = rule.id if rule.id not in seen else f"{owner.name}-{rule.id}"
         seen.add(identifier)
-        rules.append(rule.model_copy(update={
-            "id": identifier, "python_lines": tuple(offsets[path] + n for n in rule.python_lines)}))
+        rules.append(RuleContract.model_validate(rule.model_dump(exclude=QUOTES) | {
+            "id": identifier, "python_lines": tuple(offsets[path] + n for n in python_lines)}))
     return Modernization(explanation=result.explanation, candidate=candidate, rules=tuple(rules),
                          unsupported_constructs=result.unsupported_constructs,
                          uncertainties=(*result.uncertainties, correspondence(programs, paths),
-                                        "Rule anchors in a multi-module candidate are the model's; they are not "
-                                        "refined from the Python structure."))
+                                        "Rule anchors in a multi-module candidate are chosen by the model; review "
+                                        "them."))
 
 
 def correspondence(programs: list[LinkedProgram], paths: dict[str, str]) -> str:
@@ -140,11 +165,13 @@ def correspondence_note(programs: list[LinkedProgram], candidate: str) -> str | 
     return correspondence(programs, paths)
 
 
-def translate(prompt_for, behaviour: str, programs: list[LinkedProgram], data: dict, *,
+def translate(prompt_for, behaviour: str, programs: list[LinkedProgram], data: dict, cobol: str, check, *,
               gemini: GeminiGateway, budget: Budget, max_tokens: int) -> Modernization:
     paths = module_paths(programs)
     data = data | {"programs": [{"program": p.name, "path": paths[p.name], "cobol_lines": [p.start, p.end],
                                  "imports": [paths[c] for c in p.calls]} for p in programs]}
     result = gemini.generate(prompt_for(instructions(behaviour), data), LinkedModernization,
                              budget=budget, max_tokens=max_tokens)
-    return assemble(result, programs)
+    modules = [{"path": m.path, "source": _numbered(m.source.rstrip())} for m in result.modules]
+    return _anchored(result, lambda translated: check(assemble(translated, programs)), modules, cobol,
+                     gemini=gemini, budget=budget)

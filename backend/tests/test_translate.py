@@ -107,3 +107,54 @@ def test_editing_a_translated_run_without_tests_does_not_queue_or_fail_it(client
     assert r.json()["run"]["status"] == "pending"
     assert r.json()["run"]["progress"]["stage"] == "translated"
     assert not reverified
+
+
+def test_a_failed_translation_is_retried_on_the_same_run_with_the_same_inputs(client):
+    """Both models fail and nothing is claimed; the retry reuses the run and its tests."""
+    from types import SimpleNamespace
+
+    from app.pipeline.integration import PipelineService
+    from app.pipeline.intelligence import GoogleGeminiGateway
+    from app.pipeline_runtime.store import SqliteRunStore
+    from app.pipeline_runtime.worker import PipelineWorker
+
+    class Overloaded(Exception):
+        code, status = 503, "UNAVAILABLE"
+
+    asked, healthy = [], []
+
+    def generate_content(**kwargs):
+        asked.append(kwargs["model"])
+        if not healthy:
+            raise Overloaded()
+        return SimpleNamespace(text='{"explanation": "e", "candidate": "print(1)\\n", "rules": []}',
+                               usage_metadata=SimpleNamespace(total_token_count=20))
+
+    gemini = GoogleGeminiGateway(model="primary-model", sleep=lambda _: None,
+                                 client=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
+    cobol = "IDENTIFICATION DIVISION.\nPROGRAM-ID. A.\nPROCEDURE DIVISION.\n    DISPLAY 1.\n"
+    jobs = []
+    pipeline_hooks.clear()
+    # nothing registered yet, so creating the run does not queue it
+    run = create(client, cobol_source=cobol)
+    store = SqliteRunStore()
+    worker = PipelineWorker(PipelineService(store=store, gemini=gemini, execute=None), store)
+
+    def attempt():
+        pipeline_hooks.clear()
+        pipeline_hooks.register_initial(jobs.append)
+        assert client.post(f"/api/runs/{run['id']}/translate", json={"verify": False}).status_code == 202
+        pipeline_hooks.clear()
+        worker._run(run["id"])
+        return client.get(f"/api/runs/{run['id']}").json()
+
+    failed = attempt()
+    assert asked == ["primary-model", "gemini-3.1-flash-lite"]  # one retry, then it stops
+    assert failed["status"] == "failed" and failed["python_source"] is None
+    assert "IntelligenceError: transient" in failed["progress"]["message"]
+
+    healthy.append(True)
+    after = attempt()
+    assert after["progress"]["stage"] == "translated" and after["python_source"] == "print(1)\n", after["progress"]
+    assert after["cobol_source"] == cobol and after["test_cases"] == run["test_cases"]
+    assert [r["id"] for r in client.get("/api/runs").json()] == [run["id"]]

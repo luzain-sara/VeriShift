@@ -76,8 +76,9 @@ def test_missing_python_mapping_explicitly_flagged():
 def test_invalid_mapping_is_rejected():
     data = payload()
     data['rules'][0]['cobol_lines'] = [999]
+    still_wrong = {'rules': [{'id': 'R1', 'cobol_lines': [999], 'python_lines': [1]}]}
     with pytest.raises(IntelligenceError) as caught:
-        modernize('source', ProtocolSpec(), [], gemini=ScriptedGemini([data]), budget=Budget())
+        modernize('source', ProtocolSpec(), [], gemini=ScriptedGemini([data, still_wrong]), budget=Budget())
     assert caught.value.code == 'source_mapping'
 
 
@@ -253,3 +254,49 @@ def test_an_overloaded_model_is_retried_on_the_fallback_within_the_same_attempts
     assert seen == ['gemini-3.8-flash', 'gemini-3.1-flash-lite']
     assert caught.value.code == 'transient' and caught.value.detail == 'Gemini answered HTTP 503 UNAVAILABLE.'
 
+
+class Overloaded(Exception):
+    code, status = 503, 'UNAVAILABLE'
+
+
+class Deadline(Exception):
+    code, status = 504, 'DEADLINE_EXCEEDED'
+
+
+@pytest.mark.parametrize('variable, expected', [(None, 'gemini-3.1-flash-lite'), ('other-model', 'other-model'),
+                                                ('', None), ('configured-test-model', None)])
+def test_the_fallback_model_needs_no_start_script(monkeypatch, variable, expected):
+    monkeypatch.delenv('GEMINI_FALLBACK_MODEL', raising=False)
+    if variable is not None:
+        monkeypatch.setenv('GEMINI_FALLBACK_MODEL', variable)
+    assert fake_gateway([])[0].fallback == expected
+
+
+@pytest.mark.parametrize('failure', [Overloaded(), Deadline(), TimeoutError()])
+def test_a_failing_primary_model_is_answered_by_the_fallback_and_recorded(monkeypatch, failure):
+    from app.pipeline import usage
+    monkeypatch.delenv('GEMINI_FALLBACK_MODEL', raising=False)
+    gateway, models = fake_gateway([failure, response({'value': 'ok'})])
+    with usage.collect() as calls:
+        assert gateway.generate('p', Answer, budget=Budget(max_tokens=4000), max_tokens=2000).value == 'ok'
+    assert [c['model'] for c in models.calls] == ['configured-test-model', 'gemini-3.1-flash-lite']
+    assert [(c['requested_model'], c['outcome'], c['retries']) for c in calls] == [('gemini-3.1-flash-lite', 'ok', 1)]
+
+
+@pytest.mark.parametrize('code, status, expected, said', [
+    (401, 'UNAUTHENTICATED', 'api_failure', 'API key was not accepted'),
+    (403, 'PERMISSION_DENIED', 'api_failure', 'not allowed to use configured-test-model'),
+    (404, 'NOT_FOUND', 'api_failure', 'configured-test-model is not available'),
+    (429, 'RESOURCE_EXHAUSTED', 'quota', 'quota or rate limit'),
+])
+def test_configuration_and_quota_failures_are_named_and_never_switch_models(code, status, expected, said):
+    class Refused(Exception):
+        pass
+    failure = Refused('credential-secret')
+    failure.code, failure.status = code, status
+    gateway, models = fake_gateway([failure, failure])
+    with pytest.raises(IntelligenceError) as caught:
+        gateway.generate('p', Answer, budget=Budget(max_tokens=4000), max_tokens=2000)
+    assert caught.value.code == expected and said in caught.value.detail
+    assert 'credential-secret' not in caught.value.detail
+    assert {c['model'] for c in models.calls} == {'configured-test-model'}

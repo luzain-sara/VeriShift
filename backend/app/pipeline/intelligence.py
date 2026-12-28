@@ -44,6 +44,28 @@ def _transport_failure(error: Exception) -> bool:
 
 
 GEMINI_API_URL = "https://generativelanguage.googleapis.com/"
+# Takes the retry when the configured model is overloaded or too slow. It lives here so that every way of
+# starting the backend has it; GEMINI_FALLBACK_MODEL chooses another, and an empty value turns it off.
+DEFAULT_FALLBACK_MODEL = "gemini-3.1-flash-lite"
+
+
+def _failure_detail(error: Exception, code: Any, model: str, seconds: float) -> str:
+    """Safe to store and show: the HTTP status, its name and our own words, never the provider's message."""
+    status = str(getattr(error, "status", ""))
+    if not isinstance(code, int):
+        return (f"Gemini sent no answer within {seconds:.0f} seconds." if "timeout" in type(error).__name__.lower()
+                else "The connection to Gemini failed.")
+    detail = f"Gemini answered HTTP {code}{' ' + status if status.replace('_', '').isalpha() else ''}."
+    # the provider's payload is only searched for this reason code, never copied
+    if code == 401 or "API_KEY_INVALID" in str(getattr(error, "details", "")):
+        return detail + " The API key was not accepted."
+    if code == 403:
+        return detail + f" The API key is not allowed to use {model}."
+    if code == 404:
+        return detail + f" The model {model} is not available."
+    if code == 429:
+        return detail + " The quota or rate limit was reached."
+    return detail
 
 
 class GoogleGeminiGateway:
@@ -55,8 +77,9 @@ class GoogleGeminiGateway:
         self.model = model or os.environ.get("GEMINI_MODEL", "")
         if not self.model.strip():
             raise IntelligenceError("configuration", "Set GEMINI_MODEL to an available Gemini model.")
-        # opt-in: retries go to this model when the first one is overloaded or too slow
-        self.fallback = (fallback or os.environ.get("GEMINI_FALLBACK_MODEL", "")).strip() or None
+        # retries go to this model when the first one is overloaded or too slow
+        chosen = os.environ.get("GEMINI_FALLBACK_MODEL", DEFAULT_FALLBACK_MODEL) if fallback is None else fallback
+        self.fallback = chosen.strip() if chosen.strip() not in ("", self.model.strip()) else None
         if type(attempts) is not int or not 1 <= attempts <= 3:
             raise ValueError("attempts must be 1..3")
         if not math.isfinite(request_seconds) or not 0 < request_seconds <= 60:
@@ -137,7 +160,8 @@ class GoogleGeminiGateway:
                 code = getattr(error, "code", None)
                 transient = _transport_failure(error) or code in {408, 429, 500, 502, 503, 504}
                 if transient and attempt + 1 < self.attempts:
-                    if self.fallback and (code in {503, 504} or "timeout" in type(error).__name__.lower()):
+                    # quota, credential and missing-model errors never switch: that would hide what is wrong
+                    if self.fallback and (code in {500, 502, 503, 504} or "timeout" in type(error).__name__.lower()):
                         model = self.fallback
                     delay = min(2.0 * (2 ** attempt), budget.remaining_seconds())
                     self.sleep(delay)
@@ -146,14 +170,7 @@ class GoogleGeminiGateway:
                 label = "quota" if code == 429 else "transient" if transient else "api_failure"
                 used(attempt, label)
                 failure = IntelligenceError(label, "Gemini request failed; check model access, quota and backend connectivity.")
-                # safe to store and show: the HTTP status and its name, never the provider's message
-                status = str(getattr(error, "status", ""))
-                if isinstance(code, int):
-                    failure.detail = f"Gemini answered HTTP {code}{' ' + status if status.replace('_', '').isalpha() else ''}."
-                elif "timeout" in type(error).__name__.lower():
-                    failure.detail = f"Gemini sent no answer within {self.request_seconds:.0f} seconds."
-                else:
-                    failure.detail = "The connection to Gemini failed."
+                failure.detail = _failure_detail(error, code, model, self.request_seconds)
                 raise failure from None
             reported = getattr(getattr(response, "usage_metadata", None), "total_token_count", None)
             if isinstance(reported, int) and reported > max_tokens:
@@ -240,6 +257,64 @@ def validate_candidate(candidate: str, protocol: ProtocolSpec) -> None:
             raise IntelligenceError("candidate_dependency", "Dynamic code execution is unsupported in candidates.")
 
 
+NUMBERED = (" Every line of cobol_source starts with its line number and '| '. The number is not part of the "
+            "source. Take cobol_lines from these numbers; do not count lines yourself.")
+ANCHORS_CORRECTED = ("Rule line references were invalid at first and were corrected by a second model request; "
+                     "review them.")
+
+
+def _numbered(text: str) -> str:
+    return "\n".join(f"{number}| {line}" for number, line in enumerate(text.splitlines(), 1))
+
+
+class RuleAnchor(Contract):
+    id: str
+    cobol_lines: tuple[int, ...]
+    python_lines: tuple[int, ...] = ()
+
+
+class AnchorCorrection(Contract):
+    rules: tuple[RuleAnchor, ...]
+
+
+def _anchored(result, check, modules: list[dict], cobol: str, *, gemini: GeminiGateway, budget: Budget):
+    """`check(result)`, with one request to correct the rules' line references when they are invalid.
+
+    Only line numbers can change, and the corrected ones pass the same validation or the run fails."""
+    try:
+        return check(result)
+    except IntelligenceError as error:
+        if error.code != "source_mapping" or not result.rules or any(not r.id.strip() for r in result.rules):
+            raise
+        data = {"problem": str(error), "cobol_source": _numbered(cobol), "modules": modules,
+                "rules": [{"id": r.id, "description": r.description, "cobol_lines": list(r.cobol_lines),
+                           "python_lines": list(r.python_lines)}
+                          | {k: getattr(r, k) for k in ("python_first", "python_last") if hasattr(r, k)}
+                          for r in result.rules]}
+        task = ("Correct only the line references of these business rules. Return every rule once, with the "
+                "same id, in the same order. Every source line starts with its line number and '| '. "
+                "cobol_lines are the numbers of the COBOL lines that implement the rule, all within one program. "
+                "python_lines are the numbers of the lines that implement it in the module of that program. "
+                "List every such line number once, in ascending order, not only the first and last.")
+        try:
+            answer = gemini.generate(_prompt(task, data), AnchorCorrection, budget=budget,
+                                     max_tokens=max(1, min(16000, budget.tokens_left())))
+            if [a.id for a in answer.rules] != [r.id for r in result.rules] or any(
+                    (r.python_lines or getattr(r, "python_first", "").strip()) and not a.python_lines for r, a in zip(result.rules, answer.rules)):
+                raise error
+            rules = tuple(RuleContract.model_validate(r.model_dump(exclude={"python_first", "python_last"}) | {
+                "cobol_lines": a.cobol_lines, "python_lines": a.python_lines})
+                for r, a in zip(result.rules, answer.rules))
+        except (BudgetExceeded, ValueError):  # no room for it, or unordered numbers: the first refusal stands
+            raise error from None
+        except IntelligenceError as failed:
+            if failed.code in ("input_budget", "invalid_response"):
+                raise error from None
+            raise
+        checked = check(result.model_copy(update={"rules": rules}))
+        return checked.model_copy(update={"uncertainties": (*checked.uncertainties, ANCHORS_CORRECTED)})
+
+
 def modernize(cobol_source: str, protocol: ProtocolSpec, rule_context: list[RuleContract], *,
               gemini: GeminiGateway, budget: Budget) -> Modernization:
     if not cobol_source.strip():
@@ -250,23 +325,29 @@ def modernize(cobol_source: str, protocol: ProtocolSpec, rule_context: list[Rule
     for rule in rule_context:
         rule.validate_sources(cobol_source)
     data = {
-        "cobol_source": cobol_source, "protocol": protocol.model_dump(mode="json"),
+        "cobol_source": _numbered(cobol_source), "protocol": protocol.model_dump(mode="json"),
         "rule_context": [r.model_dump(mode="json") for r in rule_context],
     }
+    def check(translated: Modernization) -> Modernization:
+        try:
+            if any(not rule.id.strip() for rule in translated.rules):
+                raise ValueError('blank rule ID')
+            translated.validate_sources(cobol_source)
+        except ValueError as error:
+            raise IntelligenceError("source_mapping",
+                                    "Gemini source mappings are invalid for the supplied sources.") from error
+        return translated
+
+    instructions = _protocol_instructions(protocol) + NUMBERED
     programs = linked_programs(cobol_source)
     if programs:
         from .multifile import translate
-        result = translate(_prompt, _protocol_instructions(protocol), programs, data,
+        result = translate(_prompt, instructions, programs, data, cobol_source, check,
                            gemini=gemini, budget=budget, max_tokens=16000)
     else:
-        result = gemini.generate(_prompt(_protocol_instructions(protocol), data), Modernization,
-                                 budget=budget, max_tokens=16000)
-    try:
-        if any(not rule.id.strip() for rule in result.rules):
-            raise ValueError('blank rule ID')
-        result.validate_sources(cobol_source)
-    except ValueError:
-        raise IntelligenceError("source_mapping", "Gemini source mappings are invalid for the supplied sources.") from None
+        translated = gemini.generate(_prompt(instructions, data), Modernization, budget=budget, max_tokens=16000)
+        result = _anchored(translated, check, [{"source": _numbered(translated.candidate)}], cobol_source,
+                           gemini=gemini, budget=budget)
     validate_candidate(result.candidate, protocol)
     # the remapping knows the loan program's names, and would read a bundle's modules as one namespace
     if isinstance(protocol, ProtocolSpec) and not programs:
