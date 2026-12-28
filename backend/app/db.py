@@ -93,6 +93,8 @@ CREATE TABLE IF NOT EXISTS data_artifacts (
 );
 CREATE TRIGGER IF NOT EXISTS data_artifacts_immutable BEFORE UPDATE ON data_artifacts
   BEGIN SELECT RAISE(ABORT, 'data artifacts are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS data_artifacts_kept BEFORE DELETE ON data_artifacts
+  BEGIN SELECT RAISE(ABORT, 'data artifacts are immutable'); END;
 CREATE TABLE IF NOT EXISTS snapshot_origins (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   snapshot_id INTEGER NOT NULL REFERENCES snapshots(id),

@@ -1,8 +1,8 @@
 # Dataset content retrieval (read only)
 
-Status: **provisional until Member 3 confirms it** against `extension/docs/SEQUENTIAL_DATA_CONTRACT.md`,
-which was not on any pushed branch when this was written. All additions are additive; existing responses keep
-their fields. Nothing is written to the mainframe. Tested with stand-ins only, not against a live mainframe.
+Status: Member 3 reports API compatibility and byte integrity against live Z Xplore (their environment; their
+contract document is not on a pushed branch). The tests in this repository use stand-ins only. All additions are
+additive; existing responses keep their fields. Nothing is written to the mainframe.
 
 ## Listing
 
@@ -97,6 +97,10 @@ dataset. A dataset without a reported dsorg is refused before any content reques
 
 `snapshot` is `null` only when every source is data. `created` is `true` if a snapshot or any artifact is new.
 The import is all or nothing.
+
+Artifacts cannot be changed or deleted. Access follows the rest of the API: the `VERISHIFT_API_TOKEN` when one
+is set, otherwise this machine only. There are no per-user accounts, so a project id separates data but is not
+an ownership check.
 
 - `GET /api/projects/{project_id}/data-artifacts` lists the artifacts (the objects above).
 - `GET /api/projects/{project_id}/data-artifacts/{artifact_id}` adds `content` (base64),

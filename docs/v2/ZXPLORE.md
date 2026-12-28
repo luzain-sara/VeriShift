@@ -21,6 +21,21 @@ host is given by that name (checked with Python and Node; a wrong name is refuse
 2. Authority SHA-256, as first seen: `82:83:2A:8F:8F:53:B4:19:48:23:01:55:72:AA:2C:D6:C0:3A:06:52:83:26:56:0D:84:0A:F2:CF:FC:9E:12:74`. This is trust on first use; IBM has not confirmed it.
 3. Add to the hosts file (needs administrator): `204.90.115.200 S0W1.DAL-EBIS.IHOST.COM`
 
+## The certificate has no subject alternative name
+
+Checked without signing in, 2026-12-29:
+
+- Neither the server certificate (`CN=S0W1.DAL-EBIS.IHOST.COM`, SHA-256
+  `97:46:1C:B2:95:D2:6A:7D:2C:18:33:1D:48:78:A7:3E:22:F6:84:E2:11:27:EE:83:39:B8:6A:1E:80:D7:83:B2`) nor its
+  authority has any X.509 extension, so there is no SAN at all.
+- A host name therefore matches only through the old Common Name fallback. Python 3.11 (OpenSSL 3.0.13, the
+  default context) and Node 24 both use it and accept that name. With Python's fallback turned off
+  (`hostname_checks_common_name = False`) the same handshake fails with a host name mismatch.
+- The IP address is rejected, and so is another name. Clients must use the certificate's name.
+- Implication: verification is still on, but it depends on behaviour that current standards (RFC 9525) no
+  longer allow and that another client may not have. It says nothing about who issued the certificate:
+  that still rests on the unconfirmed authority fingerprint above.
+
 ## Connect through the backend
 
 Direct connector (set the password yourself; never in chat or git):

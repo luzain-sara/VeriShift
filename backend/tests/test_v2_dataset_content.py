@@ -1,12 +1,17 @@
 """Sequential and record-level retrieval against the fake z/OSMF. No mainframe is contacted."""
 import base64
 import hashlib
+import sqlite3
+import ssl
+import urllib.error
 
 import pytest
 
+from app import db
+from app.config import settings
 from app.projects import zosmf
 from tests.test_pipeline_runtime import api, gemini  # noqa: F401  (fixtures)
-from tests.test_v2_zosmf import code, server  # noqa: F401
+from tests.test_v2_zosmf import SECRET, code, server  # noqa: F401
 
 DATA = "IBMUSER.DEMO.DATA"
 # EBCDIC letters and blanks, NUL, CR, LF, packed decimal: none of it may change
@@ -118,3 +123,48 @@ def test_mixed_import_is_all_or_nothing(api, data):
     assert code(api.get(f"/api/projects/{project}/files")) == "snapshot_not_found"
     done = api.post(url, json={"sources": [source, {"dataset": DATA, "kind": "data"}]}).json()
     assert [f["path"] for f in done["files"]] == ["IBMUSER.DEMO.CBL/MAIN.cbl"] and len(done["data_artifacts"]) == 1
+
+
+@pytest.mark.parametrize("failure, expected", [
+    (urllib.error.HTTPError("u", 401, "no", {}, None), (502, "mainframe_auth_failed")),
+    (urllib.error.URLError(ssl.SSLError("untrusted")), (502, "mainframe_tls_failed")),
+    (urllib.error.URLError("refused"), (502, "mainframe_unreachable")),
+    (TimeoutError(), (504, "mainframe_timeout")),
+])
+def test_content_routes_report_connection_failures(api, data, failure, expected):
+    data.error = failure
+    for url in (URL, "/api/mainframe/datasets/IBMUSER.DEMO.CBL/members/MAIN/content"):
+        response = api.get(url)
+        assert (response.status_code, code(response)) == expected and SECRET not in response.text
+
+
+def test_a_missing_member_is_404(api, data, monkeypatch):
+    opened = data.open
+
+    def missing(request, ca_file):
+        if "(NOPE)" in request.full_url:
+            raise urllib.error.HTTPError(request.full_url, 404, "no", {}, None)
+        return opened(request, ca_file)
+
+    monkeypatch.setattr(zosmf, "open_url", missing)
+    response = api.get("/api/mainframe/datasets/IBMUSER.DEMO.CBL/members/NOPE/content")
+    assert (response.status_code, code(response)) == (404, "mainframe_not_found")
+
+
+def test_stored_artifacts_need_the_token_survive_migration_and_cannot_change(api, data, monkeypatch):
+    project = api.post("/api/projects", json={"name": "d"}).json()["id"]
+    taken = api.post(f"/api/projects/{project}/import-zosmf", json={"sources": [{"dataset": DATA, "kind": "data"}]})
+    url = f"/api/projects/{project}/data-artifacts/{taken.json()['data_artifacts'][0]['id']}"
+    db.init_db()  # a restart migrates the same database again
+    assert decoded(api.get(url).json()) == b"".join(RECORDS)
+    with db.connect() as c:
+        stored, kind, digest = c.execute(
+            "SELECT content, typeof(content), sha256 FROM data_artifacts").fetchone()
+    assert (stored, kind, digest) == (b"".join(RECORDS), "blob", hashlib.sha256(b"".join(RECORDS)).hexdigest())
+    for statement in ("UPDATE data_artifacts SET content = x'00'", "DELETE FROM data_artifacts"):
+        with pytest.raises(sqlite3.IntegrityError), db.connect() as c:
+            c.execute(statement)
+    monkeypatch.setattr(settings, "api_token", "t" * 32)
+    for headers in ({}, {"Authorization": "Bearer wrong"}):
+        assert api.get(url, headers=headers).status_code == 401
+    assert api.get(url, headers={"Authorization": f"Bearer {'t' * 32}"}).status_code == 200
