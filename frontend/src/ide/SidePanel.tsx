@@ -144,11 +144,11 @@ function Verification() {
     for (const t of run.test_cases ?? []) {
       const verdict = heard.current[t.id] as keyof typeof VERDICTS | undefined;
       const state = verdict && caseState(verdict);
-      put(t.id, { name: state === "not_executed" ? `${t.id}: ${STATE_LABELS[state]}` : t.id,
+      put(t.id, { name: state === "not_executed" ? `${t.id}: ${STATE_LABELS[state]}` : !state && t.id !== next ? `${t.id}: ${STATE_LABELS.pending}` : t.id,
         status: state ? WIDGET[state] : t.id === next ? "running" : "pending",
         error: state === "mismatch" || state === "error" ? { message: VERDICTS[verdict!].label } : undefined });
     }
-  } else for (const { id, state, item } of caseStates(run)) put(id, { name: WIDGET[state] === "skip" ? `${id}: ${STATE_LABELS[state]}` : id, status: WIDGET[state],
+  } else for (const { id, state, item } of caseStates(run)) put(id, { name: WIDGET[state] === "skip" || state === "pending" ? `${id}: ${STATE_LABELS[state]}` : id, status: WIDGET[state],
     error: item && behaved(item) ? { message: VERDICTS[item.verdict].label, expected: item.cobol.stdout, received: item.python.stdout } : undefined });
   const unrun = report ? caseStates(run).filter((c) => WIDGET[c.state] === "skip" || c.state === "pending").length : 0;
   const suites: TestSuite[] = [...groups].map(([name, tests]) => ({ id: name, name, tests }));

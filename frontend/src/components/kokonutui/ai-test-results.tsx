@@ -211,6 +211,9 @@ export default function AITestResults({
   } else if (failed > 0) {
     state = "failed";
     headerStatus = "fail";
+  } else if (skipped > 0) {
+    state = "incomplete";
+    headerStatus = "skip";
   }
 
   return (
@@ -265,7 +268,7 @@ export default function AITestResults({
             ms={ms}
             onRerun={rerun}
             running={running}
-            total={slots}
+            total={running ? slots : slots - skipped}
           />
         </div>
         <p aria-live="polite" className="sr-only">

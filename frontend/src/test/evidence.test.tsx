@@ -1,4 +1,6 @@
+import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import AITestResults from "../components/kokonutui/ai-test-results";
 import type { CaseComparison, EvidenceView, Run } from "../api/types";
 import { caseState, caseStates, describeStates, outcome } from "../lib/runState";
 import { approval, findings, status } from "../lib/view";
@@ -50,5 +52,13 @@ describe("what happened to each case", () => {
   it("keeps approval blocked when the server says verification is incomplete", () => {
     const view = { stale: false, candidate_sha256: "a", trust: { approval_eligible: false, approval_blockers: ["2 cases were not executed."], evidence_revision: "r" } } as unknown as EvidenceView;
     expect(approval(run(["infra_error"], { status: "failed" }), view, false)).toEqual({ ready: null, blockers: ["2 cases were not executed."] });
+  });
+});
+
+describe("results widget", () => {
+  it("does not show a pass or claim tests ran when nothing was executed", () => {
+    const { container } = render(<AITestResults suites={[{ id: "s", name: "s", tests: [{ name: "T1: Not executed", status: "skip" }] }]} />);
+    expect(container.querySelector("[data-state]")).toHaveAttribute("data-state", "incomplete");
+    expect(container).toHaveTextContent("Ran 0 tests");
   });
 });

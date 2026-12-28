@@ -7,7 +7,7 @@ import { useRuleCases, type StageRule } from "../lib/analysis";
 import { AddCase, Proposals, Repair } from "../ide/SidePanel";
 import { go } from "../nav";
 import { gapRows, mutationOf, percent } from "../lib/evidence";
-import { behaved, verificationOf } from "../lib/runState";
+import { behaved, uncovered, verificationOf } from "../lib/runState";
 import { useGoto } from "../ide/useGoto";
 import "../styles/assurance.css";
 
@@ -103,7 +103,7 @@ export function Assurance() {
             <button key={id} aria-pressed={group === id} onClick={() => setGroup(id)}>{label} ({n})</button>)}
         </div>
         <ul>
-          <li><button aria-current={!chosen} onClick={() => pick(ALL)}><b>All cases</b><span>{results.length} compared</span></button></li>
+          <li><button aria-current={!chosen} onClick={() => pick(ALL)}><b>All cases</b><span>{results.filter((x) => x.verdict !== "infra_error").length} compared</span></button></li>
           {listed.map((r) => (
             <li key={r.id}><button aria-current={chosen?.id === r.id} onClick={() => pick(r.id)}>
               <b>{r.label}</b>{chosen?.id === r.id && <span className="as-active">Active selection</span>}<span>{r.title}</span><small>{badge(r.id)}</small>
@@ -123,7 +123,7 @@ export function Assurance() {
           <div>
             <h1>{title}</h1>
             {chosen && !linked.length && <p className="note">No test case is linked to this rule, so all cases are shown.</p>}
-            <p><span className={`as-chip ${bad.length ? "bad" : unrun ? "warn" : cases.length ? "ok" : ""}`}>{bad.length} Mismatches (differ)</span> {cases.length} test cases total{unrun > 0 && `, ${unrun} not executed`}
+            <p><span className={`as-chip ${bad.length ? "bad" : unrun ? "warn" : cases.length ? "ok" : ""}`}>{bad.length} Mismatches (differ)</span> {cases.length} test cases total{unrun > 0 && `, ${unrun} not executed`}{v && uncovered(run, v).length > 0 && `, ${uncovered(run, v).length} skipped`}
               {v && ` · Last run: ${v.execution_mode === "docker" ? "Docker" : "Mock, nothing was executed"}`}{s.view && !s.view.trust.server_generated && " · not produced by this server"}</p>
           </div>
           <div className="as-actions">
