@@ -25,6 +25,20 @@ export class RunSourceProvider implements vscode.TextDocumentContentProvider {
             return this.apiClient.projects.ussFile(uri.path.slice('/uss'.length));
         }
 
+        // Why a program has no Python yet.
+        if (uri.path.startsWith('/note/')) {
+            return uri.query;
+        }
+        // Named after the program, so the tab says loanint.py.
+        const candidate = /^\/candidate\/(\d+)\/[^/]+\.py$/.exec(uri.path);
+        if (candidate) {
+            const run = await this.apiClient.getRun(Number(candidate[1]));
+            if (!run.python_source) {
+                throw new Error(`Run ${run.id} has no Python candidate yet.`);
+            }
+            return run.python_source;
+        }
+
         const file = /^\/project\/(\d+)\/(\d+)\/(.+)$/.exec(uri.path);
         if (file) {
             return this.apiClient.projects.file(

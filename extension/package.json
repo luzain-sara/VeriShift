@@ -270,6 +270,12 @@
         "title": "Import COBOL Program",
         "category": "VeriShift",
         "icon": "$(new-file)"
+      },
+      {
+        "command": "verishift.openPair",
+        "title": "Open COBOL and Python Side by Side",
+        "category": "VeriShift",
+        "icon": "$(split-horizontal)"
       }
     ],
     "menus": {
@@ -330,6 +336,11 @@
           "command": "verishift.runCobol",
           "when": "resourceScheme == file && resourceExtname =~ /^\\.(cbl|cob|cobol)$/i",
           "group": "verishift@3"
+        },
+        {
+          "command": "verishift.openPair",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.(cbl|cob|cobol)$/i",
+          "group": "verishift@0"
         }
       ],
       "editor/context": [
@@ -354,6 +365,11 @@
           "command": "verishift.runCobol",
           "when": "resourceScheme == file && resourceExtname =~ /^\\.(cbl|cob|cobol)$/i",
           "group": "navigation@2"
+        },
+        {
+          "command": "verishift.openPair",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.(cbl|cob|cobol)$/i",
+          "group": "navigation@0"
         }
       ],
       "view/item/context": [

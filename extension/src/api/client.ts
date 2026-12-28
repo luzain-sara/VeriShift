@@ -142,6 +142,11 @@ export class VeriShiftApiClient {
             `/api/runs/${id}/test-proposals`) as TestProposals;
     }
 
+    /** Translates a run that has no Python, without executing anything. */
+    async translate(id: number): Promise<void> {
+        await this.request(`/api/runs/${id}/translate`, { verify: false });
+    }
+
     /** Verifies the current Python again. Only newer backends have this. */
     async reverify(id: number, candidateSha256: string): Promise<void> {
         await this.request(`/api/runs/${id}/reverify`,

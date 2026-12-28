@@ -8,6 +8,7 @@ import {
     registerModernizeModule
 } from './commands/modernize';
 import { registerDeployment } from './commands/deployment';
+import { ProgramPairs, registerPair } from './commands/pair';
 import { registerImport } from './commands/importCobol';
 import { registerLocal } from './commands/local';
 import { registerMainframe } from './commands/mainframe';
@@ -31,6 +32,8 @@ export function activate(context: vscode.ExtensionContext): void {
     const documents = new RunSourceProvider(apiClient);
     const commands = new CommandContext(
         apiClient, runsProvider, documents, context.globalState);
+
+    const pairs = new ProgramPairs(commands, context.workspaceState);
 
     const projects = new ProjectsProvider(apiClient.projects);
 
@@ -113,7 +116,8 @@ export function activate(context: vscode.ExtensionContext): void {
         openPageCommand,
         openPickedRun('verishift.compare', 'compare'),
         openPickedRun('verishift.viewEvidence', 'evidence'),
-        registerModernize(commands),
+        registerModernize(commands, pairs),
+        ...registerPair(commands, pairs),
         registerModernizeModule(commands),
         ...registerProjects(commands, projects),
         ...registerMainframe(commands, projects, mainframe),

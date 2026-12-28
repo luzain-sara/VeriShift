@@ -48,7 +48,10 @@ const message = async (
 
 const fake = {
     TabInputText: class {},
-    Uri: { from: (parts: unknown) => parts },
+    Uri: class {
+        static from = (parts: unknown) => parts;
+        static file = (fsPath: string) => ({ scheme: 'file', fsPath });
+    },
     ViewColumn: { One: 1, Two: 2 },
     commands: {
         executeCommand: async () => undefined,

@@ -1,0 +1,104 @@
+// All runs and Python here are MOCK DATA.
+import { commandFor, script } from './fakeVscode';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
+import { test } from 'node:test';
+import { CommandContext } from '../commands/context';
+import { ProgramPairs } from '../commands/pair';
+
+const vscode = require('vscode');
+const shown: any[] = [];
+vscode.window.showTextDocument =
+    async (uri: any, options: any) => { shown.push([uri, options]); };
+vscode.window.setStatusBarMessage = () => {};
+
+function program(folder: string, name: string, extra = '') {
+    const file = path.join(folder, `${name}.cbl`);
+    writeFileSync(file, `       PROGRAM-ID. ${name}.\n${extra}`);
+    return file;
+}
+
+function setUp() {
+    const folder = mkdtempSync(path.join(tmpdir(), 'verishift-'));
+    const runs = new Map<number, any>();
+    const saved = new Map<string, unknown>();
+    const memory = {
+        get: (key: string, fallback: unknown) => saved.get(key) ?? fallback,
+        update: async (key: string, value: unknown) => { saved.set(key, value); }
+    };
+    const context = new CommandContext({
+        baseUrl: 'http://mock.invalid',
+        getRun: async (id: number) => runs.get(id)
+    } as any, {} as any, { refreshOpenDocuments() {} } as any, {} as any);
+    const pairs = () => new ProgramPairs(context, memory as any);
+    const run = (id: number, python: string | null, createdAt = 'then') => {
+        const value = {
+            id, created_at: createdAt, status: 'completed',
+            python_source: python, cobol_source: 'x'
+        };
+        runs.set(id, value);
+        return value as any;
+    };
+    return { folder, pairs, run };
+}
+
+test('each program opens only its own Python, also after a restart',
+    async () => {
+        const { folder, pairs, run } = setUp();
+        const loan = program(folder, 'LOANINT');
+        const post = program(folder, 'ACCTPOST');
+        const first = pairs();
+        await first.remember(loan, run(1, 'print(1)'));
+        await first.remember(post, run(2, 'print(2)'));
+
+        const again = pairs(); // as after reopening VS Code
+        shown.length = 0;
+        await again.open(loan);
+
+        assert.equal(shown[0][0].fsPath, loan);
+        assert.equal(shown[0][1].viewColumn, 1);
+        assert.equal(shown[1][0].path, '/candidate/1/loanint.py');
+        assert.equal(shown[1][1].viewColumn, 2);
+        const found = await again.candidate(post);
+        assert.ok('python' in found && found.python === 'print(2)');
+    });
+
+test('no Python is shown when it cannot be trusted to match', async () => {
+    const { folder, pairs, run } = setUp();
+    const loan = program(folder, 'LOANINT', '       COPY RATES.\n');
+    writeFileSync(path.join(folder, 'RATES.cpy'), '       01 R PIC 9.\n');
+    const store = pairs();
+    const reason = async () => {
+        const found = await store.candidate(loan);
+        return 'reason' in found ? found.reason : '';
+    };
+
+    assert.match(await reason(), /not been modernized/);
+    await store.remember(loan, run(1, null));
+    assert.match(await reason(), /no Python yet/);
+    run(1, 'print(1)');
+    writeFileSync(path.join(folder, 'RATES.cpy'), '       01 R PIC 99.\n');
+    assert.match(await reason(), /changed after run 1/);
+    await store.remember(loan, run(1, 'print(1)'));
+    run(1, 'print("other")', 'later'); // another run got the same number
+    assert.match(await reason(), /not been modernized/);
+
+    shown.length = 0;
+    await store.open(loan);
+    assert.match(shown[1][0].path, /^\/note\//);
+});
+
+test('opening the pair refuses a file that is not COBOL', async () => {
+    const messages = script([]);
+    const { registerPair } = require('../commands/pair');
+    vscode.window.onDidChangeActiveTextEditor = () => ({ dispose() {} });
+    const context = new CommandContext({} as any,
+        { onDidChangeTreeData: () => ({ dispose() {} }) } as any,
+        {} as any, {} as any);
+    vscode.window.activeTextEditor = undefined;
+    registerPair(context, {} as any);
+    await commandFor('verishift.openPair')();
+    assert.match(messages.join(), /\.cbl/);
+});
