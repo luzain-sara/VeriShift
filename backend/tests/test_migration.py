@@ -53,7 +53,7 @@ def test_existing_session1_database_file_migrates(tmp_path, monkeypatch):
     before = sqlite3.connect(dst)
     cols_before = {r[1] for r in before.execute("PRAGMA table_info(runs)")}
     n_runs = before.execute("SELECT count(*) FROM runs").fetchone()[0]
-    n_rev = before.execute("SELECT count(*) FROM reviews").fetchone()[0]
+    reviews = before.execute("SELECT id, run_id, reviewer, decision, comment FROM reviews ORDER BY id").fetchall()
     before.close()
     monkeypatch.setattr(settings, "db_path", dst)
     db.init_db()
@@ -61,4 +61,7 @@ def test_existing_session1_database_file_migrates(tmp_path, monkeypatch):
         cols = {r[1] for r in conn.execute("PRAGMA table_info(runs)")}
         assert set(db.V1_COLUMNS) <= cols and cols_before <= cols
         assert conn.execute("SELECT count(*) FROM runs").fetchone()[0] == n_runs
-        assert conn.execute("SELECT count(*) FROM reviews").fetchone()[0] == n_rev
+        after = [tuple(r) for r in conn.execute("SELECT id, run_id, reviewer, decision, comment FROM reviews ORDER BY id")]
+    assert after[:len(reviews)] == reviews  # no recorded decision is changed or lost
+    # approvals made before evidence was sealed are retired by an added system entry, never edited
+    assert all(r[2] == "verishift" and r[3] == "needs_changes" for r in after[len(reviews):])
