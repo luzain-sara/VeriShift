@@ -1,0 +1,999 @@
+{
+ "candidate_sha256": "03ae634e4cbf1e6cbc226ddd9b79cf7236c29f92b859a1003a1a32a12fbceaf0",
+ "complete": true,
+ "extended_operators": true,
+ "score_before": {
+  "killed": 15,
+  "survived": 7,
+  "timeout": 0,
+  "invalid": 0,
+  "suspected_equivalent": 0,
+  "total": 22,
+  "score": 0.6818181818181818,
+  "rule_linked": {
+   "killed": 12,
+   "survived": 7,
+   "timeout": 0,
+   "invalid": 0,
+   "suspected_equivalent": 0,
+   "total": 19,
+   "score": 0.631578947368421
+  }
+ },
+ "score_after": {
+  "killed": 15,
+  "survived": 7,
+  "timeout": 0,
+  "invalid": 0,
+  "suspected_equivalent": 0,
+  "total": 22,
+  "score": 0.6818181818181818,
+  "rule_linked": {
+   "killed": 12,
+   "survived": 7,
+   "timeout": 0,
+   "invalid": 0,
+   "suspected_equivalent": 0,
+   "total": 19,
+   "score": 0.631578947368421
+  }
+ },
+ "programs": [
+  {
+   "program": "ACCTEXT",
+   "steps": [
+    "DLYEXTR.EXTRACT"
+   ],
+   "tests": 4,
+   "skipped": [],
+   "notes": [
+    "Mutation analysis: planned=6 evaluated=6 killed=3 survived=3 timeout=0 invalid_compile=0 invalid_runtime=0 inconclusive=0 untested=0 not_rescored=0.",
+    "ACCTEXT:RULE-002: no selected supported mutation under this operator/site budget; no rule coverage inferred.",
+    "M-960cdee681008ddb: source-linked business-rule association unavailable"
+   ],
+   "status": "scored",
+   "completeness": {
+    "complete": true,
+    "limit_reached": false,
+    "planned": 6,
+    "evaluated": 6,
+    "killed": 3,
+    "survived": 3,
+    "timeout": 0,
+    "invalid": 0,
+    "inconclusive": 0,
+    "untested": 0,
+    "not_rescored": 0,
+    "score_denominator": 6
+   },
+   "before": {
+    "killed": 3,
+    "survived": 3,
+    "timeout": 0,
+    "invalid": 0,
+    "suspected_equivalent": 0,
+    "total": 6,
+    "score": 0.5,
+    "rule_linked": {
+     "killed": 2,
+     "survived": 3,
+     "timeout": 0,
+     "invalid": 0,
+     "suspected_equivalent": 0,
+     "total": 5,
+     "score": 0.4
+    }
+   },
+   "after": {
+    "killed": 3,
+    "survived": 3,
+    "timeout": 0,
+    "invalid": 0,
+    "suspected_equivalent": 0,
+    "total": 6,
+    "score": 0.5,
+    "rule_linked": {
+     "killed": 2,
+     "survived": 3,
+     "timeout": 0,
+     "invalid": 0,
+     "suspected_equivalent": 0,
+     "total": 5,
+     "score": 0.4
+    }
+   }
+  },
+  {
+   "program": "ACCTINT",
+   "steps": [
+    "DLYINT.INTEREST"
+   ],
+   "tests": 4,
+   "skipped": [],
+   "notes": [
+    "Mutation analysis: planned=11 evaluated=11 killed=8 survived=3 timeout=0 invalid_compile=0 invalid_runtime=0 inconclusive=0 untested=0 not_rescored=0.",
+    "ACCTINT:FILE_IO: no selected supported mutation under this operator/site budget; no rule coverage inferred.",
+    "M-f127edfebd0cfe9f: source-linked business-rule association unavailable"
+   ],
+   "status": "scored",
+   "completeness": {
+    "complete": true,
+    "limit_reached": false,
+    "planned": 11,
+    "evaluated": 11,
+    "killed": 8,
+    "survived": 3,
+    "timeout": 0,
+    "invalid": 0,
+    "inconclusive": 0,
+    "untested": 0,
+    "not_rescored": 0,
+    "score_denominator": 11
+   },
+   "before": {
+    "killed": 8,
+    "survived": 3,
+    "timeout": 0,
+    "invalid": 0,
+    "suspected_equivalent": 0,
+    "total": 11,
+    "score": 0.7272727272727273,
+    "rule_linked": {
+     "killed": 7,
+     "survived": 3,
+     "timeout": 0,
+     "invalid": 0,
+     "suspected_equivalent": 0,
+     "total": 10,
+     "score": 0.7
+    }
+   },
+   "after": {
+    "killed": 8,
+    "survived": 3,
+    "timeout": 0,
+    "invalid": 0,
+    "suspected_equivalent": 0,
+    "total": 11,
+    "score": 0.7272727272727273,
+    "rule_linked": {
+     "killed": 7,
+     "survived": 3,
+     "timeout": 0,
+     "invalid": 0,
+     "suspected_equivalent": 0,
+     "total": 10,
+     "score": 0.7
+    }
+   }
+  },
+  {
+   "program": "ACCTRPT",
+   "steps": [
+    "DLYRPT.REPORT"
+   ],
+   "tests": 4,
+   "skipped": [],
+   "notes": [
+    "Mutation analysis: planned=5 evaluated=5 killed=4 survived=1 timeout=0 invalid_compile=0 invalid_runtime=0 inconclusive=0 untested=0 not_rescored=0.",
+    "ACCTRPT:accumulation: no selected supported mutation under this operator/site budget; no rule coverage inferred.",
+    "ACCTRPT:display_logic: no selected supported mutation under this operator/site budget; no rule coverage inferred.",
+    "ACCTRPT:stop_run: no selected supported mutation under this operator/site budget; no rule coverage inferred.",
+    "M-b7fc723b177dadc1: source-linked business-rule association unavailable"
+   ],
+   "status": "scored",
+   "completeness": {
+    "complete": true,
+    "limit_reached": false,
+    "planned": 5,
+    "evaluated": 5,
+    "killed": 4,
+    "survived": 1,
+    "timeout": 0,
+    "invalid": 0,
+    "inconclusive": 0,
+    "untested": 0,
+    "not_rescored": 0,
+    "score_denominator": 5
+   },
+   "before": {
+    "killed": 4,
+    "survived": 1,
+    "timeout": 0,
+    "invalid": 0,
+    "suspected_equivalent": 0,
+    "total": 5,
+    "score": 0.8,
+    "rule_linked": {
+     "killed": 3,
+     "survived": 1,
+     "timeout": 0,
+     "invalid": 0,
+     "suspected_equivalent": 0,
+     "total": 4,
+     "score": 0.75
+    }
+   },
+   "after": {
+    "killed": 4,
+    "survived": 1,
+    "timeout": 0,
+    "invalid": 0,
+    "suspected_equivalent": 0,
+    "total": 5,
+    "score": 0.8,
+    "rule_linked": {
+     "killed": 3,
+     "survived": 1,
+     "timeout": 0,
+     "invalid": 0,
+     "suspected_equivalent": 0,
+     "total": 4,
+     "score": 0.75
+    }
+   }
+  }
+ ],
+ "mutants": [
+  {
+   "id": "ACCTEXT:M-77f74610f2374227",
+   "program": "ACCTEXT",
+   "jobs": [
+    "DLYEXTR"
+   ],
+   "steps": [
+    "DLYEXTR.EXTRACT"
+   ],
+   "line": 15,
+   "description": "== -> !=",
+   "operator": "comparison_boundary",
+   "status": "killed",
+   "killed_by": [
+    "fixture@DLYEXTR.EXTRACT",
+    "rate-boundary@DLYEXTR.EXTRACT",
+    "rounding@DLYEXTR.EXTRACT"
+   ],
+   "rule_ids": [
+    "ACCTEXT:RULE-001"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTEXT.cbl",
+     "start_line": 23,
+     "end_line": 31
+    }
+   ]
+  },
+  {
+   "id": "ACCTEXT:M-4393778a0b092877",
+   "program": "ACCTEXT",
+   "jobs": [
+    "DLYEXTR"
+   ],
+   "steps": [
+    "DLYEXTR.EXTRACT"
+   ],
+   "line": 22,
+   "description": "< -> <=",
+   "operator": "comparison_boundary",
+   "status": "survived",
+   "killed_by": [],
+   "rule_ids": [
+    "ACCTEXT:RULE-001"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTEXT.cbl",
+     "start_line": 23,
+     "end_line": 31
+    }
+   ]
+  },
+  {
+   "id": "ACCTEXT:M-0ca84785ce4dd352",
+   "program": "ACCTEXT",
+   "jobs": [
+    "DLYEXTR"
+   ],
+   "steps": [
+    "DLYEXTR.EXTRACT"
+   ],
+   "line": 29,
+   "description": "== -> !=",
+   "operator": "comparison_boundary",
+   "status": "killed",
+   "killed_by": [
+    "fixture@DLYEXTR.EXTRACT",
+    "rate-boundary@DLYEXTR.EXTRACT",
+    "rounding@DLYEXTR.EXTRACT",
+    "no-active@DLYEXTR.EXTRACT"
+   ],
+   "rule_ids": [
+    "ACCTEXT:RULE-001"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTEXT.cbl",
+     "start_line": 23,
+     "end_line": 31
+    }
+   ]
+  },
+  {
+   "id": "ACCTEXT:M-a98254e028e9ae81",
+   "program": "ACCTEXT",
+   "jobs": [
+    "DLYEXTR"
+   ],
+   "steps": [
+    "DLYEXTR.EXTRACT"
+   ],
+   "line": 22,
+   "description": "threshold 13 -> 12",
+   "operator": "threshold_minus_one",
+   "status": "survived",
+   "killed_by": [],
+   "rule_ids": [
+    "ACCTEXT:RULE-001"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTEXT.cbl",
+     "start_line": 23,
+     "end_line": 31
+    }
+   ]
+  },
+  {
+   "id": "ACCTEXT:M-22a78cfcdc594aa0",
+   "program": "ACCTEXT",
+   "jobs": [
+    "DLYEXTR"
+   ],
+   "steps": [
+    "DLYEXTR.EXTRACT"
+   ],
+   "line": 22,
+   "description": "threshold 13 -> 14",
+   "operator": "threshold_plus_one",
+   "status": "survived",
+   "killed_by": [],
+   "rule_ids": [
+    "ACCTEXT:RULE-001"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTEXT.cbl",
+     "start_line": 23,
+     "end_line": 31
+    }
+   ]
+  },
+  {
+   "id": "ACCTEXT:M-960cdee681008ddb",
+   "program": "ACCTEXT",
+   "jobs": [
+    "DLYEXTR"
+   ],
+   "steps": [
+    "DLYEXTR.EXTRACT"
+   ],
+   "line": 39,
+   "description": "== -> !=",
+   "operator": "comparison_boundary",
+   "status": "killed",
+   "killed_by": [
+    "fixture@DLYEXTR.EXTRACT",
+    "rate-boundary@DLYEXTR.EXTRACT",
+    "rounding@DLYEXTR.EXTRACT",
+    "no-active@DLYEXTR.EXTRACT"
+   ],
+   "rule_ids": [],
+   "source_refs": []
+  },
+  {
+   "id": "ACCTINT:M-5e6845735e14dc98",
+   "program": "ACCTINT",
+   "jobs": [
+    "DLYINT"
+   ],
+   "steps": [
+    "DLYINT.INTEREST"
+   ],
+   "line": 25,
+   "description": "threshold 10000 -> 10001",
+   "operator": "threshold_plus_one",
+   "status": "killed",
+   "killed_by": [
+    "rate-boundary@DLYINT.INTEREST"
+   ],
+   "rule_ids": [
+    "ACCTINT:INTEREST_CALCULATION"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTINT.cbl",
+     "start_line": 28,
+     "end_line": 34
+    }
+   ]
+  },
+  {
+   "id": "ACCTINT:M-7cb630c8b22d1b18",
+   "program": "ACCTINT",
+   "jobs": [
+    "DLYINT"
+   ],
+   "steps": [
+    "DLYINT.INTEREST"
+   ],
+   "line": 25,
+   "description": "threshold 10000 -> 9999",
+   "operator": "threshold_minus_one",
+   "status": "killed",
+   "killed_by": [
+    "fixture@DLYINT.INTEREST",
+    "rate-boundary@DLYINT.INTEREST",
+    "rounding@DLYINT.INTEREST"
+   ],
+   "rule_ids": [
+    "ACCTINT:INTEREST_CALCULATION"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTINT.cbl",
+     "start_line": 28,
+     "end_line": 34
+    }
+   ]
+  },
+  {
+   "id": "ACCTINT:M-f127edfebd0cfe9f",
+   "program": "ACCTINT",
+   "jobs": [
+    "DLYINT"
+   ],
+   "steps": [
+    "DLYINT.INTEREST"
+   ],
+   "line": 41,
+   "description": "== -> !=",
+   "operator": "comparison_boundary",
+   "status": "killed",
+   "killed_by": [
+    "fixture@DLYINT.INTEREST",
+    "rate-boundary@DLYINT.INTEREST",
+    "rounding@DLYINT.INTEREST",
+    "no-active@DLYINT.INTEREST"
+   ],
+   "rule_ids": [],
+   "source_refs": []
+  },
+  {
+   "id": "ACCTINT:M-ab39b6ceb95ad650",
+   "program": "ACCTINT",
+   "jobs": [
+    "DLYINT"
+   ],
+   "steps": [
+    "DLYINT.INTEREST"
+   ],
+   "line": 26,
+   "description": "* -> /",
+   "operator": "arithmetic_operator",
+   "status": "killed",
+   "killed_by": [
+    "fixture@DLYINT.INTEREST",
+    "rate-boundary@DLYINT.INTEREST",
+    "rounding@DLYINT.INTEREST"
+   ],
+   "rule_ids": [
+    "ACCTINT:INTEREST_CALCULATION"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTINT.cbl",
+     "start_line": 28,
+     "end_line": 34
+    }
+   ]
+  },
+  {
+   "id": "ACCTINT:M-d5d2da93db3315e0",
+   "program": "ACCTINT",
+   "jobs": [
+    "DLYINT"
+   ],
+   "steps": [
+    "DLYINT.INTEREST"
+   ],
+   "line": 27,
+   "description": "+ -> -",
+   "operator": "arithmetic_operator",
+   "status": "killed",
+   "killed_by": [
+    "fixture@DLYINT.INTEREST",
+    "rate-boundary@DLYINT.INTEREST",
+    "rounding@DLYINT.INTEREST"
+   ],
+   "rule_ids": [
+    "ACCTINT:INTEREST_CALCULATION"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTINT.cbl",
+     "start_line": 28,
+     "end_line": 34
+    }
+   ]
+  },
+  {
+   "id": "ACCTINT:M-66ee7e74322f423a",
+   "program": "ACCTINT",
+   "jobs": [
+    "DLYINT"
+   ],
+   "steps": [
+    "DLYINT.INTEREST"
+   ],
+   "line": 27,
+   "description": "ROUND_HALF_UP -> ROUND_DOWN",
+   "operator": "rounding_mode",
+   "status": "killed",
+   "killed_by": [
+    "rounding@DLYINT.INTEREST"
+   ],
+   "rule_ids": [
+    "ACCTINT:INTEREST_CALCULATION"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTINT.cbl",
+     "start_line": 28,
+     "end_line": 34
+    }
+   ]
+  },
+  {
+   "id": "ACCTINT:M-c21bd1983b8ca243",
+   "program": "ACCTINT",
+   "jobs": [
+    "DLYINT"
+   ],
+   "steps": [
+    "DLYINT.INTEREST"
+   ],
+   "line": 29,
+   "description": "* -> /",
+   "operator": "arithmetic_operator",
+   "status": "killed",
+   "killed_by": [
+    "fixture@DLYINT.INTEREST",
+    "rate-boundary@DLYINT.INTEREST"
+   ],
+   "rule_ids": [
+    "ACCTINT:INTEREST_CALCULATION"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTINT.cbl",
+     "start_line": 28,
+     "end_line": 34
+    }
+   ]
+  },
+  {
+   "id": "ACCTINT:M-880799972df99e50",
+   "program": "ACCTINT",
+   "jobs": [
+    "DLYINT"
+   ],
+   "steps": [
+    "DLYINT.INTEREST"
+   ],
+   "line": 30,
+   "description": "+ -> -",
+   "operator": "arithmetic_operator",
+   "status": "killed",
+   "killed_by": [
+    "fixture@DLYINT.INTEREST",
+    "rate-boundary@DLYINT.INTEREST"
+   ],
+   "rule_ids": [
+    "ACCTINT:INTEREST_CALCULATION"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTINT.cbl",
+     "start_line": 28,
+     "end_line": 34
+    }
+   ]
+  },
+  {
+   "id": "ACCTINT:M-ba4937c940e1e79a",
+   "program": "ACCTINT",
+   "jobs": [
+    "DLYINT"
+   ],
+   "steps": [
+    "DLYINT.INTEREST"
+   ],
+   "line": 30,
+   "description": "ROUND_HALF_UP -> ROUND_DOWN",
+   "operator": "rounding_mode",
+   "status": "survived",
+   "killed_by": [],
+   "rule_ids": [
+    "ACCTINT:INTEREST_CALCULATION"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTINT.cbl",
+     "start_line": 28,
+     "end_line": 34
+    }
+   ]
+  },
+  {
+   "id": "ACCTINT:M-5583a2f00ec25beb",
+   "program": "ACCTINT",
+   "jobs": [
+    "DLYINT"
+   ],
+   "steps": [
+    "DLYINT.INTEREST"
+   ],
+   "line": 27,
+   "description": "ROUND_HALF_UP -> ROUND_HALF_EVEN",
+   "operator": "rounding_mode",
+   "status": "survived",
+   "killed_by": [],
+   "rule_ids": [
+    "ACCTINT:INTEREST_CALCULATION"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTINT.cbl",
+     "start_line": 28,
+     "end_line": 34
+    }
+   ]
+  },
+  {
+   "id": "ACCTINT:M-e61e22ff4f463f89",
+   "program": "ACCTINT",
+   "jobs": [
+    "DLYINT"
+   ],
+   "steps": [
+    "DLYINT.INTEREST"
+   ],
+   "line": 30,
+   "description": "ROUND_HALF_UP -> ROUND_HALF_EVEN",
+   "operator": "rounding_mode",
+   "status": "survived",
+   "killed_by": [],
+   "rule_ids": [
+    "ACCTINT:INTEREST_CALCULATION"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTINT.cbl",
+     "start_line": 28,
+     "end_line": 34
+    }
+   ]
+  },
+  {
+   "id": "ACCTRPT:M-58e2a0572dff9745",
+   "program": "ACCTRPT",
+   "jobs": [
+    "DLYRPT"
+   ],
+   "steps": [
+    "DLYRPT.REPORT"
+   ],
+   "line": 16,
+   "description": "< -> <=",
+   "operator": "comparison_boundary",
+   "status": "killed",
+   "killed_by": [
+    "fixture@DLYRPT.REPORT",
+    "rate-boundary@DLYRPT.REPORT",
+    "rounding@DLYRPT.REPORT"
+   ],
+   "rule_ids": [
+    "ACCTRPT:file_read"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTRPT.cbl",
+     "start_line": 20,
+     "end_line": 20
+    },
+    {
+     "path": "cobol/ACCTRPT.cbl",
+     "start_line": 22,
+     "end_line": 22
+    }
+   ]
+  },
+  {
+   "id": "ACCTRPT:M-532b553e78d3e905",
+   "program": "ACCTRPT",
+   "jobs": [
+    "DLYRPT"
+   ],
+   "steps": [
+    "DLYRPT.REPORT"
+   ],
+   "line": 16,
+   "description": "threshold 15 -> 14",
+   "operator": "threshold_minus_one",
+   "status": "survived",
+   "killed_by": [],
+   "rule_ids": [
+    "ACCTRPT:file_read"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTRPT.cbl",
+     "start_line": 20,
+     "end_line": 20
+    },
+    {
+     "path": "cobol/ACCTRPT.cbl",
+     "start_line": 22,
+     "end_line": 22
+    }
+   ]
+  },
+  {
+   "id": "ACCTRPT:M-8f2a3e41cdf6d604",
+   "program": "ACCTRPT",
+   "jobs": [
+    "DLYRPT"
+   ],
+   "steps": [
+    "DLYRPT.REPORT"
+   ],
+   "line": 16,
+   "description": "threshold 15 -> 16",
+   "operator": "threshold_plus_one",
+   "status": "killed",
+   "killed_by": [
+    "fixture@DLYRPT.REPORT",
+    "rate-boundary@DLYRPT.REPORT",
+    "rounding@DLYRPT.REPORT"
+   ],
+   "rule_ids": [
+    "ACCTRPT:file_read"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTRPT.cbl",
+     "start_line": 20,
+     "end_line": 20
+    },
+    {
+     "path": "cobol/ACCTRPT.cbl",
+     "start_line": 22,
+     "end_line": 22
+    }
+   ]
+  },
+  {
+   "id": "ACCTRPT:M-f3bf1ae069172801",
+   "program": "ACCTRPT",
+   "jobs": [
+    "DLYRPT"
+   ],
+   "steps": [
+    "DLYRPT.REPORT"
+   ],
+   "line": 10,
+   "description": "constant 0.00 -> 1.00",
+   "operator": "numeric_constant",
+   "status": "killed",
+   "killed_by": [
+    "fixture@DLYRPT.REPORT",
+    "rate-boundary@DLYRPT.REPORT",
+    "rounding@DLYRPT.REPORT",
+    "no-active@DLYRPT.REPORT"
+   ],
+   "rule_ids": [
+    "ACCTRPT:file_read"
+   ],
+   "source_refs": [
+    {
+     "path": "cobol/ACCTRPT.cbl",
+     "start_line": 20,
+     "end_line": 20
+    },
+    {
+     "path": "cobol/ACCTRPT.cbl",
+     "start_line": 22,
+     "end_line": 22
+    }
+   ]
+  },
+  {
+   "id": "ACCTRPT:M-b7fc723b177dadc1",
+   "program": "ACCTRPT",
+   "jobs": [
+    "DLYRPT"
+   ],
+   "steps": [
+    "DLYRPT.REPORT"
+   ],
+   "line": 31,
+   "description": "== -> !=",
+   "operator": "comparison_boundary",
+   "status": "killed",
+   "killed_by": [
+    "fixture@DLYRPT.REPORT",
+    "rate-boundary@DLYRPT.REPORT",
+    "rounding@DLYRPT.REPORT",
+    "no-active@DLYRPT.REPORT"
+   ],
+   "rule_ids": [],
+   "source_refs": []
+  }
+ ],
+ "behavioural_defects": [],
+ "inconclusive_checks": [],
+ "surviving_mutants": [
+  "ACCTEXT:M-4393778a0b092877",
+  "ACCTEXT:M-a98254e028e9ae81",
+  "ACCTEXT:M-22a78cfcdc594aa0",
+  "ACCTINT:M-ba4937c940e1e79a",
+  "ACCTINT:M-5583a2f00ec25beb",
+  "ACCTINT:M-e61e22ff4f463f89",
+  "ACCTRPT:M-532b553e78d3e905"
+ ],
+ "targeted_tests": [],
+ "boundary_inputs": [
+  {
+   "scenario": "boundary-1",
+   "why": "ACCTEXT line 31: ACCT-STATUS = 'A'",
+   "program": "ACCTEXT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-2",
+   "why": "ACCTEXT line 31: ACCT-STATUS = 'Z'",
+   "program": "ACCTEXT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-3",
+   "why": "ACCTINT line 34: ACCT-BALANCE = 10000",
+   "program": "ACCTEXT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-4",
+   "why": "ACCTINT line 34: ACCT-BALANCE = 10000.01",
+   "program": "ACCTEXT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-5",
+   "why": "ACCTINT line 34: ACCT-BALANCE = 9999.99",
+   "program": "ACCTEXT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-6",
+   "why": "ACCTINT line 34: ACCT-BALANCE = 0.01",
+   "program": "ACCTEXT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-7",
+   "why": "ACCTINT line 34: ACCT-BALANCE = 1",
+   "program": "ACCTEXT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-1",
+   "why": "ACCTEXT line 31: ACCT-STATUS = 'A'",
+   "program": "ACCTINT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-2",
+   "why": "ACCTEXT line 31: ACCT-STATUS = 'Z'",
+   "program": "ACCTINT",
+   "outcome": "duplicate",
+   "detail": ""
+  },
+  {
+   "scenario": "boundary-3",
+   "why": "ACCTINT line 34: ACCT-BALANCE = 10000",
+   "program": "ACCTINT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-4",
+   "why": "ACCTINT line 34: ACCT-BALANCE = 10000.01",
+   "program": "ACCTINT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-5",
+   "why": "ACCTINT line 34: ACCT-BALANCE = 9999.99",
+   "program": "ACCTINT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-6",
+   "why": "ACCTINT line 34: ACCT-BALANCE = 0.01",
+   "program": "ACCTINT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-7",
+   "why": "ACCTINT line 34: ACCT-BALANCE = 1",
+   "program": "ACCTINT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-1",
+   "why": "ACCTEXT line 31: ACCT-STATUS = 'A'",
+   "program": "ACCTRPT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-2",
+   "why": "ACCTEXT line 31: ACCT-STATUS = 'Z'",
+   "program": "ACCTRPT",
+   "outcome": "duplicate",
+   "detail": ""
+  },
+  {
+   "scenario": "boundary-3",
+   "why": "ACCTINT line 34: ACCT-BALANCE = 10000",
+   "program": "ACCTRPT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-4",
+   "why": "ACCTINT line 34: ACCT-BALANCE = 10000.01",
+   "program": "ACCTRPT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-5",
+   "why": "ACCTINT line 34: ACCT-BALANCE = 9999.99",
+   "program": "ACCTRPT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-6",
+   "why": "ACCTINT line 34: ACCT-BALANCE = 0.01",
+   "program": "ACCTRPT",
+   "outcome": "agreed"
+  },
+  {
+   "scenario": "boundary-7",
+   "why": "ACCTINT line 34: ACCT-BALANCE = 1",
+   "program": "ACCTRPT",
+   "outcome": "agreed"
+  }
+ ],
+ "provenance": {
+  "python": "recorded live Gemini translation (workflow-bank-batch-live.json); not regenerated",
+  "execution": "fresh Docker runs; original-side inputs from Member 2 run_workflow (commit 4c1a1c9)",
+  "tests": "deterministic boundary inputs; no model call",
+  "seconds": 216.2,
+  "suite": [
+   "fixture",
+   "rate-boundary",
+   "rounding",
+   "no-active"
+  ],
+  "boundary_inputs_proposed": 7
+ }
+}

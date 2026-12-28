@@ -81,3 +81,11 @@ and so is a truncated output. Evidence names the exact
 Sequential files only; DD names fixed in `ASSIGN`; at most 16 jobs and 12 programs; one creator per dataset.
 Return codes above 127 are unsupported (Linux exit
 codes wrap at 256, and 128 and above count as an abend). Files are UTF-8 text: EBCDIC, packed decimal and binary fields are not supported.
+
+## Assurance (mutation and targeted tests)
+
+`assure` in `backend/app/pipeline/workflow_assurance.py`; `run_original` is Member 2's runner for one scenario:
+`lambda s: run_workflow(candidate, s, "cobol", budget=Budget())`. It returns one JSON document for Studio:
+`score_before`, `score_after`, `mutants` (program, jobs, steps, rule ids, source references),
+`surviving_mutants` (weak tests), `behavioural_defects` (need repair), `targeted_tests` and `complete`.
+Example: `evidence/workflow-bank-batch-assurance.json`. No route serves it yet.
