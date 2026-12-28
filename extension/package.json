@@ -282,6 +282,12 @@
         "icon": "$(new-file)"
       },
       {
+        "command": "verishift.discoverJobs",
+        "title": "Discover JCL Jobs",
+        "category": "VeriShift",
+        "icon": "$(type-hierarchy)"
+      },
+      {
         "command": "verishift.openPair",
         "title": "Open COBOL and Python Side by Side",
         "category": "VeriShift",
@@ -290,6 +296,11 @@
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "verishift.discoverJobs",
+          "when": "view == verishift.datasets || view == verishift.projects",
+          "group": "navigation@0"
+        },
         {
           "command": "verishift.refreshRuns",
           "when": "view == verishift.runs",

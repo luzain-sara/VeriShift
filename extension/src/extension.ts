@@ -14,6 +14,7 @@ import { registerLocal } from './commands/local';
 import { registerMainframe } from './commands/mainframe';
 import { registerProjects } from './commands/projects';
 import { registerReview } from './commands/review';
+import { registerJobs } from './commands/jobs';
 import { registerAssurance } from './commands/assurance';
 import { registerWorkbench } from './commands/workbench';
 import { MainframeViews } from './views/MainframeProvider';
@@ -119,6 +120,7 @@ export function activate(context: vscode.ExtensionContext): void {
         registerModernize(commands, pairs),
         ...registerPair(commands, pairs),
         registerModernizeModule(commands, pairs),
+        registerJobs(commands),
         ...registerProjects(commands, projects, pairs),
         ...registerMainframe(commands, projects, mainframe),
         ...registerDeployment(commands, mainframe),

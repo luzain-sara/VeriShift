@@ -1,0 +1,163 @@
+{
+  "schema_version": "1",
+  "origin": "SAMPLE folder \"bank-batch\" (not read from a mainframe)",
+  "extracted_at": "2026-12-28T15:10:45.518Z",
+  "dependency_basis": "inferred from JCL dataset references; no scheduler definitions read",
+  "jobs": [
+    {
+      "name": "DLYEXTR",
+      "order": 1,
+      "jcl": "jcl/DLYEXTR.jcl",
+      "steps": [
+        {
+          "name": "EXTRACT",
+          "program": "ACCTEXT",
+          "procedure": null,
+          "dd": [
+            {
+              "name": "CUSTIN",
+              "dataset": "DEMO.BANK.CUSTOMER",
+              "disp": "SHR"
+            },
+            {
+              "name": "ACCTOUT",
+              "dataset": "DEMO.BANK.ACTIVE",
+              "disp": "NEW"
+            },
+            {
+              "name": "SYSOUT",
+              "dataset": null,
+              "disp": "NEW"
+            }
+          ]
+        }
+      ],
+      "programs": [
+        {
+          "name": "ACCTEXT",
+          "status": "found",
+          "source": "cobol/ACCTEXT.cbl",
+          "copybooks": [
+            {
+              "name": "ACCTREC",
+              "source": "copybooks/ACCTREC.cpy"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "DLYINT",
+      "order": 2,
+      "jcl": "jcl/DLYINT.jcl",
+      "steps": [
+        {
+          "name": "INTEREST",
+          "program": "ACCTINT",
+          "procedure": null,
+          "dd": [
+            {
+              "name": "ACCTIN",
+              "dataset": "DEMO.BANK.ACTIVE",
+              "disp": "SHR"
+            },
+            {
+              "name": "POSTOUT",
+              "dataset": "DEMO.BANK.POSTED",
+              "disp": "NEW"
+            },
+            {
+              "name": "SYSOUT",
+              "dataset": null,
+              "disp": "NEW"
+            }
+          ]
+        }
+      ],
+      "programs": [
+        {
+          "name": "ACCTINT",
+          "status": "found",
+          "source": "cobol/ACCTINT.cbl",
+          "copybooks": [
+            {
+              "name": "ACCTREC",
+              "source": "copybooks/ACCTREC.cpy"
+            },
+            {
+              "name": "RATES",
+              "source": "copybooks/RATES.cpy"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "DLYRPT",
+      "order": 3,
+      "jcl": "jcl/DLYRPT.jcl",
+      "steps": [
+        {
+          "name": "REPORT",
+          "program": "ACCTRPT",
+          "procedure": null,
+          "dd": [
+            {
+              "name": "POSTIN",
+              "dataset": "DEMO.BANK.POSTED",
+              "disp": "SHR"
+            },
+            {
+              "name": "SYSOUT",
+              "dataset": null,
+              "disp": "NEW"
+            }
+          ]
+        }
+      ],
+      "programs": [
+        {
+          "name": "ACCTRPT",
+          "status": "found",
+          "source": "cobol/ACCTRPT.cbl",
+          "copybooks": [
+            {
+              "name": "ACCTREC",
+              "source": "copybooks/ACCTREC.cpy"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "from": "DLYEXTR",
+      "to": "DLYINT",
+      "dataset": "DEMO.BANK.ACTIVE"
+    },
+    {
+      "from": "DLYINT",
+      "to": "DLYRPT",
+      "dataset": "DEMO.BANK.POSTED"
+    }
+  ],
+  "datasets": [
+    {
+      "name": "DEMO.BANK.CUSTOMER",
+      "role": "input",
+      "file": "data/DEMO.BANK.CUSTOMER.txt"
+    },
+    {
+      "name": "DEMO.BANK.ACTIVE",
+      "role": "intermediate",
+      "file": null
+    },
+    {
+      "name": "DEMO.BANK.POSTED",
+      "role": "intermediate",
+      "file": null
+    }
+  ],
+  "unresolved": []
+}

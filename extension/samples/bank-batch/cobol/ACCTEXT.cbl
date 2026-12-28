@@ -1,0 +1,33 @@
+      * SAMPLE program.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. ACCTEXT.
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT CUSTOMERS ASSIGN TO CUSTIN
+               ORGANIZATION IS LINE SEQUENTIAL.
+           SELECT ACTIVES ASSIGN TO ACCTOUT
+               ORGANIZATION IS LINE SEQUENTIAL.
+       DATA DIVISION.
+       FILE SECTION.
+       FD CUSTOMERS.
+       01 CUSTOMERS-LINE PIC X(15).
+       FD ACTIVES.
+       01 ACTIVES-LINE PIC X(15).
+       WORKING-STORAGE SECTION.
+           COPY ACCTREC.
+       01 END-FLAG         PIC X VALUE "N".
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           OPEN INPUT CUSTOMERS OUTPUT ACTIVES.
+           PERFORM UNTIL END-FLAG = "Y"
+               READ CUSTOMERS INTO ACCOUNT-RECORD
+                   AT END MOVE "Y" TO END-FLAG
+                   NOT AT END
+                       IF ACCT-STATUS = "A"
+                           WRITE ACTIVES-LINE FROM ACCOUNT-RECORD
+                       END-IF
+               END-READ
+           END-PERFORM.
+           CLOSE CUSTOMERS ACTIVES.
+           STOP RUN.
