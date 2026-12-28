@@ -36,6 +36,10 @@ export interface VerificationRun extends RunProgress {
     created_at: string;
     cobol_source: string;
     python_source?: string | null;
+    /** Set when the run was made from a project snapshot. */
+    project_id?: number | null;
+    snapshot_id?: number | null;
+    module_path?: string | null;
     test_cases?: TestCase[] | null;
     business_rules?: BusinessRule[] | null;
 }

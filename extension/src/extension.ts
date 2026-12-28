@@ -118,8 +118,8 @@ export function activate(context: vscode.ExtensionContext): void {
         openPickedRun('verishift.viewEvidence', 'evidence'),
         registerModernize(commands, pairs),
         ...registerPair(commands, pairs),
-        registerModernizeModule(commands),
-        ...registerProjects(commands, projects),
+        registerModernizeModule(commands, pairs),
+        ...registerProjects(commands, projects, pairs),
         ...registerMainframe(commands, projects, mainframe),
         ...registerDeployment(commands, mainframe),
         vscode.window.createTreeView(

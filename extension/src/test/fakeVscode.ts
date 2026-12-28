@@ -76,6 +76,11 @@ const fake = {
             { report() {} }, { isCancellationRequested: false })
     },
     ProgressLocation: { Notification: 15 },
+    languages: { registerCodeLensProvider: () => ({ dispose() {} }) },
+    Range: class { constructor(...at: number[]) { void at; } },
+    CodeLens: class {
+        constructor(readonly range: unknown, readonly command: unknown) {}
+    },
     workspace: {
         textDocuments: [],
         openTextDocument: async (options: { content: string }) => {

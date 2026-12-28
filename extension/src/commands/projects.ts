@@ -6,10 +6,12 @@ import {
     ProjectsProvider
 } from '../views/ProjectsProvider';
 import { CommandContext } from './context';
+import { ProgramPairs } from './pair';
 
 export function registerProjects(
     context: CommandContext,
-    projects: ProjectsProvider
+    projects: ProjectsProvider,
+    pairs: ProgramPairs
 ): vscode.Disposable[] {
     const create = context.register('verishift.newProject', async () => {
         const name = await vscode.window.showInputBox({
@@ -66,7 +68,13 @@ export function registerProjects(
     });
 
     const open = context.register('verishift.openProjectFile', async (item) => {
-        if (item instanceof ProjectFileItem) {
+        if (item instanceof ProjectFileItem && item.file.kind === 'program') {
+            await pairs.openProject({
+                projectId: item.projectId,
+                snapshotId: item.snapshotId,
+                path: item.file.path
+            });
+        } else if (item instanceof ProjectFileItem) {
             await context.documents.openProjectFile(
                 item.projectId, item.snapshotId, item.file.path);
         }

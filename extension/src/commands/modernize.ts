@@ -83,7 +83,8 @@ async function snapshotOf(
 }
 
 export function registerModernizeModule(
-    context: CommandContext
+    context: CommandContext,
+    pairs: ProgramPairs
 ): vscode.Disposable {
     return context.register('verishift.modernizeModule', async (item) => {
         if (!(item instanceof ProjectFileItem)) {
@@ -100,7 +101,16 @@ export function registerModernizeModule(
                 project_id: item.projectId,
                 snapshot_id: item.snapshotId,
                 module_path: item.file.path
-            }));
+            }),
+            async () => {
+                const program = {
+                    projectId: item.projectId,
+                    snapshotId: item.snapshotId,
+                    path: item.file.path
+                };
+                pairs.expect(program);
+                await pairs.openProject(program);
+            });
     });
 }
 

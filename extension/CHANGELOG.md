@@ -2,6 +2,8 @@
 
 ## 0.5.0
 
+- Clicking any COBOL file, or a program in Projects, opens its Python beside
+  it, with a header and a Modernize button when there is none yet.
 - Open COBOL and Python side by side; Modernize now sends copybooks too.
 - Modernize can verify your own Python file, without an AI key.
 - Runs are marked as submitted from VS Code (`submitted_from`).

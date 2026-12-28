@@ -102,3 +102,32 @@ test('opening the pair refuses a file that is not COBOL', async () => {
     await commandFor('verishift.openPair')();
     assert.match(messages.join(), /\.cbl/);
 });
+
+test('a project program shows the newest run of that exact file', async () => {
+    const runs = [
+        [1, 3, 'a/LOANINT.cbl', 'print(1)'],
+        [2, 3, 'a/LOANINT.cbl', 'print(2)'],
+        [3, 3, 'a/ACCTPOST.cbl', 'print(3)'],
+        [4, 9, 'a/LOANINT.cbl', 'print(4)']
+    ].map(([id, snapshot_id, module_path, python_source]) => ({
+        id, snapshot_id, module_path, python_source,
+        project_id: 1, status: 'completed'
+    }));
+    const context = new CommandContext({ getRuns: async () => runs } as any,
+        {} as any, { refreshOpenDocuments() {} } as any, {} as any);
+    const pairs = new ProgramPairs(context, {} as any);
+    const program = { projectId: 1, snapshotId: 3, path: 'a/LOANINT.cbl' };
+
+    shown.length = 0;
+    await pairs.openProject(program);
+    assert.equal(shown[0][0].path, '/project/1/3/a/LOANINT.cbl');
+    assert.equal(shown[1][0].path, '/candidate/2/loanint.py');
+    const lenses = pairs.provideCodeLenses({ uri: shown[1][0] } as any);
+    assert.match(lenses[0].command!.title, /LOANINT\.cbl · run 2/);
+
+    shown.length = 0;
+    await pairs.openProject({ ...program, path: 'a/INTPOST.cbl' });
+    assert.match(shown[1][0].path, /^\/note\/intpost/);
+    const [button] = pairs.provideCodeLenses({ uri: shown[1][0] } as any);
+    assert.equal(button.command!.command, 'verishift.modernizeModule');
+});

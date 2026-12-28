@@ -49,6 +49,11 @@
           "default": "http://localhost:5173",
           "description": "Address of the VeriShift Studio web application."
         },
+        "verishift.autoOpenPython": {
+          "type": "boolean",
+          "default": true,
+          "description": "Opening a COBOL file also opens its Python beside it."
+        },
         "verishift.cobcPath": {
           "type": "string",
           "default": "",
