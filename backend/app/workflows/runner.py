@@ -13,7 +13,7 @@ from . import execution
 log = logging.getLogger(__name__)
 _worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="workflow")  # memory bound: one at a time
 MAX_WAITING = 20
-_JSON = ("candidate", "scenario", "steps", "execution")
+_JSON = ("candidate", "scenario", "steps", "execution", "problems", "ai_calls")
 
 
 def candidate_of(prepared: PreparedWorkflow, modules: dict[str, str]) -> WorkflowCandidate:
@@ -28,13 +28,15 @@ def candidate_of(prepared: PreparedWorkflow, modules: dict[str, str]) -> Workflo
 
 
 def create(conn, *, project_id: int, snapshot_id: int, side: str, candidate: WorkflowCandidate,
-           scenario: Scenario) -> int:
+           scenario: Scenario, origin: str, request_sha256: str | None = None,
+           parent_run_id: int | None = None) -> int:
     return conn.execute(
         "INSERT INTO workflow_runs (project_id, snapshot_id, side, status, candidate, candidate_sha256, "
-        "plan_sha256, scenario, scenario_sha256, steps, created_at) VALUES (?,?,?,'queued',?,?,?,?,?,'[]',?)",
+        "plan_sha256, scenario, scenario_sha256, steps, created_at, origin, request_sha256, parent_run_id, stage) "
+        "VALUES (?,?,?,'queued',?,?,?,?,?,'[]',?,?,?,?,'queued')",
         (project_id, snapshot_id, side, candidate.model_dump_json(), candidate.candidate_sha256,
          canonical_sha256(candidate.plan), scenario.model_dump_json(), canonical_sha256(scenario),
-         db.now())).lastrowid
+         db.now(), origin, request_sha256, parent_run_id)).lastrowid
 
 
 def load(conn, run_id: int) -> dict | None:
@@ -47,35 +49,36 @@ def load(conn, run_id: int) -> dict | None:
     return run
 
 
-def submit(run_id: int) -> None:
-    _worker.submit(_run, run_id)
+def submit(run_id: int, expected: str = "queued") -> None:
+    _worker.submit(_run, run_id, expected)
 
 
-def _update(run_id: int, **values) -> None:
+def update(run_id: int, **values) -> None:
     columns = ", ".join(f"{k} = ?" for k in values)  # keys come from this module only
     with db.connect() as c:
         c.execute(f"UPDATE workflow_runs SET {columns} WHERE id = ?", (*values.values(), run_id))
 
 
-def _run(run_id: int) -> None:
+def _run(run_id: int, expected: str) -> None:
     try:
         with db.connect() as c:
             row = c.execute("SELECT side, status, candidate, scenario FROM workflow_runs WHERE id = ?",
                             (run_id,)).fetchone()
-        if row is None or row["status"] != "queued":
+        if row is None or row["status"] != expected:
             return
-        _update(run_id, status="running")
+        update(run_id, status="running", stage="executing")
         steps: list[dict] = []
 
         def publish(result) -> None:
             steps.append(result.model_dump(mode="json"))
-            _update(run_id, steps=json.dumps(steps))
+            update(run_id, steps=json.dumps(steps))
 
         candidate = WorkflowCandidate.model_validate_json(row["candidate"])
         done = execution.run_workflow(
             candidate,
             Scenario.model_validate_json(row["scenario"]), row["side"], budget=Budget(), on_step=publish)
-        _update(run_id, status=execution.run_status(candidate, done), execution=done.model_dump_json(), finished_at=db.now())
+        update(run_id, status=execution.run_status(candidate, done), stage="finished", execution=done.model_dump_json(),
+               finished_at=db.now())
     except Exception as error:  # type only: the message can contain source code
         log.error("workflow run %s failed: %s", run_id, type(error).__name__)
-        _update(run_id, status="incomplete", error_code="internal_error", finished_at=db.now())
+        update(run_id, status="incomplete", stage="finished", error_code="internal_error", finished_at=db.now())

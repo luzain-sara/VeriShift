@@ -1,4 +1,5 @@
 """Interconnected job workflows. Types and rules: docs/v2/WORKFLOW_CONTRACT.md."""
+import hashlib
 import json
 from typing import Any, Literal, Optional
 
@@ -8,10 +9,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from .. import db
 from ..errors import api_error
 from ..pipeline.contracts import source_sha256
+from ..pipeline.intelligence import IntelligenceError
 from ..pipeline.workflow import WorkflowRejected, validate_plan
-from ..pipeline.workflow_contracts import Scenario, WorkflowCandidate
+from ..pipeline.workflow_contracts import Scenario, WorkflowCandidate, canonical_sha256
+from ..pipeline_runtime.limits import ConfigurationError
 from ..projects import store
-from ..workflows import graph, runner
+from ..workflows import graph, modernize, runner
 from .projects import ProjectId
 
 router = APIRouter(prefix="/api", tags=["workflows"])
@@ -24,14 +27,27 @@ class WorkflowRunCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     project_id: int = Field(..., ge=1, le=store.MAX_ID)
     snapshot_id: Optional[int] = Field(default=None, ge=1, le=store.MAX_ID)
-    side: Literal["cobol", "python"]
-    datasets: dict[str, str] = Field(default_factory=dict, max_length=50,
-                                     description="external dataset -> text; replaces the project's data file")
+    side: Optional[Literal["cobol", "python"]] = None
+    lane: Optional[Literal["original", "modernized"]] = Field(
+        default=None, description="older name of side: original = cobol, modernized = python")
+    datasets: Optional[dict[str, str]] = Field(default=None, max_length=50,
+                                               description="external dataset -> text; replaces the project's data file")
+    inputs: Optional[dict[str, str]] = Field(default=None, max_length=50, description="older name of datasets")
     scenario_id: str = Field(default="preview", pattern=r"^[A-Za-z0-9#@$_.&-]{1,64}$")
     modules: Optional[dict[str, str]] = Field(default=None, max_length=12, description="program -> Python source")
     candidate: Optional[dict[str, Any]] = Field(default=None, description="a WorkflowCandidate")
     candidate_run_id: Optional[int] = Field(default=None, ge=1, le=store.MAX_ID,
                                             description="use exactly the candidate of an earlier run")
+    parent_run_id: Optional[int] = Field(default=None, ge=1, le=store.MAX_ID,
+                                         description="the run whose candidate these modules replace (a repair)")
+
+
+class ModernizationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    snapshot_id: Optional[int] = Field(default=None, ge=1, le=store.MAX_ID)
+    datasets: Optional[dict[str, str]] = Field(default=None, max_length=50)
+    inputs: Optional[dict[str, str]] = Field(default=None, max_length=50, description="older name of datasets")
+    scenario_id: str = Field(default="preview", pattern=r"^[A-Za-z0-9#@$_.&-]{1,64}$")
 
 
 def _intake(project_id: int, snapshot_id: int | None) -> tuple[dict, dict, graph.Intake]:
@@ -51,7 +67,9 @@ def workflow(project_id: ProjectId, snapshot_id: Optional[int] = None):
             "graph": ready.graph.model_dump(mode="json") if ready else None,
             "plan": ready.plan.model_dump(mode="json") if ready else None,
             "input_datasets": sorted(d.name for d in ready.graph.datasets if d.external) if ready else [],
-            "default_datasets": sorted(found.defaults)}
+            "default_datasets": sorted(found.defaults),
+            "issues": [{"code": "unsupported", "message": p} for p in found.problems],
+            "programs": [p.program for p in ready.programs] if ready else []}
 
 
 def _size_check(texts, code: str) -> None:
@@ -79,51 +97,171 @@ def _submitted(candidate: dict, ready) -> WorkflowCandidate:
     return parsed
 
 
-@router.post("/workflow-runs", status_code=202)
-def create_run(body: WorkflowRunCreate):
-    given = [x for x in (body.modules, body.candidate, body.candidate_run_id) if x is not None]
-    if len(given) > 1 or body.side == "python" and not given:
-        raise api_error(422, "invalid_candidate", "give one of modules, candidate or candidate_run_id "
-                        "(required for side python)", problems=[])
-    earlier = None
-    if body.candidate_run_id is not None:
-        with db.connect() as c:
-            earlier = runner.load(c, body.candidate_run_id)
-        if not earlier or earlier["project_id"] != body.project_id or not earlier["candidate"]["modules"]:
-            raise api_error(404, "candidate_not_found", "no run with a Python candidate has this id in the project")
-    # an earlier candidate is run against the sources it was made for, unless the request says otherwise
-    snapshot, _, found = _intake(body.project_id, body.snapshot_id or (earlier and earlier["snapshot_id"]))
-    ready = found.prepared
-    if ready is None:
+def _datasets(body) -> dict[str, str]:
+    if body.datasets is not None and body.inputs is not None and body.datasets != body.inputs:
+        raise api_error(422, "conflicting_fields", "datasets and inputs differ; send only datasets")
+    return body.datasets or body.inputs or {}
+
+
+def _side(body) -> str:
+    old = {"original": "cobol", "modernized": "python"}.get(body.lane)
+    if body.side and old and body.side != old:
+        raise api_error(422, "conflicting_fields", "side and lane differ; send only side")
+    if not (body.side or old):
+        raise api_error(422, "invalid_request", "side is required")
+    return body.side or old
+
+
+def _ready(found: graph.Intake):
+    if found.prepared is None:
         raise api_error(422, "unsupported_workflow", "the workflow cannot be run", problems=found.problems)
-    if body.modules is not None:
-        _size_check(body.modules.values(), "candidate_too_large")
-        lacking = sorted({p.program for p in ready.programs} - set(body.modules))
-        if lacking:
-            raise api_error(422, "invalid_candidate", "no module for " + ", ".join(lacking), problems=[])
-        candidate = runner.candidate_of(ready, body.modules)
-    elif body.candidate is not None or earlier is not None:
-        candidate = _submitted(body.candidate or earlier["candidate"], ready)
-        _size_check([m.python_source for m in candidate.modules], "candidate_too_large")
-        if body.side == "python" and {m.program for m in candidate.modules} != {p.program for p in ready.programs}:
-            raise api_error(422, "invalid_candidate", "the candidate has no module for every program", problems=[])
-    else:
-        candidate = runner.candidate_of(ready, {})
-    external = {d.name for d in ready.graph.datasets if d.external}
-    supplied = {**found.defaults, **body.datasets}
-    if not external <= set(supplied) or not set(body.datasets) <= external:
+    return found.prepared
+
+
+def _scenario(found: graph.Intake, datasets: dict[str, str], scenario_id: str) -> Scenario:
+    external = {d.name for d in found.prepared.graph.datasets if d.external}
+    supplied = {**found.defaults, **datasets}
+    if not external <= set(supplied) or not set(datasets) <= external:
         raise api_error(422, "invalid_inputs", "the input datasets are: " + ", ".join(sorted(external)))
     _size_check(supplied.values(), "inputs_too_large")
-    scenario = Scenario(id=body.scenario_id, datasets=supplied, origin="manual")
+    return Scenario(id=scenario_id, datasets=supplied, origin="manual")
+
+
+def _require_room(conn) -> None:
+    waiting = conn.execute("SELECT count(*) FROM workflow_runs WHERE status IN ('queued','running')").fetchone()[0]
+    if waiting >= runner.MAX_WAITING:
+        raise api_error(429, "workflow_queue_full", "too many workflow runs are waiting")
+
+
+def _earlier(project_id: int, run_id: int) -> dict:
+    with db.connect() as c:
+        run = runner.load(c, run_id)
+    if not run or run["project_id"] != project_id:
+        raise api_error(404, "candidate_not_found", "no run with a Python candidate has this id in the project")
+    if not run["candidate"]["modules"]:
+        if run["status"] in ("queued", "running"):
+            raise api_error(409, "candidate_not_ready", "that run has no candidate yet")
+        raise api_error(404, "candidate_not_found", "no run with a Python candidate has this id in the project")
+    return run
+
+
+@router.post("/projects/{project_id}/workflow-modernizations", status_code=202)
+def modernize_workflow(project_id: ProjectId, body: ModernizationCreate):
+    """Translates every program with Gemini, then runs the Python on the scenario's datasets. The id
+    returned is a workflow run: poll it, and pass it as candidate_run_id."""
+    datasets = _datasets(body)
+    snapshot, _, found = _intake(project_id, body.snapshot_id)
+    ready = _ready(found)
+    scenario = _scenario(found, datasets, body.scenario_id)
+    request = canonical_sha256([snapshot["id"], canonical_sha256(scenario)])
+    try:
+        gateway = modernize.gateway_factory()
+    except (IntelligenceError, ConfigurationError) as e:
+        raise api_error(503, "gemini_unavailable", "Gemini is not configured on this backend",
+                        error=getattr(e, "code", "configuration"))
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
-        waiting = c.execute("SELECT count(*) FROM workflow_runs WHERE status IN ('queued','running')").fetchone()[0]
-        if waiting >= runner.MAX_WAITING:
-            raise api_error(429, "workflow_queue_full", "too many workflow runs are waiting")
-        run_id = runner.create(c, project_id=body.project_id, snapshot_id=snapshot["id"], side=body.side,
-                               candidate=candidate, scenario=scenario)
+        same = c.execute("SELECT id, status, stage FROM workflow_runs WHERE project_id = ? AND request_sha256 = ? "
+                         "AND status IN ('queued','running')", (project_id, request)).fetchone()
+        if same is None:
+            _require_room(c)
+            run_id = runner.create(c, project_id=project_id, snapshot_id=snapshot["id"], side="python",
+                                   candidate=runner.candidate_of(ready, {}), scenario=scenario,
+                                   origin="generated", request_sha256=request)
+    if same is None:
+        modernize.submit(run_id, ready, gateway)
+    else:
+        getattr(gateway, "close", lambda: None)()
+    return {"id": same["id"] if same else run_id, "candidate_run_id": same["id"] if same else run_id,
+            "status": same["status"] if same else "queued", "stage": same["stage"] if same else "queued",
+            "snapshot_id": snapshot["id"], "duplicate": same is not None}
+
+
+@router.post("/workflow-runs", status_code=202)
+def create_run(body: WorkflowRunCreate):
+    side, datasets = _side(body), _datasets(body)
+    given = [x for x in (body.modules, body.candidate, body.candidate_run_id) if x is not None]
+    if len(given) > 1 or side == "python" and not given:
+        raise api_error(422, "invalid_candidate", "give one of modules, candidate or candidate_run_id "
+                        "(required for side python)", problems=[])
+    modules, submitted, ignored = body.modules, body.candidate, []
+    # older shape {plan, modules: {program: python}}: the backend's own plan is used
+    if submitted is not None and isinstance(submitted.get("modules"), dict):
+        if set(submitted) - {"plan", "modules"} or not all(
+                isinstance(v, str) for v in submitted["modules"].values()):
+            raise api_error(422, "invalid_candidate", "not a WorkflowCandidate", problems=[])
+        ignored = ["candidate.plan"] if "plan" in submitted else []
+        modules, submitted = submitted["modules"], None
+    earlier = None
+    if body.candidate_run_id is not None:
+        earlier = _earlier(body.project_id, body.candidate_run_id)
+    parent = body.parent_run_id
+    if parent is not None:
+        _earlier(body.project_id, parent)
+    # an earlier candidate is run against the sources it was made for, unless the request says otherwise
+    snapshot, _, found = _intake(body.project_id, body.snapshot_id or (earlier and earlier["snapshot_id"]))
+    ready = _ready(found)
+    origin = "submitted"
+    if modules is not None:
+        _size_check(modules.values(), "candidate_too_large")
+        lacking = sorted({p.program for p in ready.programs} - set(modules))
+        if lacking:
+            raise api_error(422, "invalid_candidate", "no module for " + ", ".join(lacking), problems=[])
+        candidate = runner.candidate_of(ready, modules)
+    elif submitted is not None or earlier is not None:
+        candidate = _submitted(submitted or earlier["candidate"], ready)
+        _size_check([m.python_source for m in candidate.modules], "candidate_too_large")
+        if side == "python" and {m.program for m in candidate.modules} != {p.program for p in ready.programs}:
+            raise api_error(422, "invalid_candidate", "the candidate has no module for every program", problems=[])
+        if earlier is not None:
+            origin, parent = earlier["origin"] or "submitted", parent or earlier["id"]
+    else:
+        candidate, origin = runner.candidate_of(ready, {}), "original"
+    scenario = _scenario(found, datasets, body.scenario_id)
+    with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        _require_room(c)
+        run_id = runner.create(c, project_id=body.project_id, snapshot_id=snapshot["id"], side=side,
+                               candidate=candidate, scenario=scenario, origin=origin, parent_run_id=parent)
     runner.submit(run_id)
-    return {"id": run_id, "status": "queued", "candidate_sha256": candidate.candidate_sha256}
+    return {"id": run_id, "status": "queued", "candidate_sha256": candidate.candidate_sha256, "ignored": ignored}
+
+
+_LANE = {"cobol": "original", "python": "modernized"}
+_REASONS = (("the step's condition is false", "condition_false"), ("abended", "after_abend"),
+            ("above return code", "job_condition"), ("input was not produced", "missing_input"),
+            ("output or execution limit", "run_limit"), ("did not finish", "dependency_not_finished"))
+
+
+def _step_view(result: dict, planned) -> dict:
+    """The stored StepResult plus the names the first workflow API used. `status` is unchanged."""
+    status, text = result["status"], result["stderr"]
+    reason = None
+    if status in ("bypassed", "not_executed"):
+        reason = next((code for words, code in _REASONS if words in text), None)
+    state = {"completed": "succeeded", "bypassed": "skipped_condition" if reason in (
+        "condition_false", "job_condition") else "not_reached", "not_executed": "not_reached"}.get(status, status)
+    if status == "completed":
+        written = {b.dd for b in planned.bindings if b.mode in ("out", "mod", "inout")}
+        if written - set(result["outputs"]):
+            state, reason = "missing_output", "missing_output"
+        elif result.get("undecoded_sha256"):
+            state, reason = "invalid_output", "invalid_output"
+    return {**result, "job": planned.job_id, "step": planned.step_id.split(".", 1)[-1], "program": planned.program,
+            "state": state, "reason": reason, "rc": result["return_code"]}
+
+
+def _dataset_view(run: dict) -> dict:
+    """dataset -> {content, sha256, from}: the scenario's inputs, then what the steps wrote."""
+    execution = run["execution"]
+    if not execution:
+        return {}
+    ran = set(execution["order"])
+    source = {b["dataset"]: s["step_id"] for s in run["candidate"]["plan"]["steps"] if s["step_id"] in ran
+              for b in s["bindings"] if b["mode"] in ("out", "mod", "inout")}
+    return {name: {"content": text, "sha256": hashlib.sha256(text.encode()).hexdigest(),
+                   "from": source.get(name, "input")}
+            for name, text in {**run["scenario"]["datasets"], **execution["final_datasets"]}.items()}
 
 
 @router.get("/workflow-runs/{run_id}")
@@ -133,7 +271,17 @@ def get_run(run_id: ProjectId):
         run = runner.load(c, run_id)
     if run is None:
         raise api_error(404, "workflow_run_not_found", "workflow run not found")
-    run["progress"] = {"done": len(run["steps"]), "total": len(run["candidate"]["plan"]["steps"])}
+    candidate = WorkflowCandidate.model_validate_json(json.dumps(run["candidate"]))
+    planned = {p.step_id: p for p in candidate.plan.steps}
+    run["progress"] = {"done": len(run["steps"]), "total": len(planned)}
+    run["steps"] = [_step_view(r, planned[r["step_id"]]) for r in run["steps"]]
+    run["candidate_sha256"] = run["candidate_sha256"] if run["origin"] != "generated" or candidate.modules else None
+    run["has_candidate"] = bool(candidate.modules)
+    run["lane"] = _LANE[run["side"]]
+    run["environment"] = "gnucobol-sandbox" if run["side"] == "cobol" else "python-sandbox"
+    run["modules"] = {m.program: m.python_source for m in candidate.modules}
+    run["datasets"] = _dataset_view(run)
+    del run["request_sha256"]
     return run
 
 
@@ -141,6 +289,12 @@ def get_run(run_id: ProjectId):
 def list_runs(project_id: ProjectId):
     with db.connect() as c:
         store.get_project(c, project_id)
-        return [dict(r) for r in c.execute(
-            "SELECT id, snapshot_id, side, status, candidate_sha256, plan_sha256, scenario_sha256, created_at, "
-            "finished_at FROM workflow_runs WHERE project_id = ? ORDER BY id DESC LIMIT 200", (project_id,))]
+        rows = c.execute(
+            "SELECT id, snapshot_id, side, status, stage, origin, parent_run_id, error_code, candidate_sha256, "
+            "plan_sha256, scenario_sha256, created_at, finished_at, "
+            "json_array_length(candidate, '$.modules') AS modules FROM workflow_runs "
+            "WHERE project_id = ? ORDER BY id DESC LIMIT 200", (project_id,)).fetchall()
+    return [{**{k: r[k] for k in r.keys() if k != "modules"}, "lane": _LANE[r["side"]],
+             "has_candidate": r["modules"] > 0,
+             "candidate_sha256": r["candidate_sha256"] if r["origin"] != "generated" or r["modules"] else None}
+            for r in rows]

@@ -82,6 +82,15 @@ def workflow_calls(call, monkeypatch):
             break
         time.sleep(0.05)
     assert run["status"] == "completed", run["steps"]
+    from tests.test_workflow_modernization import script
+    script(monkeypatch)   # a SCRIPTED model answer, not Gemini
+    generated = call("post", P + "/workflow-modernizations", {}, project_id=pid, expect=202)
+    for _ in range(600):
+        run = call("get", "/api/workflow-runs/{run_id}", run_id=generated["id"])
+        if run["status"] not in ("queued", "running"):
+            break
+        time.sleep(0.05)
+    assert run["status"] == "completed", run["problems"]
     call("get", P + "/workflow-runs", project_id=pid)
     call("get", "/api/workflow-runs/{run_id}", run_id=999, expect=404)
 

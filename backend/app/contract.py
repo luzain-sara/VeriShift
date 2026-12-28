@@ -760,12 +760,24 @@ class WorkflowAnalysis(BaseModel):
     plan: Optional[dict[str, Any]]
     input_datasets: list[str]
     default_datasets: list[str]
+    issues: list[dict[str, str]]
+    programs: list[str]
 
 
 class WorkflowRunQueued(BaseModel):
     id: int
     status: str
     candidate_sha256: str
+    ignored: list[str]
+
+
+class WorkflowModernizationQueued(BaseModel):
+    id: int
+    candidate_run_id: int
+    status: str
+    stage: str
+    snapshot_id: int
+    duplicate: bool
 
 
 class WorkflowRunSummary(BaseModel):
@@ -773,7 +785,13 @@ class WorkflowRunSummary(BaseModel):
     snapshot_id: int
     side: Literal["cobol", "python"]
     status: Literal["queued", "running", "completed", "failed", "incomplete"]
-    candidate_sha256: str
+    lane: Literal["original", "modernized"]
+    stage: Optional[Literal["queued", "translating", "executing", "finished"]]
+    origin: Optional[Literal["original", "submitted", "generated"]]
+    parent_run_id: Optional[int]
+    error_code: Optional[str]
+    candidate_sha256: Optional[str]
+    has_candidate: bool = False
     plan_sha256: str
     scenario_sha256: str
     created_at: str
@@ -791,8 +809,12 @@ class WorkflowRun(WorkflowRunSummary):
     scenario: dict[str, Any]
     steps: list[dict[str, Any]]
     execution: Optional[dict[str, Any]]
-    error_code: Optional[str]
     progress: WorkflowProgress
+    problems: Optional[list[str]]
+    ai_calls: Optional[list[dict[str, Any]]]
+    environment: str
+    modules: dict[str, str]
+    datasets: dict[str, dict[str, str]]
 
 
 _DEPLOYMENT = "/api/deployments/{deployment_id}"
@@ -800,6 +822,7 @@ _JOB = "/api/mainframe/jobs/{job_id}"
 
 RESPONSES: dict[tuple[str, str], Any] = {
     ("get", "/api/projects/{project_id}/workflow"): WorkflowAnalysis,
+    ("post", "/api/projects/{project_id}/workflow-modernizations"): WorkflowModernizationQueued,
     ("post", "/api/workflow-runs"): WorkflowRunQueued,
     ("get", "/api/workflow-runs/{run_id}"): WorkflowRun,
     ("get", "/api/projects/{project_id}/workflow-runs"): [WorkflowRunSummary],
@@ -888,8 +911,14 @@ CODES: dict[tuple[str, str], dict[int, list[str]]] = {
     ("post", "/api/workflow-runs"): {
         404: [*_SNAPSHOT, "candidate_not_found"],
         413: ["inputs_too_large", "candidate_too_large"],
-        422: ["unsupported_workflow", "invalid_candidate", "input_mismatch", "invalid_inputs"],
+        422: ["unsupported_workflow", "invalid_candidate", "invalid_inputs",
+              "conflicting_fields", "invalid_request"],
+        409: ["candidate_not_ready"],
         429: ["workflow_queue_full"]},
+    ("post", "/api/projects/{project_id}/workflow-modernizations"): {
+        404: _SNAPSHOT, 413: ["inputs_too_large"],
+        422: ["unsupported_workflow", "invalid_inputs", "conflicting_fields"],
+        429: ["workflow_queue_full"], 503: ["gemini_unavailable"]},
     ("get", "/api/workflow-runs/{run_id}"): {404: ["workflow_run_not_found"]},
     ("get", "/api/projects/{project_id}/workflow-runs"): {404: _PROJECT},
     ("post", "/api/runs"): {404: _FILE, 422: ["unsupported_dependency"]},

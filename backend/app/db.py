@@ -177,7 +177,13 @@ CREATE TABLE IF NOT EXISTS workflow_runs (
   execution TEXT,
   error_code TEXT,
   created_at TEXT NOT NULL,
-  finished_at TEXT
+  finished_at TEXT,
+  origin TEXT,
+  stage TEXT,
+  problems TEXT,
+  request_sha256 TEXT,
+  parent_run_id INTEGER,
+  ai_calls TEXT
 );
 CREATE TABLE IF NOT EXISTS mainframe_jobs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -264,6 +270,11 @@ def migrate_v2(conn: sqlite3.Connection) -> list[str]:
             if col not in existing:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")  # names from constants only
                 added.append(f"{table}.{col}")
+    existing = {r[1] for r in conn.execute("PRAGMA table_info(workflow_runs)")}
+    for col, typ in (("origin", "TEXT"), ("stage", "TEXT"), ("problems", "TEXT"), ("request_sha256", "TEXT"),
+                     ("parent_run_id", "INTEGER"), ("ai_calls", "TEXT")):
+        if col not in existing:
+            conn.execute(f"ALTER TABLE workflow_runs ADD COLUMN {col} {typ}")  # names from constants only
     if "runs.evidence_seal" in added:  # once: decisions made before evidence was sealed
         _retire_unsealed_approvals(conn)
     return added

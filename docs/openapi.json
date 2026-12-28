@@ -6155,6 +6155,128 @@
         }
       }
     },
+    "/api/projects/{project_id}/workflow-modernizations": {
+      "post": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Modernize Workflow",
+        "description": "Translates every program with Gemini, then runs the Python on the scenario's datasets. The id\nreturned is a workflow run: poll it, and pass it as candidate_run_id.",
+        "operationId": "modernize_workflow_api_projects__project_id__workflow_modernizations_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModernizationCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowModernizationQueued"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: unsupported_workflow, invalid_inputs, conflicting_fields, invalid_body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: forbidden_client, forbidden_host, forbidden_origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: project_not_found, snapshot_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "code: inputs_too_large, request_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "code: workflow_queue_full, rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "code: gemini_unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workflow-runs": {
       "post": {
         "tags": [
@@ -6184,7 +6306,7 @@
             }
           },
           "422": {
-            "description": "code: unsupported_workflow, invalid_candidate, input_mismatch, invalid_inputs, invalid_body",
+            "description": "code: unsupported_workflow, invalid_candidate, invalid_inputs, conflicting_fields, invalid_request, invalid_body",
             "content": {
               "application/json": {
                 "schema": {
@@ -6222,6 +6344,16 @@
           },
           "404": {
             "description": "code: project_not_found, snapshot_not_found, candidate_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code: candidate_not_ready",
             "content": {
               "application/json": {
                 "schema": {
@@ -7234,6 +7366,63 @@
           "sources"
         ],
         "title": "MainframeImport"
+      },
+      "ModernizationCreate": {
+        "properties": {
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          },
+          "datasets": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object",
+                "maxProperties": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datasets"
+          },
+          "inputs": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object",
+                "maxProperties": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inputs",
+            "description": "older name of datasets"
+          },
+          "scenario_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9#@$_.&-]{1,64}$",
+            "title": "Scenario Id",
+            "default": "preview"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ModernizationCreate"
       },
       "NewRun": {
         "properties": {
@@ -8464,21 +8653,67 @@
             "title": "Snapshot Id"
           },
           "side": {
-            "type": "string",
-            "enum": [
-              "cobol",
-              "python"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "cobol",
+                  "python"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Side"
           },
+          "lane": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "original",
+                  "modernized"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lane",
+            "description": "older name of side: original = cobol, modernized = python"
+          },
           "datasets": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object",
-            "maxProperties": 50,
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object",
+                "maxProperties": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Datasets",
             "description": "external dataset -> text; replaces the project's data file"
+          },
+          "inputs": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object",
+                "maxProperties": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inputs",
+            "description": "older name of datasets"
           },
           "scenario_id": {
             "type": "string",
@@ -8528,13 +8763,26 @@
             ],
             "title": "Candidate Run Id",
             "description": "use exactly the candidate of an earlier run"
+          },
+          "parent_run_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run Id",
+            "description": "the run whose candidate these modules replace (a repair)"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "project_id",
-          "side"
+          "project_id"
         ],
         "title": "WorkflowRunCreate"
       },
@@ -12678,6 +12926,23 @@
             },
             "title": "Default Datasets",
             "type": "array"
+          },
+          "issues": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "programs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Programs",
+            "type": "array"
           }
         },
         "required": [
@@ -12688,9 +12953,49 @@
           "graph",
           "plan",
           "input_datasets",
-          "default_datasets"
+          "default_datasets",
+          "issues",
+          "programs"
         ],
         "title": "WorkflowAnalysis",
+        "type": "object"
+      },
+      "WorkflowModernizationQueued": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "candidate_run_id": {
+            "title": "Candidate Run Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "snapshot_id": {
+            "title": "Snapshot Id",
+            "type": "integer"
+          },
+          "duplicate": {
+            "title": "Duplicate",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "candidate_run_id",
+          "status",
+          "stage",
+          "snapshot_id",
+          "duplicate"
+        ],
+        "title": "WorkflowModernizationQueued",
         "type": "object"
       },
       "WorkflowProgress": {
@@ -12740,9 +13045,84 @@
             "title": "Status",
             "type": "string"
           },
-          "candidate_sha256": {
-            "title": "Candidate Sha256",
+          "lane": {
+            "enum": [
+              "original",
+              "modernized"
+            ],
+            "title": "Lane",
             "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "queued",
+                  "translating",
+                  "executing",
+                  "finished"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "original",
+                  "submitted",
+                  "generated"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "parent_run_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run Id"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "candidate_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Sha256"
+          },
+          "has_candidate": {
+            "default": false,
+            "title": "Has Candidate",
+            "type": "boolean"
           },
           "plan_sha256": {
             "title": "Plan Sha256",
@@ -12801,19 +13181,58 @@
             ],
             "title": "Execution"
           },
-          "error_code": {
+          "progress": {
+            "$ref": "#/components/schemas/WorkflowProgress"
+          },
+          "problems": {
             "anyOf": [
               {
-                "type": "string"
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Error Code"
+            "title": "Problems"
           },
-          "progress": {
-            "$ref": "#/components/schemas/WorkflowProgress"
+          "ai_calls": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Calls"
+          },
+          "environment": {
+            "title": "Environment",
+            "type": "string"
+          },
+          "modules": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Modules",
+            "type": "object"
+          },
+          "datasets": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Datasets",
+            "type": "object"
           }
         },
         "required": [
@@ -12821,6 +13240,11 @@
           "snapshot_id",
           "side",
           "status",
+          "lane",
+          "stage",
+          "origin",
+          "parent_run_id",
+          "error_code",
           "candidate_sha256",
           "plan_sha256",
           "scenario_sha256",
@@ -12831,8 +13255,12 @@
           "scenario",
           "steps",
           "execution",
-          "error_code",
-          "progress"
+          "progress",
+          "problems",
+          "ai_calls",
+          "environment",
+          "modules",
+          "datasets"
         ],
         "title": "WorkflowRun",
         "type": "object"
@@ -12850,12 +13278,20 @@
           "candidate_sha256": {
             "title": "Candidate Sha256",
             "type": "string"
+          },
+          "ignored": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ignored",
+            "type": "array"
           }
         },
         "required": [
           "id",
           "status",
-          "candidate_sha256"
+          "candidate_sha256",
+          "ignored"
         ],
         "title": "WorkflowRunQueued",
         "type": "object"
@@ -12889,9 +13325,84 @@
             "title": "Status",
             "type": "string"
           },
-          "candidate_sha256": {
-            "title": "Candidate Sha256",
+          "lane": {
+            "enum": [
+              "original",
+              "modernized"
+            ],
+            "title": "Lane",
             "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "queued",
+                  "translating",
+                  "executing",
+                  "finished"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "original",
+                  "submitted",
+                  "generated"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "parent_run_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run Id"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "candidate_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Sha256"
+          },
+          "has_candidate": {
+            "default": false,
+            "title": "Has Candidate",
+            "type": "boolean"
           },
           "plan_sha256": {
             "title": "Plan Sha256",
@@ -12922,6 +13433,11 @@
           "snapshot_id",
           "side",
           "status",
+          "lane",
+          "stage",
+          "origin",
+          "parent_run_id",
+          "error_code",
           "candidate_sha256",
           "plan_sha256",
           "scenario_sha256",

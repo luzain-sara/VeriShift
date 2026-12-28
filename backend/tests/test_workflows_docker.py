@@ -89,3 +89,20 @@ def test_failures_in_the_sandbox_are_not_successes(module, status):
 def real_first(done):
     assert done.steps[0].execution_mode == "docker"
     return done.steps
+
+
+def test_the_modernization_route_previews_its_candidate_in_the_sandbox(client, monkeypatch):
+    from app.workflows import modernize
+    from tests.test_workflow_modernization import script
+    from tests.test_workflows import finished, import_project
+    modernize._cache.clear()
+    script(monkeypatch)   # a SCRIPTED model answer, not Gemini; the executions are real
+    project = import_project(client)
+    run = finished(client, client.post(f"/api/projects/{project}/workflow-modernizations", json={}))
+    assert run["status"] == "completed", run["steps"]
+    assert {s["execution_mode"] for s in run["steps"]} == {"docker"}
+    preview = finished(client, client.post("/api/workflow-runs", json={
+        "project_id": project, "side": "python", "candidate_run_id": run["id"],
+        "datasets": {"DEMO.IN": "007\n"}}))
+    assert preview["candidate_sha256"] == run["candidate_sha256"]
+    assert preview["datasets"]["DEMO.OUT"]["content"] == "00007\n"
