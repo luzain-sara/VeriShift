@@ -85,6 +85,7 @@ export interface Run {
   progress: Progress | null;
   trust?: EvidenceTrust | null;
   source_files?: SourceFile[] | null;
+  submitted_from?: string | null;
   project_id?: number | null;
   snapshot_id?: number | null;
   module_path?: string | null;
@@ -205,7 +206,8 @@ export interface Snapshot { id: number; project_id: number; digest: string; file
 export interface ProjectRun { id: number; name: string; status: RunStatus; snapshot_id: number; module_path: string; candidate_version?: number | null }
 export interface ProjectDetail extends Project { snapshots: Snapshot[]; runs: ProjectRun[] }
 export interface SnapshotFile { path: string; kind: string; program_ids: string[]; entry_point: boolean; sha256: string; size_bytes: number }
-export interface ProjectFiles { project_id: number; snapshot: Snapshot; files: SnapshotFile[] }
+export interface Origin { repository: string; ref: string; commit_sha: string; subdirectory: string; skipped_count: number; created_at: string }
+export interface ProjectFiles { project_id: number; snapshot: Snapshot; files: SnapshotFile[]; origins?: Origin[] }
 export interface Issue { code: string; path: string; line: number; name: string; message: string; blocking: boolean }
 export interface Dependencies {
   edges: { kind: string; from: string; line: number; name: string; status: string; to: string[] }[];
@@ -222,6 +224,7 @@ export interface AiCall { id: number; operation: string; requested_model: string
 export interface AiUsage { calls: AiCall[]; status: "recorded" | "pending" | "unavailable" }
 export interface RepairProposal {
   id: number; status: string; attempt: number; base_sha256: string; reason: string; uncertainties: string[];
+  mismatched_before?: number | null;
   diff: string | null; error_code: string | null; model: string | null;
   verification_after: { status: string; execution_mode?: string | null; total?: number | null; matched?: number | null } | null;
 }

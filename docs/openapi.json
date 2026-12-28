@@ -7002,6 +7002,23 @@
               }
             ],
             "title": "Module Path"
+          },
+          "submitted_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "studio",
+                  "github",
+                  "vscode"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted From",
+            "description": "which client created the run; recorded as reported, not verified"
           }
         },
         "type": "object",
@@ -7846,6 +7863,17 @@
               }
             ],
             "title": "Candidate Version"
+          },
+          "submitted_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted From"
           }
         },
         "type": "object",
