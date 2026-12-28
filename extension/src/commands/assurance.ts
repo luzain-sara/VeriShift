@@ -27,17 +27,25 @@ export function registerAssurance(
     // Its own channel, so request logging does not bury the results.
     const output = vscode.window.createOutputChannel('VeriShift Assurance');
     let panel: vscode.WebviewView | undefined;
+    // The run asked for, and the run whose results are on screen. The panel's
+    // buttons act only on the second.
     let shown = 0;
+    let rendered = 0;
+    let latest = 0;
 
     const render = async () => {
+        const id = shown;
+        const attempt = ++latest;
         const [run, view] = await Promise.all(
-            [context.api.getRun(shown), context.api.getEvidence(shown)]);
+            [context.api.getRun(id), context.api.getEvidence(id)]);
         // Only a label; the panel works without it.
         const environment = await context.api.deployments.capabilities()
             .then((c) => c.environment ?? undefined, () => undefined);
-        if (panel) {
+        // A slower, older request must not replace a newer one.
+        if (panel && attempt === latest) {
             panel.webview.html = assuranceHtml(
                 run, view, randomBytes(16).toString('hex'), environment);
+            rendered = id;
         }
         return { run, view };
     };
@@ -59,9 +67,9 @@ export function registerAssurance(
                     }
                 });
                 resolved.webview.onDidReceiveMessage(async (action) => {
-                    if (Object.hasOwn(ACTIONS, action)) {
+                    if (rendered && Object.hasOwn(ACTIONS, action)) {
                         await vscode.commands.executeCommand(
-                            ACTIONS[action as AssuranceAction], shown);
+                            ACTIONS[action as AssuranceAction], rendered);
                         await render();
                     }
                 });
@@ -95,11 +103,11 @@ export function registerAssurance(
         if (id === undefined) {
             return;
         }
-        shown = id;
         const run = await context.api.getRun(id);
         if (!run.python_source) {
             throw new Error(`Run ${id} has no Python candidate yet.`);
         }
+        shown = id;
         await vscode.commands.executeCommand('vscode.setEditorLayout', {
             orientation: 0,
             groups: [{ size: 0.5 }, { size: 0.5 }]
