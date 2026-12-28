@@ -2,7 +2,7 @@
 import { MUTATING, counted } from "./live";
 import type { BusinessRule, CaseComparison, EvidenceView, Run, SourceSegment } from "../api/types";
 import { ruleMappings, mutationOf, evidenceOf } from "./evidence";
-import { verificationOf, uncovered } from "./runState";
+import { verificationOf, uncovered, behaved, caseStates } from "./runState";
 
 export type Tone = "ok" | "warn" | "bad" | "dim";
 
@@ -34,6 +34,8 @@ export function status(run: Run | null, view: EvidenceView | null): { text: stri
   if (v.execution_mode !== "docker") return { text: "Mock results, nothing was executed", tone: "warn" };
   if (!view.trust.server_generated) return { text: "Untrusted evidence", tone: "warn" };
   if (v.mismatched) return { text: `${v.mismatched} of ${v.total} cases differ`, tone: "bad" };
+  const notRun = (v.cases ?? []).filter((c) => c.verdict === "infra_error").length;
+  if (notRun && notRun === v.total - v.matched) return { text: `${notRun} of ${v.total} cases not executed`, tone: "warn" };
   if (v.errored || v.matched !== v.total) return { text: `${v.total - v.matched} of ${v.total} cases unconfirmed`, tone: "warn" };
   if (uncovered(run, v).length) return { text: "Results do not cover every test case", tone: "warn" };
   if (run.status !== "completed") return { text: "Run did not finish", tone: "warn" };
@@ -74,10 +76,12 @@ export const casesOf = (run: Run, rule: string): CaseComparison[] => {
 };
 
 export function findings(run: Run | null) {
-  if (!run) return { failed: [] as CaseComparison[], survivors: [], unsupported: [], limitations: [] as string[] };
+  if (!run) return { failed: [] as CaseComparison[], notExecuted: 0, survivors: [], unsupported: [], limitations: [] as string[] };
   const ev = evidenceOf(run);
   return {
-    failed: (verificationOf(run)?.cases ?? []).filter((c) => c.verdict !== "match"),
+    failed: (verificationOf(run)?.cases ?? []).filter(behaved),
+    // a case nobody ran is a gap, never a difference
+    notExecuted: verificationOf(run) ? caseStates(run).filter((c) => c.state === "not_executed" || c.state === "skipped").length : 0,
     survivors: mutationOf(run)?.mutants.filter((m) => m.status === "survived") ?? [],
     unsupported: ev?.unsupported_constructs ?? [],
     limitations: ev?.limitations ?? [],

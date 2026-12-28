@@ -239,7 +239,7 @@ export default function AITestResults({
               ) : null}
               {skipped > 0 ? (
                 <span className="hidden sm:inline">
-                  <Stat tone="skip">{`${skipped} skipped`}</Stat>
+                  <Stat tone="skip">{`${skipped} not run`}</Stat>
                 </span>
               ) : null}
             </span>
@@ -271,7 +271,7 @@ export default function AITestResults({
         <p aria-live="polite" className="sr-only">
           {running
             ? ""
-            : `${passed} passed, ${failed} failed, ${skipped} skipped`}
+            : `${passed} passed, ${failed} failed, ${skipped} not run`}
         </p>
       </div>
     </MotionConfig>
@@ -553,6 +553,8 @@ function Suite({ suite }: { suite: TestSuite }) {
     status = "running";
   } else if (failures.length > 0) {
     status = "fail";
+  } else if (suite.tests.some((t) => t.status === "skip")) {
+    status = "skip";
   }
 
   return (

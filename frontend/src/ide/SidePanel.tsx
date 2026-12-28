@@ -10,6 +10,7 @@ import { StartTranslation } from "./StartTranslation";
 import AITestResults from "../components/kokonutui/ai-test-results";
 import type { TestSuite } from "../components/kokonutui/ai-test-results";
 import { findings, status, VERDICTS } from "../lib/view";
+import { behaved, caseState, caseStates, describeStates, STATE_LABELS, type CaseState } from "../lib/runState";
 import { mutationOf, percent } from "../lib/evidence";
 import { verificationOf, situation } from "../lib/runState";
 import { COMPARING, MUTATING, counted, reported, stageOf } from "../lib/live";
@@ -21,6 +22,8 @@ import { go } from "../nav";
 import { candidateOrigin, submittedFrom } from "../lib/provenance";
 import type { RepairProposal, Run } from "../api/types";
 
+const WIDGET: Record<CaseState, "pass" | "fail" | "skip" | "pending"> = { passed: "pass", mismatch: "fail", error: "fail", not_executed: "skip", skipped: "skip", pending: "pending" };
+const CELL: Record<CaseState, string> = { passed: "ok", mismatch: "bad", error: "warn", not_executed: "dim", skipped: "dim", pending: "dim" };
 const TABS: [SideTab, string][] = [["actions", "Actions"], ["evidence", "Evidence"], ["findings", "Findings"], ["review", "Review"]];
 
 export function SidePanel({ extraction, onRule }: { extraction: Extracted; onRule: (r: StageRule) => void }) {
@@ -140,11 +143,14 @@ function Verification() {
     const next = run.test_cases?.find((t) => !heard.current[t.id])?.id;
     for (const t of run.test_cases ?? []) {
       const verdict = heard.current[t.id] as keyof typeof VERDICTS | undefined;
-      put(t.id, { name: t.id, status: verdict ? (verdict === "match" ? "pass" : "fail") : t.id === next ? "running" : "pending",
-        error: verdict && verdict !== "match" ? { message: VERDICTS[verdict].label } : undefined });
+      const state = verdict && caseState(verdict);
+      put(t.id, { name: state === "not_executed" ? `${t.id}: ${STATE_LABELS[state]}` : t.id,
+        status: state ? WIDGET[state] : t.id === next ? "running" : "pending",
+        error: state === "mismatch" || state === "error" ? { message: VERDICTS[verdict!].label } : undefined });
     }
-  } else for (const c of report?.cases ?? []) put(c.test_case_id, { name: c.test_case_id, status: c.verdict === "match" ? "pass" : "fail",
-    error: { message: VERDICTS[c.verdict].label, expected: c.cobol.stdout, received: c.python.stdout } });
+  } else for (const { id, state, item } of caseStates(run)) put(id, { name: WIDGET[state] === "skip" ? `${id}: ${STATE_LABELS[state]}` : id, status: WIDGET[state],
+    error: item && behaved(item) ? { message: VERDICTS[item.verdict].label, expected: item.cobol.stdout, received: item.python.stdout } : undefined });
+  const unrun = report ? caseStates(run).filter((c) => WIDGET[c.state] === "skip" || c.state === "pending").length : 0;
   const suites: TestSuite[] = [...groups].map(([name, tests]) => ({ id: name, name, tests }));
   const mutation = mutationOf(run);
 
@@ -175,7 +181,9 @@ function Verification() {
       {suites.length > 0 && <div className={s.view?.stale ? "is-stale" : ""}>
         <AITestResults command="Verification run" suites={suites} onRerun={idle && sha ? () => void s.actions.reverify() : undefined} />
       </div>}
-      {!live && report && <p className="wf-ok"><Check size={13} />Behavioral verification complete: {report.matched} of {report.total} match</p>}
+      {!live && report && (unrun
+        ? <p className="note tone-warn">Verification incomplete: {describeStates(caseStates(run))}</p>
+        : <p className="wf-ok"><Check size={13} />Behavioral verification complete: {report.matched} of {report.total} match</p>)}
       {mutating && <div className="wf-rise" data-active role="status">
         <p><LoaderCircle size={13} className="spin" /> Mutation testing {counted(run)}</p>
         <div className="wf-bar"><i style={{ transform: `scaleX(${run.progress?.total ? (run.progress.completed ?? 0) / run.progress.total : 0})` }} /></div>
@@ -197,11 +205,11 @@ export function Provenance() {
 
 /** The inputs that show the problem, with what each program actually printed. */
 /** Cases where a program really answered differently or the Python failed; the backend repairs only these. */
-const behaved = (run: Run) => findings(run).failed.filter((c) => c.verdict === "mismatch" || c.verdict === "python_error");
+const repairable = (run: Run) => findings(run).failed.filter((c) => c.verdict === "mismatch" || c.verdict === "python_error");
 
 function Failing() {
   const s = useStore();
-  const failed = behaved(s.run!);
+  const failed = repairable(s.run!);
   if (!failed.length) return null;
   return (
     <>
@@ -237,7 +245,7 @@ export function Repair() {
   const s = useStore();
   const run = s.run!;
   const idle = !s.busy && run.status !== "running" && !s.unsaved;
-  const failed = behaved(run).length;
+  const failed = repairable(run).length;
   const repairs = s.session!.repairs;
   const sha = s.view?.candidate_sha256;
   return (
@@ -326,15 +334,18 @@ function Summary() {
       <h3>Behavioral comparison</h3>
       <p className={`tone-${state.tone}`}>{state.text}</p>
       {v && <>
-        <p className="figure"><b>{v.matched}</b> of {v.total} cases match · {v.mismatched} differ · {v.errored} unconfirmed or failed</p>
-        <div className="cells">{v.cases.map((x) => <button key={x.test_case_id} className={x.verdict === "match" ? "ok" : "bad"} title={`${x.test_case_id}: ${VERDICTS[x.verdict].label}`} aria-label={`${x.test_case_id} ${VERDICTS[x.verdict].label}`} onClick={() => s.set({ selectedCase: x.test_case_id, bottom: "output", bottomOpen: true })} />)}</div>
+        <p className="figure">{describeStates(caseStates(run))}</p>
+        <div className="cells">{caseStates(run).map(({ id, state, item }) => {
+          const label = `${id} ${item ? VERDICTS[item.verdict].label : STATE_LABELS[state]}`;
+          return <button key={id} className={CELL[state]} title={label} aria-label={label} onClick={() => s.set({ selectedCase: id, bottom: "output", bottomOpen: true })} />;
+        })}</div>
       </>}
       {v && rules.length > 0 && <>
         <h3>Rule coverage</h3>
         <table className="coverage">
           <thead><tr><th>Rule</th><th>Cases</th><th>Differ</th></tr></thead>
           <tbody>{rules.map((r) => {
-            const linked = linkedCases(r.id), bad = linked.filter((x) => x.verdict !== "match").length;
+            const linked = linkedCases(r.id), bad = linked.filter(behaved).length;
             return <tr key={r.id}><td title={r.title}>{r.label}</td><td>{linked.length}</td><td className={bad ? "tone-bad" : ""}>{bad}</td></tr>;
           })}</tbody>
         </table>
