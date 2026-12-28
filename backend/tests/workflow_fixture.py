@@ -113,14 +113,16 @@ def project_files() -> dict[str, str]:
 
 def python_modules() -> dict[str, str]:
     return {
-        "FILTER": """import sys
-lines = open("NUMIN").read().splitlines()
+        "FILTER": """import os
+import sys
+lines = open(os.environ.get("DD_NUMIN", "NUMIN")).read().splitlines()
 good = [x for x in lines if len(x) == 3 and x.isdigit()]
-open("NUMOUT", "w").write("".join(x + "\\n" for x in good))
+open(os.environ.get("DD_NUMOUT", "NUMOUT"), "w").write("".join(x + "\\n" for x in good))
 sys.exit(8 if not lines else 4 if len(good) < len(lines) else 0)
 """,
-        "TOTAL": """total = sum(int(x) for x in open("NUMIN").read().splitlines())
-open("NUMOUT", "w").write(f"{total:05d}\\n")
+        "TOTAL": """import os
+total = sum(int(x) for x in open(os.environ.get("DD_NUMIN", "NUMIN")).read().splitlines())
+open(os.environ.get("DD_NUMOUT", "NUMOUT"), "w").write(f"{total:05d}\\n")
 print(f"TOTAL {total:05d}")
 """,
     }

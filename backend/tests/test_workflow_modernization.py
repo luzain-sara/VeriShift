@@ -161,3 +161,21 @@ def test_a_missing_output_is_a_failure_and_not_a_condition_skip(client):
     assert (first["status"], first["state"]) == ("completed", "missing_output")
     assert (second["status"], second["reason"]) == ("not_executed", "missing_input")
     assert run["status"] == "failed"
+
+
+def test_a_candidate_survives_a_restart_and_is_not_generated_again(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.config import settings
+    from app.main import app
+    monkeypatch.setattr(settings, "db_path", tmp_path / "restart.db")
+    model = script(monkeypatch)
+    with TestClient(app) as client:
+        project = import_project(client)
+        first = finished(client, start(client, project))
+    modernize._cache.clear()
+    with TestClient(app) as client:
+        assert client.get(f"/api/workflow-runs/{first['id']}").json() == first
+        preview = finished(client, client.post("/api/workflow-runs", json={
+            "project_id": project, "side": "python", "candidate_run_id": first["id"]}))
+    assert preview["candidate"] == first["candidate"] and model.calls == 2

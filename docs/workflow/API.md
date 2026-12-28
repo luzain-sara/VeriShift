@@ -25,15 +25,10 @@ from dataset use, marked `inferred`.
 
 ## Datasets in a program
 
-Each step runs in its own container, in `/work`. Every bound file is there **under its DD name**, so
-Python uses `open("CUSTIN")`, as the translation prompt says. `DD_<name>=/work/<name>` is also set,
-which is how GnuCOBOL resolves `ASSIGN TO CUSTIN`. A `stdin` binding arrives on stdin; end with
-`sys.exit(RETURN-CODE)`.
-
-```python
-with open("CUSTIN") as src, open("ACCTOUT", "w") as out:
-    out.writelines(line for line in src if line[5:6] == "A")
-```
+Each step runs in its own container, in `/work`, with `DD_<name>` set to the file bound to each DD.
+Translated Python opens `os.environ.get("DD_CUSTIN", "CUSTIN")`, as the contract says, and GnuCOBOL
+resolves `ASSIGN TO CUSTIN` the same way. A generated module that does not use the variables is
+refused (`candidate_datasets`). A `stdin` binding arrives on stdin; end with `sys.exit(RETURN-CODE)`.
 
 `ASSIGN TO "CUSTIN"` (quoted) is rejected by `prepare`.
 
