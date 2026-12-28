@@ -32,8 +32,15 @@ export function registerMainframe(
     };
 
     const test = context.register('verishift.testMainframe', async () => {
-        await configuredHost();
-        const result = await api.testMainframe();
+        let result;
+        try {
+            await configuredHost();
+            result = await api.testMainframe();
+        } catch (error) {
+            // An earlier success no longer says anything about now.
+            mainframe.refresh();
+            throw error;
+        }
         mainframe.showSignedIn(result.host);
         vscode.window.showInformationMessage(
             `The backend signed in to ${result.host}. ` +
