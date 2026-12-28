@@ -76,6 +76,17 @@ export function registerAssurance(
             }
         });
 
+    /** Draws again what is on screen, if anything is. */
+    const redraw = async () => {
+        if (panel?.visible && shown) {
+            await render();
+        }
+    };
+    // A finished, accepted or re-run run reloads the run list.
+    const watching = context.runs.onDidChangeTreeData(() => {
+        redraw().catch(() => undefined);
+    });
+
     const paths = (name: string) => [
         `original/cobol/${name}.cbl`,
         `modernized/python/${name.toLowerCase()}.py`
@@ -185,5 +196,5 @@ export function registerAssurance(
             document, { viewColumn: vscode.ViewColumn.Two });
     });
 
-    return [output, view, open, save, suggest];
+    return [output, view, watching, open, save, suggest];
 }
