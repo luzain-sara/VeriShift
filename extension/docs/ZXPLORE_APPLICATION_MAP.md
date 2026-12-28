@@ -27,8 +27,22 @@ work against the live system, as do the content routes added later.
 | `CICSCOB`, `DFH0STAT` | CICS programs; the second prints CICS statistics | No |
 | `ZXPCOBOL` | Embedded SQL exercise | No |
 
-`MASTER.LEDGER` was readable (8 lines), but its content has not been examined, so
-nothing is claimed about it. No downloaded program or job refers to it.
+`MASTER.LEDGER` was readable (8 lines at first discovery), but its field layout
+is unknown. No downloaded program was found to refer to it.
+
+**Correction (29 December 2026):** an earlier version said no downloaded job refers
+to it either. That came from the first pass. Two utility jobs in `ZXP.PUBLIC.JCL`
+do:
+
+| Job | How it refers to `ZXP.PUBLIC.MASTER.LEDGER` | Programs run |
+|---|---|---|
+| `TAPEBKUP` | input of a copy to `&SYSUID..ARCHIVE.LEDGER` | `IEBGENER` |
+| `TAPERST` | compared with `&SYSUID..RESTORED.LEDGER` in step `COMPARE` | `IDCAMS`, `IEBGENER`, `IEBCOMPR` |
+
+Both downloaded copies contain unfilled `GAP` placeholders, so they are not
+complete jobs as found. They are backup and restore utilities: they **do not
+constitute a financial application**, and they are unrelated to the synthetic
+`bank-batch` sample (`FINANCIAL_APPLICATION_INPUT_REQUIREMENTS.md`).
 
 ## Program, job and dependency map
 
