@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0
+## 0.5.0
 
 - Open COBOL and Python side by side; Modernize now sends copybooks too.
 - Modernize can verify your own Python file, without an AI key.
