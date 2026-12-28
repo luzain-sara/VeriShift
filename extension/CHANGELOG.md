@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Deployment History section, and datasets grouped into Programs, Copybooks and JCL.
+- F12 on a COPY line opens the copybook; JCL colouring; Copy Name.
+- A VeriShift output log and a connection item in the status bar.
+
 ## 0.3.1
 
 - "Verified acceptance" is shown only when the backend reports it.

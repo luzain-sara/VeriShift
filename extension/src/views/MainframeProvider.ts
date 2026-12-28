@@ -4,6 +4,7 @@ import { ProjectsApi } from '../api/projects';
 import { ApiError, errorMessage, errorTitle } from '../api/request';
 import { Job } from '../models/deployment';
 import { UssEntry } from '../models/project';
+import { DatasetKind, datasetKind } from '../services/copybooks';
 
 export type Section = 'datasets' | 'uss' | 'jobs';
 
@@ -92,7 +93,7 @@ export class MainframeProvider
         const { signedIn } = this.session;
         item.description = signedIn
             ? `signed in at ${signedIn.at}`
-            : 'configured, not tested';
+            : 'not tested';
         item.tooltip = signedIn
             ? `The backend signed in to ${signedIn.host}.`
             : 'The backend has a profile but has not signed in yet. ' +
@@ -110,9 +111,23 @@ export class MainframeProvider
 
     private async datasets(): Promise<vscode.TreeItem[]> {
         const { names, truncated } = await this.api.datasets();
-        return listing(names.map((name) => new MainframeItem(
-            name, 'folder', () => this.members(name))),
-            truncated, 'No allowed datasets are visible');
+        const groups: [DatasetKind, string][] = [
+            ['program', 'COBOL Programs'], ['copybook', 'Copybooks'],
+            ['jcl', 'JCL'], ['other', 'Other']
+        ];
+        const rows = groups.flatMap(([kind, title]) => {
+            const inGroup = names.filter((name) => datasetKind(name) === kind);
+            if (inGroup.length === 0) {
+                return [];
+            }
+            const group = new MainframeItem(title, 'symbol-folder',
+                async () => inGroup.map((name) => new MainframeItem(
+                    name, 'folder', () => this.members(name))));
+            group.collapsibleState =
+                vscode.TreeItemCollapsibleState.Expanded;
+            return [group];
+        });
+        return listing(rows, truncated, 'No allowed datasets are visible');
     }
 
     private async members(dataset: string): Promise<vscode.TreeItem[]> {
@@ -120,6 +135,7 @@ export class MainframeProvider
         return listing(names.map((name) => {
             const item = new MainframeItem(name, 'file-code');
             item.tooltip = `Open ${dataset}(${name})`;
+            item.contextValue = 'verishift.member';
             item.command = {
                 command: 'verishift.openMember',
                 title: 'Open Member',
@@ -177,6 +193,7 @@ export class MainframeProvider
             ? new MainframeItem(entry.name, 'folder', () => this.folder(path))
             : new MainframeItem(entry.name, 'file');
         item.tooltip = path;
+        item.contextValue = 'verishift.ussEntry';
         if (!directory) {
             item.description = `${entry.size} bytes`;
         }
@@ -207,11 +224,20 @@ export class MainframeViews {
     }
 
     refresh(): void {
+        this.listeners.forEach((listener) => listener());
         this.session.signedIn = undefined;
         this.fire();
     }
 
+    private readonly listeners: ((host?: string) => void)[] = [];
+
+    /** Called after a sign-in test (with the host) and after a refresh. */
+    onSignInChange(listener: (host?: string) => void): void {
+        this.listeners.push(listener);
+    }
+
     showSignedIn(host: string): void {
+        this.listeners.forEach((listener) => listener(host));
         this.session.signedIn = { host, at: new Date().toLocaleTimeString() };
         this.fire();
     }

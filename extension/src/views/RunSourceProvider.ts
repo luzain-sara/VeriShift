@@ -17,7 +17,7 @@ export class RunSourceProvider implements vscode.TextDocumentContentProvider {
     constructor(private readonly apiClient: VeriShiftApiClient) {}
 
     async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
-        const member = /^\/member\/([^/]+)\/([^/.]+)\.(?:cbl|cpy)$/.exec(uri.path);
+        const member = /^\/member\/([^/]+)\/([^/.]+)\.(?:cbl|cpy|jcl)$/.exec(uri.path);
         if (member) {
             return this.apiClient.projects.member(member[1], member[2]);
         }
@@ -121,7 +121,7 @@ export class RunSourceProvider implements vscode.TextDocumentContentProvider {
     async openMember(
         dataset: string,
         member: string,
-        suffix: '.cbl' | '.cpy'
+        suffix: '.cbl' | '.cpy' | '.jcl'
     ): Promise<void> {
         await vscode.window.showTextDocument(await this.load(
             this.uri(`member/${dataset}/${member}${suffix}`)));

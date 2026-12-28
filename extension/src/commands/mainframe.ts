@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { ApiError } from '../api/request';
+import { datasetKind } from '../services/copybooks';
 import { MainframeSource } from '../models/project';
 import { MainframeViews } from '../views/MainframeProvider';
 import { ProjectItem, ProjectsProvider } from '../views/ProjectsProvider';
@@ -102,10 +103,11 @@ export function registerMainframe(
 
     const openMember = context.register(
         'verishift.openMember', async (dataset: string, member: string) => {
-            const copybook = /(CPY|COPY|COPYLIB)$/i.test(dataset);
+            const kind = datasetKind(dataset);
+            const copybook = kind === 'copybook';
+            const suffix = copybook ? '.cpy' : kind === 'jcl' ? '.jcl' : '.cbl';
             try {
-                await context.documents.openMember(
-                    dataset, member, copybook ? '.cpy' : '.cbl');
+                await context.documents.openMember(dataset, member, suffix);
             } catch (error) {
                 // VS Code wraps errors from a document, so ask the backend.
                 const reason = await api.member(dataset, member)
@@ -128,7 +130,16 @@ export function registerMainframe(
             }
         });
 
-    return [test, importMembers, openMember, openUssFile];
+    const copyName = context.register(
+        'verishift.copyName', async (item: vscode.TreeItem) => {
+            const argument = item?.command?.arguments;
+            const name = argument?.length === 2
+                ? `${argument[0]}(${argument[1]})`
+                : String(item?.tooltip ?? '');
+            await vscode.env.clipboard.writeText(name);
+        });
+
+    return [test, importMembers, openMember, openUssFile, copyName];
 }
 
 /** Dataset, members and kind, repeated until done. Undefined if cancelled. */

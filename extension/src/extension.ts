@@ -11,6 +11,7 @@ import { registerDeployment } from './commands/deployment';
 import { registerMainframe } from './commands/mainframe';
 import { registerProjects } from './commands/projects';
 import { registerReview } from './commands/review';
+import { registerWorkbench } from './commands/workbench';
 import { MainframeViews } from './views/MainframeProvider';
 import { ProjectsProvider } from './views/ProjectsProvider';
 import { RunPage } from './views/runDetails';
@@ -18,8 +19,11 @@ import { RunSourceProvider } from './views/RunSourceProvider';
 import { VerificationRunsProvider } from './views/VerificationRunsProvider';
 
 export function activate(context: vscode.ExtensionContext): void {
+    const output = vscode.window.createOutputChannel(
+        'VeriShift', { log: true });
     const apiClient = new VeriShiftApiClient(
-        (baseUrl) => context.secrets.get(tokenKey(baseUrl)));
+        (baseUrl) => context.secrets.get(tokenKey(baseUrl)),
+        (line, failed) => failed ? output.error(line) : output.info(line));
     const runsProvider = new VerificationRunsProvider(apiClient);
     const documents = new RunSourceProvider(apiClient);
     const commands = new CommandContext(
@@ -93,6 +97,8 @@ export function activate(context: vscode.ExtensionContext): void {
         });
 
     context.subscriptions.push(
+        output,
+        ...registerWorkbench(apiClient, mainframe, documents),
         helloCommand,
         checkBackendCommand,
         refreshRunsCommand,

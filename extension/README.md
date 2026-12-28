@@ -11,7 +11,7 @@ Use VeriShift's COBOL-to-Python modernization from inside VS Code.
 ## Install
 
 ```powershell
-code --install-extension verishift-connect-0.3.1.vsix --force
+code --install-extension verishift-connect-0.4.0.vsix --force
 ```
 
 Then run **Developer: Reload Window**.
@@ -44,6 +44,14 @@ shows is real. In PowerShell use `npm.cmd`, not `npm`, if scripts are disabled.
 After **Edit Python**, change the copy and click the upload button at the top
 right of the editor. The old results are cleared and the new version has to be
 verified again.
+
+## Workbench extras
+
+- **Deployment History** lists the deployments of the 20 newest runs.
+- Press **F12** on a `COPY` line to open the copybook.
+- **View > Output > VeriShift** lists backend requests and errors (no tokens or
+  request bodies).
+- Press **Ctrl+Alt+F** in a tree to filter the rows that are loaded.
 
 ## What is kept between restarts
 

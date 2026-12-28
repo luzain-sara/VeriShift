@@ -10,7 +10,7 @@ import {
 } from '../models/run';
 import { DeploymentsApi } from './deployments';
 import { ProjectsApi } from './projects';
-import { ApiError, requestJson } from './request';
+import { ApiError, errorMessage, requestJson } from './request';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 // The health route asks Docker for its status, which can be slow.
@@ -31,7 +31,10 @@ export class VeriShiftApiClient {
     constructor(
         private readonly getToken: (
             baseUrl: string
-        ) => PromiseLike<string | undefined> = async () => undefined
+        ) => PromiseLike<string | undefined> = async () => undefined,
+        /** Told what was asked and how it went; never bodies or tokens. */
+        private readonly log: (line: string, failed: boolean) => void =
+            () => {}
     ) {}
 
     readonly projects = new ProjectsApi(
@@ -145,6 +148,15 @@ export class VeriShiftApiClient {
     ): Promise<unknown> {
         const baseUrl = this.baseUrl;
         const token = await this.getToken(baseUrl);
-        return requestJson(baseUrl, path, timeoutMs, { body, token });
+        const what = `${body === undefined ? 'GET' : 'POST'} ${path}`;
+        try {
+            const answer = await requestJson(
+                baseUrl, path, timeoutMs, { body, token });
+            this.log(`${what}: ok`, false);
+            return answer;
+        } catch (error) {
+            this.log(`${what}: ${errorMessage(error)}`, true);
+            throw error;
+        }
     }
 }

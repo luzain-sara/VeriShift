@@ -2,7 +2,7 @@
   "name": "verishift-connect",
   "displayName": "VeriShift Connect",
   "description": "VS Code extension for VeriShift code verification and review workflows.",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "publisher": "team-nova",
   "engines": {
     "vscode": "^1.85.0"
@@ -17,7 +17,8 @@
     "onView:verishift.datasets",
     "onView:verishift.uss",
     "onView:verishift.jobs",
-    "onStartupFinished"
+    "onStartupFinished",
+    "onView:verishift.history"
   ],
   "scripts": {
     "compile": "tsc -p ./",
@@ -201,6 +202,22 @@
         "command": "verishift.openUssFile",
         "title": "Open USS File",
         "category": "VeriShift"
+      },
+      {
+        "command": "verishift.refreshHistory",
+        "title": "Refresh Deployment History",
+        "category": "VeriShift",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "verishift.showDeployment",
+        "title": "Show Deployment",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.copyName",
+        "title": "Copy Name",
+        "category": "VeriShift"
       }
     ],
     "menus": {
@@ -234,6 +251,11 @@
           "command": "verishift.refreshMainframe",
           "when": "view =~ /^verishift\\.(datasets|uss|jobs)$/",
           "group": "navigation@2"
+        },
+        {
+          "command": "verishift.refreshHistory",
+          "when": "view == verishift.history",
+          "group": "navigation"
         }
       ],
       "explorer/context": [
@@ -342,6 +364,10 @@
           "command": "verishift.deployments",
           "when": "view == verishift.runs && viewItem == verishift.run",
           "group": "3_deploy@2"
+        },
+        {
+          "command": "verishift.copyName",
+          "when": "viewItem == verishift.member || viewItem == verishift.ussEntry"
         }
       ],
       "commandPalette": [
@@ -375,6 +401,14 @@
         },
         {
           "command": "verishift.openUssFile",
+          "when": "false"
+        },
+        {
+          "command": "verishift.showDeployment",
+          "when": "false"
+        },
+        {
+          "command": "verishift.copyName",
           "when": "false"
         }
       ]
@@ -416,6 +450,10 @@
         {
           "id": "verishift.jobs",
           "name": "Jobs"
+        },
+        {
+          "id": "verishift.history",
+          "name": "Deployment History"
         }
       ]
     },
@@ -431,6 +469,15 @@
           ".cobol",
           ".cpy"
         ]
+      },
+      {
+        "id": "jcl",
+        "aliases": [
+          "JCL"
+        ],
+        "extensions": [
+          ".jcl"
+        ]
       }
     ],
     "grammars": [
@@ -438,6 +485,11 @@
         "language": "cobol",
         "scopeName": "source.cobol",
         "path": "./syntaxes/cobol.tmLanguage.json"
+      },
+      {
+        "language": "jcl",
+        "scopeName": "source.jcl",
+        "path": "./syntaxes/jcl.tmLanguage.json"
       }
     ]
   },

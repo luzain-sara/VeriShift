@@ -41,7 +41,7 @@ test('a configured mainframe is not shown as connected', async () => {
     const [profile] = await views.datasets.getChildren();
 
     assert.equal(profile.label, 'mock.invalid');
-    assert.equal(profile.description, 'configured, not tested');
+    assert.equal(profile.description, 'not tested');
     // Showing the top row must not contact the mainframe.
     assert.deepEqual(asked.map((a) => a.path), ['/api/mainframe/status']);
 
@@ -51,7 +51,7 @@ test('a configured mainframe is not shown as connected', async () => {
 
     views.refresh();
     const [again] = await views.uss.getChildren();
-    assert.equal(again.description, 'configured, not tested');
+    assert.equal(again.description, 'not tested');
 });
 
 test('datasets open to their members, and a cut list says so', async () => {
@@ -61,7 +61,9 @@ test('datasets open to their members, and a cut list says so', async () => {
         '/api/mainframe/datasets/MOCK.CBL/members':
             { members: ['LOANFEE'], truncated: true }
     });
-    const [dataset] = await contents(views.datasets);
+    const [group] = await contents(views.datasets);
+    assert.equal(group.label, 'COBOL Programs');
+    const [dataset] = await views.datasets.getChildren(group);
 
     assert.deepEqual(labels(await views.datasets.getChildren(dataset)),
         ['LOANFEE', 'List cut off, there may be more']);

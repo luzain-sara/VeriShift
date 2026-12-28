@@ -1,0 +1,11 @@
+{
+  "name": "JCL",
+  "scopeName": "source.jcl",
+  "patterns": [
+    { "name": "comment.line.jcl", "match": "^//\\*.*$" },
+    { "match": "^(//)([A-Z0-9#$@.]*)\\s+(JOB|EXEC|DD|PROC|PEND|SET|INCLUDE|IF|ELSE|ENDIF|OUTPUT)\\b",
+      "captures": { "1": { "name": "punctuation.definition.jcl" }, "2": { "name": "entity.name.function.jcl" }, "3": { "name": "keyword.control.jcl" } } },
+    { "name": "variable.parameter.jcl", "match": "\\b[A-Z][A-Z0-9]*(?==)" },
+    { "name": "string.quoted.single.jcl", "match": "'[^']*'?" }
+  ]
+}
