@@ -9,6 +9,7 @@ import { candidateSha } from '../services/candidate';
 import { inspectProgram } from '../services/importCobol';
 import { ProjectFileItem } from '../views/ProjectsProvider';
 import { CommandContext } from './context';
+import { createLocalRun } from './modernize';
 
 const PAIRS_KEY = 'programRuns';
 const COBOL = /\.(cbl|cob|cobol)$/i;
@@ -31,6 +32,9 @@ export interface ProjectProgram {
 type Candidate =
     { run: VerificationRun; python: string } | { reason: string };
 
+const NOT_YET = 'This program has not been modernized yet.';
+const GENERATION_LIMIT_MS = 10 * 60_000;
+
 const lensKey = (uri: vscode.Uri) => `${uri.path}?${uri.query}`;
 
 /** The program and every copybook it uses, as they are on disk. */
@@ -51,9 +55,13 @@ export class ProgramPairs {
     private readonly changed = new vscode.EventEmitter<void>();
     readonly onDidChangeCodeLenses = this.changed.event;
 
+    /** Programs whose Python is being generated right now. */
+    private readonly generating = new Set<string>();
+
     constructor(
         private readonly context: CommandContext,
-        private readonly memory: vscode.Memento
+        private readonly memory: vscode.Memento,
+        private readonly pollMs = 2000
     ) {}
 
     private key(source: string): string {
@@ -88,7 +96,7 @@ export class ProgramPairs {
     /** The Python of this exact file, or why there is none. */
     async candidate(source: string): Promise<Candidate> {
         const link = this.links()[this.key(source)];
-        const none = 'This program has not been modernized yet.';
+        const none = NOT_YET;
         if (!link) {
             return { reason: none };
         }
@@ -125,14 +133,20 @@ export class ProgramPairs {
             .sort((a, b) => b.id - a.id);
         return run
             ? pythonOf(run)
-            : { reason: 'This program has not been modernized yet.' };
+            : { reason: NOT_YET };
     }
 
     async open(source: string): Promise<void> {
-        await this.show(
+        await this.showOrGenerate(
+            this.key(source),
             vscode.Uri.file(source),
             path.basename(source),
             await this.candidate(source),
+            async () => {
+                const run = await createLocalRun(this.context, source);
+                await this.remember(source, run);
+                return run;
+            },
             {
                 command: 'verishift.modernize',
                 title: '$(play) Modernize to Python',
@@ -142,13 +156,20 @@ export class ProgramPairs {
 
     async openProject(program: ProjectProgram): Promise<void> {
         const { projectId, snapshotId } = program;
-        await this.show(
+        await this.showOrGenerate(
+            `${projectId}/${snapshotId}/${program.path}`,
             vscode.Uri.from({
                 scheme: 'verishift',
                 path: `/project/${projectId}/${snapshotId}/${program.path}`
             }),
             path.posix.basename(program.path),
             await this.projectCandidate(program),
+            () => this.context.api.createRun({
+                name: path.posix.basename(program.path),
+                project_id: projectId,
+                snapshot_id: snapshotId,
+                module_path: program.path
+            }),
             {
                 command: 'verishift.modernizeModule',
                 title: '$(play) Modernize to Python',
@@ -162,6 +183,97 @@ export class ProgramPairs {
         this.waiting = async () =>
             'python' in await this.projectCandidate(program)
             && (await this.openProject(program), true);
+    }
+
+    /**
+     * Shows the pair. A program never modernized is sent to the Engine first,
+     * once, if the backend says it can translate.
+     */
+    private async showOrGenerate(
+        key: string,
+        left: vscode.Uri,
+        file: string,
+        found: Candidate,
+        create: () => Promise<VerificationRun>,
+        modernize: vscode.Command
+    ): Promise<void> {
+        const py = `${path.parse(file).name.toLowerCase()}.py`;
+        const busy = {
+            reason: `Generating ${py}: waiting for the VeriShift Engine...`
+        };
+        if (this.generating.has(key)) {
+            return this.show(left, file, busy, modernize);
+        }
+        if (!('reason' in found) || found.reason !== NOT_YET ||
+            vscode.workspace.isTrusted === false ||
+            !vscode.workspace.getConfiguration('verishift')
+                .get<boolean>('autoModernize', true)) {
+            return this.show(left, file, found, modernize);
+        }
+        const available = await this.canTranslate();
+        if (available !== true) {
+            return this.show(left, file, available === false
+                ? {
+                    reason: 'Cannot generate Python: the backend has no ' +
+                        'translator configured (GEMINI_MODEL, ' +
+                        'GEMINI_API_KEY). Nothing was sent.'
+                }
+                : found, modernize);
+        }
+
+        this.generating.add(key);
+        let result: Candidate;
+        try {
+            await this.show(left, file, busy, modernize);
+            result = await vscode.window.withProgress(
+                {
+                    location: vscode.ProgressLocation.Notification,
+                    title: `VeriShift: generating ${py}`
+                },
+                () => this.generate(create));
+        } catch (error) {
+            result = { reason: errorMessage(error) };
+        } finally {
+            this.generating.delete(key);
+        }
+        await this.context.refresh();
+        // Do not pull the user away from another program.
+        const active = vscode.window.activeTextEditor?.document.uri;
+        if (active && active.scheme === left.scheme &&
+            active.path !== left.path) {
+            vscode.window.showInformationMessage('python' in result
+                ? `${py} is ready. Open ${file} to see it.`
+                : `${py} was not generated: ${result.reason}`);
+            return;
+        }
+        await this.show(left, file, result, modernize);
+    }
+
+    /** Undefined when the backend does not say. */
+    private async canTranslate(): Promise<boolean | undefined> {
+        try {
+            const health = await this.context.api.getHealth() as
+                { translation?: { available?: boolean } };
+            return health.translation?.available;
+        } catch {
+            return undefined;
+        }
+    }
+
+    private async generate(
+        create: () => Promise<VerificationRun>
+    ): Promise<Candidate> {
+        const { id } = await create();
+        await this.context.api.translate(id);
+        const end = Date.now() + GENERATION_LIMIT_MS;
+        for (;;) {
+            const run = await this.context.api.getRun(id);
+            if (run.python_source || run.status === 'failed' ||
+                run.status === 'completed' || Date.now() > end) {
+                return pythonOf(run);
+            }
+            await new Promise((done) => setTimeout(done, this.pollMs));
+        }
     }
 
     private async show(
@@ -253,7 +365,12 @@ export function registerPair(
         vscode.window.onDidChangeActiveTextEditor((editor) => {
             const uri = editor?.document.uri;
             if (uri?.scheme !== 'file') {
-                return; // The Python side, or nothing: keep the pair.
+                // Everything closed, or another program from Projects: the
+                // same file must open its pair again. The Python side keeps it.
+                if (!uri || uri.path.startsWith('/project/')) {
+                    paired = undefined;
+                }
+                return;
             }
             const cobol = COBOL.test(uri.fsPath) && vscode.workspace
                 .getConfiguration('verishift')

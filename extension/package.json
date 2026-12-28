@@ -54,6 +54,11 @@
           "default": true,
           "description": "Opening a COBOL file also opens its Python beside it."
         },
+        "verishift.autoModernize": {
+          "type": "boolean",
+          "default": true,
+          "description": "Opening a never modernized program sends it and its copybooks to the backend, whose AI translates it."
+        },
         "verishift.cobcPath": {
           "type": "string",
           "default": "",

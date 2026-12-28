@@ -82,6 +82,23 @@ async function snapshotOf(
     };
 }
 
+/** A run of a local program with its copybooks, without test cases. */
+export async function createLocalRun(
+    context: CommandContext,
+    file: string
+): Promise<VerificationRun> {
+    const plan = inspectProgram(file);
+    if (plan.missing.length) {
+        throw new Error(`Missing copybook: ${plan.missing.join(', ')}.`);
+    }
+    return context.api.createRun({
+        name: path.basename(file),
+        ...plan.copybooks.length
+            ? await snapshotOf(context, plan)
+            : { cobol_source: readFileSync(file, 'utf8').replace(/\r\n/g, '\n') }
+    });
+}
+
 export function registerModernizeModule(
     context: CommandContext,
     pairs: ProgramPairs

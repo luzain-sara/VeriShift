@@ -2,6 +2,8 @@
 
 ## 0.5.0
 
+- Opening a program that was never modernized generates its Python when the
+  backend can translate (setting `verishift.autoModernize`).
 - Clicking any COBOL file, or a program in Projects, opens its Python beside
   it, with a header and a Modernize button when there is none yet.
 - Open COBOL and Python side by side; Modernize now sends copybooks too.

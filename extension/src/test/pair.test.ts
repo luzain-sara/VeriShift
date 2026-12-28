@@ -131,3 +131,83 @@ test('a project program shows the newest run of that exact file', async () => {
     const [button] = pairs.provideCodeLenses({ uri: shown[1][0] } as any);
     assert.equal(button.command!.command, 'verishift.modernizeModule');
 });
+
+function engine(available: boolean) {
+    const folder = mkdtempSync(path.join(tmpdir(), 'verishift-'));
+    const calls: string[] = [];
+    const saved = new Map<string, unknown>();
+    let python: string | null = null;
+    const answer = () => ({
+        id: 9, created_at: 'now', status: 'pending', python_source: python
+    });
+    const context = new CommandContext({
+        baseUrl: 'http://mock.invalid',
+        getHealth: async () => ({ translation: { available } }),
+        createRun: async () => { calls.push('create'); return answer(); },
+        translate: async () => { calls.push('translate'); },
+        getRun: async () => {
+            const run = answer();
+            python = 'print("generated")'; // ready on the next look
+            return run;
+        }
+    } as any, {} as any, { refreshOpenDocuments() {} } as any, {} as any);
+    context.refresh = async () => {};
+    const pairs = new ProgramPairs(context, {
+        get: (k: string, f: unknown) => saved.get(k) ?? f,
+        update: async (k: string, v: unknown) => { saved.set(k, v); }
+    } as any, 1);
+    vscode.window.activeTextEditor = undefined;
+    vscode.workspace.isTrusted = true;
+    return { loan: program(folder, 'LOANINT'), pairs, calls };
+}
+
+test('a new program is generated once and its Python opens', async () => {
+    const { loan, pairs, calls } = engine(true);
+    script([]);
+    shown.length = 0;
+
+    await pairs.open(loan);
+    assert.match(shown[1][0].query, /Generating loanint\.py/);
+    assert.equal(shown.at(-1)[0].path, '/candidate/9/loanint.py');
+
+    await pairs.open(loan);
+    assert.deepEqual(calls, ['create', 'translate']);
+});
+
+test('without a translator nothing is sent and the blocker is shown',
+    async () => {
+        const { loan, pairs, calls } = engine(false);
+        shown.length = 0;
+
+        await pairs.open(loan);
+
+        assert.match(shown[1][0].query, /GEMINI_API_KEY/);
+        assert.deepEqual(calls, []);
+    });
+
+test('a file opens its pair again after everything was closed', () => {
+    const { registerPair } = require('../commands/pair');
+    let activated = (_editor: unknown) => {};
+    vscode.window.onDidChangeActiveTextEditor = (listener: any) => {
+        activated = listener;
+        return { dispose() {} };
+    };
+    const opened: string[] = [];
+    registerPair(
+        new CommandContext({} as any,
+            { onDidChangeTreeData: () => ({ dispose() {} }) } as any,
+            {} as any, {} as any),
+        { open: async (file: string) => { opened.push(file); } });
+    const cobol = {
+        document: { uri: { scheme: 'file', fsPath: 'a.cbl', path: '/a.cbl' } }
+    };
+
+    activated(cobol);
+    activated({ document: { uri: { scheme: 'verishift', path: '/note/a' } } });
+    activated(cobol);
+    assert.equal(opened.length, 1);
+
+    activated(undefined);
+    activated(cobol);
+    assert.equal(opened.length, 2);
+});
