@@ -144,8 +144,17 @@ export interface Trust {
     evidence_revision?: string | null;
 }
 
+/** Whether a person's approval counts as verified, decided by the backend. */
+export interface Acceptance {
+    verification_state: string;
+    human_decision: string | null;
+    verified_acceptance: boolean;
+}
+
 export interface EvidenceView {
     trust?: Trust;
+    /** Only newer backends say this. */
+    acceptance?: Acceptance | null;
     /** Only the v2 backend reports what was actually executed. */
     execution?: Execution;
     evidence: unknown;

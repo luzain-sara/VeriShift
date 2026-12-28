@@ -58,8 +58,32 @@ export function describeRun(
         { ...mutationRow(run, view), shows: 'evidence' },
         ...(view.trust
             ? [{ ...approvalRow(view.trust), shows: 'evidence' as const }]
-            : [])
+            : []),
+        ...acceptanceRows(view)
     ];
+}
+
+/** "Verified acceptance" is said only when the backend says so. */
+function acceptanceRows(view: EvidenceView): DetailRow[] {
+    const { acceptance } = view;
+    if (acceptance?.verified_acceptance) {
+        return [{
+            label: 'Acceptance',
+            description: 'verified acceptance',
+            icon: 'verified',
+            shows: 'evidence'
+        }];
+    }
+    if (acceptance?.human_decision === 'approve') {
+        return [{
+            label: 'Acceptance',
+            description: 'approved, NOT a verified acceptance',
+            tooltip: `Verification: ${acceptance.verification_state}`,
+            icon: 'warning',
+            shows: 'evidence'
+        }];
+    }
+    return [];
 }
 
 /** Eligibility comes from the backend, never from the run's status. */

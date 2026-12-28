@@ -82,6 +82,9 @@ async function main() {
     await check('run: replace Python and wait for verification', async () => {
         const edited = await api.editCandidate(run.id, { python_source: PYTHON, editor: 'live-check',
             comment: 'live check', expected_candidate_sha256: candidateSha(run.python_source) });
+        if (edited.reverification !== 'queued') {
+            await api.reverify(run.id, candidateSha(PYTHON));
+        }
         for (let i = 0; i < 90; i++) {
             run = await api.getRun(run.id);
             const { status } = await api.getProgress(run.id);
@@ -143,7 +146,9 @@ async function main() {
         // New evidence: the earlier acceptance is no longer for it, so accept again.
         const again = script(['Accept']);
         await commandFor('verishift.accept')();
-        expect(again.some((m) => m.includes('was accepted')), again.join(' | '));
+        const { acceptance } = await api.getEvidence(run.id);
+        expect(!acceptance || acceptance.verified_acceptance, again.join(' | '));
+        return acceptance ? `verified_acceptance ${acceptance.verified_acceptance}` : undefined;
     });
 
     let status;
@@ -160,8 +165,25 @@ async function main() {
         first = { dataset, member };
         return `${dataset}(${member})`;
     });
-    await check('mainframe: read a member without storing it',
-        async () => `${(await api.projects.member(first.dataset, first.member)).length} characters`);
+    await check('mainframe: read a member without storing it', async () => {
+        const before = (await api.projects.list()).length;
+        const content = await api.projects.member(first.dataset, first.member);
+        expect(content.length > 0, 'empty member');
+        expect((await api.projects.list()).length === before, 'something was stored');
+        return `${content.length} characters`;
+    });
+    /** The backend must answer "no such thing", with its code. */
+    const notFound = async (read) => {
+        try {
+            await read();
+        } catch (error) {
+            if (error.code === 'mainframe_not_found') { return 'mainframe_not_found, as expected'; }
+            throw error;
+        }
+        throw new Error('something was returned for a name that does not exist');
+    };
+    await check('mainframe: a missing member is refused',
+        () => notFound(() => api.projects.member(first.dataset, 'NOSUCH')));
     await check('mainframe: import a member into a project', async () => {
         await api.projects.importMainframe(project.id,
             [{ dataset: first.dataset, members: [first.member], kind: 'program' }]);
@@ -180,9 +202,9 @@ async function main() {
         if (!capabilities?.uss_root) { throw skip('no USS root'); }
         return `${(await api.projects.uss(capabilities.uss_root)).entries.length} entries`;
     });
-    await check('USS: read a file', async () => {
+    await check('USS: a missing file is refused', async () => {
         if (!capabilities?.uss_root) { throw skip('no USS root'); }
-        await api.projects.ussFile(`${capabilities.uss_root}/none.txt`);
+        return notFound(() => api.projects.ussFile(`${capabilities.uss_root}/none.txt`));
     });
     // Writes and jobs are for the stand-in only, never a real system.
     if (capabilities?.environment !== 'stand-in') {
@@ -210,6 +232,8 @@ async function main() {
         expect(!deploymentText(done).includes('undefined'), 'the deployment page has missing values');
         expect((await api.deployments.verify(done.id)).status === 'deployed', 're-check failed');
         expect((await api.deployments.forRun(run.id)).length === 1, 'history is wrong');
+        expect(await api.projects.ussFile(`${done.directory}/candidate.py`) === PYTHON,
+            'the deployed file read over USS differs');
         const job = await follow(await api.deployments.execute(done.id, 'T1', 'live-check'));
         return `deployed; remote run ${job.retcode}, parity ${job.parity?.verdict} (stand-in runs nothing)`;
     });
