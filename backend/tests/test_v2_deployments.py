@@ -12,8 +12,9 @@ from app import db, deployments, provenance
 from app.pipeline.contracts import Budget
 from app.projects import zosmf
 from app.reports import ComparisonPolicy
-from app.schemas import ExecuteRequest, TestCase
+from app.executor import sandbox
 from tests.conftest import approval as review_body
+from app.schemas import ExecuteRequest, TestCase
 from tests.pipeline.test_core_integration import SyntheticLoanRuntime
 from tests.test_pipeline_runtime import CASES, COBOL, api, create, gemini, wait  # noqa: F401  (fixtures)
 from tests.test_v2_contract import Recorder
@@ -23,9 +24,9 @@ from tests.test_zowe_adapter import ADAPTER, NODE, TOKEN, code, configure
 COBOL_STDOUT = SyntheticLoanRuntime(30)(ExecuteRequest(
     language="cobol", source=COBOL, test_cases=[TestCase(**CASES[0])]), budget=Budget()).results[0].stdout
 REAL_SUMMARY = deployments.execution_summary
-
-# Approval needs Docker-labelled evidence; the runner stays fake.
-docker_labelled = pytest.mark.usefixtures("docker_mode")
+REAL_RESOLVE = sandbox._resolve
+# approval needs docker-labelled evidence; the runner behind it is still the fake
+pytestmark = pytest.mark.usefixtures("docker_mode")
 
 
 @pytest.fixture
@@ -72,7 +73,6 @@ def approval(current):
     return {"approver": "lead", "expected_candidate_sha256": current, "confirm": True}
 
 
-@docker_labelled
 def test_the_whole_round_trip(api, monkeypatch, mainframe):
     mainframe(FAKE_STDOUT=COBOL_STDOUT)
     rid, current = verified(api)
@@ -113,7 +113,6 @@ def test_the_whole_round_trip(api, monkeypatch, mainframe):
     assert len(call("get", "/api/mainframe/jobs")) == 2
 
 
-@docker_labelled
 def test_different_remote_output_is_a_mismatch(api, monkeypatch, mainframe):
     mainframe(FAKE_STDOUT=COBOL_STDOUT.replace("0", "1", 1))
     rid, current = verified(api)
@@ -126,7 +125,6 @@ def test_different_remote_output_is_a_mismatch(api, monkeypatch, mainframe):
     assert parity["verdict"] == "mismatch" and parity["diffs"][0]["channel"] == "stdout"
 
 
-@docker_labelled
 def test_a_file_that_reads_back_differently_is_not_deployed(api, monkeypatch, mainframe):
     mainframe(FAKE_CORRUPT="1")
     rid, current = verified(api)
@@ -142,12 +140,13 @@ def test_a_file_that_reads_back_differently_is_not_deployed(api, monkeypatch, ma
 
 def test_mock_evidence_and_unapproved_or_failing_candidates_are_refused(api, monkeypatch, mainframe):
     mainframe()
+    docker_labelled = sandbox._resolve
+    monkeypatch.setattr(sandbox, "_resolve", REAL_RESOLVE)
     rid, current = verified(api, approve=False)
-    rejected = api.post(f"/api/runs/{rid}/reviews", json=review_body(api, rid))
-    assert rejected.status_code == 409 and "real sandbox execution is required" in rejected.json()["detail"]
     refused = plan(api, rid, current)
     assert code(refused) == "not_deployable"
     assert "the evidence is not from real sandbox execution" in refused.json()["detail"]["reasons"]
+    monkeypatch.setattr(sandbox, "_resolve", docker_labelled)
     pretend_real(monkeypatch)
     unapproved, other = verified(api, approve=False)
     assert "no current human approval of this candidate" in plan(api, unapproved, other).json()["detail"]["reasons"]
@@ -157,7 +156,6 @@ def test_mock_evidence_and_unapproved_or_failing_candidates_are_refused(api, mon
     assert api.get("/api/mainframe/uss").json()["entries"] == []
 
 
-@docker_labelled
 def test_approval_must_be_explicit_and_a_changed_candidate_voids_the_plan(api, monkeypatch, mainframe):
     mainframe()
     rid, current = verified(api)
@@ -204,7 +202,6 @@ def test_only_the_copybooks_a_program_copies_are_imported(api, mainframe):
     assert code(missing) == "invalid_import" and "CALC" in missing.text
 
 
-@docker_labelled
 def test_a_later_rejection_voids_the_plan(api, monkeypatch, mainframe):
     mainframe()
     rid, current = verified(api)
@@ -216,7 +213,6 @@ def test_a_later_rejection_voids_the_plan(api, monkeypatch, mainframe):
     assert api.get("/api/mainframe/uss").json()["entries"] == []
 
 
-@docker_labelled
 def test_a_failed_transfer_is_recorded_and_never_retried(api, monkeypatch, mainframe):
     mainframe()
     rid, current = verified(api)
@@ -233,7 +229,6 @@ def test_a_failed_transfer_is_recorded_and_never_retried(api, monkeypatch, mainf
     assert code(api.post(f"/api/deployments/{did}/approve", json=approval(current))) == "deployment_not_planned"
 
 
-@docker_labelled
 def test_an_interrupted_upload_is_failed_at_the_next_start(api, monkeypatch, mainframe):
     mainframe()
     rid, current = verified(api)
@@ -256,7 +251,6 @@ def test_output_in_another_encoding_is_never_a_match(monkeypatch, encoded):
     assert verdict == "mismatch"
 
 
-@docker_labelled
 def test_utf8_text_outside_ascii_is_uploaded_byte_for_byte(api, monkeypatch, mainframe):
     mainframe()
     source = GOOD + "# caf\u00e9 \u20b9 [ ] | ^\n"
@@ -268,45 +262,66 @@ def test_utf8_text_outside_ascii_is_uploaded_byte_for_byte(api, monkeypatch, mai
     assert record["files"][0]["sha256"] == current
 
 
-# ---------- approval is not verification ----------
-
-def real_summary(monkeypatch):
-    """As pretend_real, for the review gate: the double's verdicts are kept."""
-    monkeypatch.setattr(provenance, "execution_summary",
-                        lambda run: REAL_SUMMARY(run) | {"status": "real_sandbox", "coverage": "complete"})
-
+# ---------- approval, re-verification and deployment together ----------
 
 def state_of(api, rid):
     return api.get(f"/api/runs/{rid}/evidence").json()["acceptance"]
 
 
-def refused_approval(api, rid):
-    response = api.post(f"/api/runs/{rid}/reviews", json=review_body(api, rid))
-    assert response.status_code == 409, response.text
-    return response.json()["detail"]
+def review(api, rid, body):
+    return api.post(f"/api/runs/{rid}/reviews", json=body)
 
 
-@docker_labelled
-def test_a_defective_candidate_cannot_be_approved(api, monkeypatch):
-    real_summary(monkeypatch)
-    rid, _ = verified(api, BAD, approve=False)
-    assert "matched" in refused_approval(api, rid)
+def test_a_defective_candidate_cannot_be_approved_or_deployed(api, mainframe):
+    mainframe()
+    rid, current = verified(api, BAD, approve=False)
+    assert review(api, rid, review_body(api, rid)).status_code == 409
     assert state_of(api, rid) == {"verification_state": "failed", "human_decision": None,
                                   "verified_acceptance": False}
+    assert code(plan(api, rid, current)) == "not_deployable"
 
 
-def test_mock_evidence_cannot_be_approved(api):
+def test_mock_evidence_cannot_be_approved(api, monkeypatch):
+    monkeypatch.setattr(sandbox, "_resolve", REAL_RESOLVE)
     rid, _ = verified(api, approve=False)
-    assert "real sandbox execution is required" in refused_approval(api, rid)
-    assert state_of(api, rid) == {"verification_state": "mock", "human_decision": None,
-                                  "verified_acceptance": False}
+    refused = review(api, rid, review_body(api, rid))
+    assert refused.status_code == 409 and "real sandbox execution is required" in refused.json()["detail"]
+    assert state_of(api, rid)["verification_state"] == "mock"
 
 
-@docker_labelled
-def test_approval_does_not_carry_to_new_evidence_or_a_new_candidate(api, monkeypatch, mainframe):
+def test_reverification_needs_a_new_approval_and_the_new_one_deploys(api, mainframe):
     mainframe()
-    real_summary(monkeypatch)
-    pretend_real(monkeypatch)
+    rid, current = verified(api, approve=False)
+    body = review_body(api, rid)
+    missing = {k: v for k, v in body.items() if k != "expected_evidence_revision"}
+    assert review(api, rid, missing).status_code == 422
+    assert review(api, rid, body).status_code == 201
+    assert state_of(api, rid)["verified_acceptance"] is True
+    old_plan = plan(api, rid, current).json()["id"]
+
+    assert api.post(f"/api/runs/{rid}/reverify", json={"expected_candidate_sha256": current}).status_code == 202
+    wait(api, rid)
+    assert state_of(api, rid)["verified_acceptance"] is False
+    assert review(api, rid, body).status_code == 409  # the old evidence revision
+    assert code(plan(api, rid, current)) == "not_deployable"
+    assert api.post(f"/api/deployments/{old_plan}/approve", json=approval(current)).status_code == 409
+
+    fresh = review_body(api, rid)
+    assert fresh["expected_evidence_revision"] != body["expected_evidence_revision"]
+    assert review(api, rid, fresh).status_code == 201
+    did = plan(api, rid, current).json()["id"]
+    done = api.post(f"/api/deployments/{did}/approve", json=approval(current)).json()
+    assert done["status"] == "deployed" and done["files"][0]["sha256"] == current
+
+    api.post(f"/api/runs/{rid}/candidate", json={"python_source": GOOD + "\n", "editor": "dev"})
+    wait(api, rid)
+    assert state_of(api, rid)["verified_acceptance"] is False
+    assert review(api, rid, fresh).status_code == 409
+    assert code(plan(api, rid, current)) == "stale_candidate"
+
+
+def test_tampered_evidence_is_unattested_and_cannot_be_approved_again(api, mainframe):
+    mainframe()
     rid, current = verified(api)
     assert state_of(api, rid)["verified_acceptance"] is True
     with db.connect() as c:
@@ -315,11 +330,7 @@ def test_approval_does_not_carry_to_new_evidence_or_a_new_candidate(api, monkeyp
         c.execute("UPDATE runs SET evidence = ? WHERE id = ?", (json.dumps(evidence), rid))
     stale = state_of(api, rid)
     assert stale["human_decision"] is None and stale["verified_acceptance"] is False
-    assert stale["verification_state"] == "unattested"  # changed outside the pipeline
-    assert "not produced by this server" in refused_approval(api, rid)  # approving again cannot seal it
+    assert stale["verification_state"] == "unattested"  # changed outside the pipeline, not merely "unavailable"
+    again = review(api, rid, review_body(api, rid))
+    assert again.status_code == 409 and "not produced by this server" in again.json()["detail"]
     assert code(plan(api, rid, current)) == "not_deployable"
-
-    api.post(f"/api/runs/{rid}/candidate", json={"python_source": GOOD + "\n", "editor": "dev"})
-    wait(api, rid)
-    changed = state_of(api, rid)
-    assert changed["human_decision"] != "approve" and changed["verified_acceptance"] is False

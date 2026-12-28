@@ -2,7 +2,7 @@ name: Engine validation (real Docker)
 
 on:
   push:
-    branches: [feature/engine]
+    branches: [feature/engine, integration-engine-plus-v2, studio-final, studio-hardened-validation]
   workflow_dispatch:
 
 permissions:
@@ -13,13 +13,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           fetch-depth: 0   # the pipeline tests read an earlier commit
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.11"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
         with:
           node-version: "24"
       - name: Install dependencies and sandbox images
@@ -28,6 +28,15 @@ jobs:
           pip install -r backend/requirements.txt -r backend/requirements-core.txt
           (cd zowe-adapter && npm ci --ignore-scripts)
           sh sandbox/build.sh
+      - name: Studio build and tests
+        if: github.ref == 'refs/heads/studio-final' || github.ref == 'refs/heads/studio-hardened-validation'
+        run: cd frontend && npm ci && npm run build && npm test
+      - name: Studio in a real browser, against real Docker
+        if: github.ref == 'refs/heads/studio-final' || github.ref == 'refs/heads/studio-hardened-validation'
+        run: |
+          pip install playwright==1.66.1
+          playwright install --with-deps chromium
+          python tools/studio_e2e.py --shots studio-shots
       - name: All backend tests, nothing skipped for Docker or Node
         run: |
           set +e
@@ -45,6 +54,11 @@ jobs:
               node = c.find("failure") if c.find("failure") is not None else c.find("error")
               text = (node.get("message") or "") + " | " + (node.text or "")[-1500:]
               print(f"::error title={c.get('classname')}.{c.get('name')}::" + text.replace("%", "%25").replace("\n", "%0A"))
+          groups = {}
+          for c in skipped:
+              key = f"{c.get('classname').split('.')[-1]}: {c.find('skipped').get('message')[:80]}"
+              groups[key] = groups.get(key, 0) + 1
+          print("::notice title=skips by file::" + "%0A".join(f"{n} x {k}" for k, n in sorted(groups.items())))
           bad = [c for c in skipped if not any(w in c.find("skipped").get("message", "") for w in ("dev database", "Windows"))]
           raise SystemExit(1 if bad else 0)
           PY
@@ -59,24 +73,50 @@ jobs:
       - name: Banking repository validation
         if: always()
         run: python tools/banking_validation.py --stand-in --report banking-report.json
-      # Runs only when the repository has a GEMINI_API_KEY secret; the key is never printed.
-      - name: Banking repository translated by Gemini
-        if: always()
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
-        run: |
-          if [ -z "$GEMINI_API_KEY" ]; then
-            echo "::warning title=Gemini translation NOT RUN::add the repository secret GEMINI_API_KEY"
-          else
-            python tools/banking_validation.py --gemini --report banking-gemini-report.json
-          fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()
         with:
           name: engine-validation
           path: |
             banking-report.json
+            tests.xml
+            studio-shots/
+
+  # The only job that holds the Gemini key. It runs on its own clean machine, so nothing the job above
+  # installs or runs can reach it. The key is an *environment* secret: create the environment "gemini"
+  # with required reviewers and a deployment-branch rule, and do not add a repository secret.
+  gemini:
+    if: github.ref == 'refs/heads/integration-engine-plus-v2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: gemini
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies (hash-pinned) and sandbox images
+        run: |
+          sudo apt-get update && sudo apt-get install -y acl
+          pip install --require-hashes --only-binary=:all: -r .github/gemini-requirements.txt
+          sh sandbox/build.sh
+      # Runs only when the environment has a GEMINI_API_KEY secret; the key is never printed.
+      - name: Banking repository translated by Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::warning title=Gemini translation NOT RUN::add GEMINI_API_KEY to the gemini environment"
+          else
+            python tools/banking_validation.py --gemini --report banking-gemini-report.json
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        if: always()
+        with:
+          name: gemini-validation
+          path: |
             banking-gemini-report.json
             banking-generated/
-            tests.xml

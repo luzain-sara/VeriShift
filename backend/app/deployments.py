@@ -37,10 +37,6 @@ def connection() -> zosmf.Profile:
     return profile
 
 
-def _digest(value) -> str:
-    return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode("utf-8")).hexdigest()
-
-
 # ---------- the gate ----------
 
 def _run(conn, run_id: int) -> dict:
@@ -86,7 +82,7 @@ def _binding(run: dict) -> dict:
     return {"cobol_sha256": governance.sha(run["cobol_source"]),
             "candidate_sha256": governance.sha(run["python_source"]),
             "suite_sha256": governance.suite_sha(run["test_cases"]),
-            "evidence_sha256": _digest(run["evidence"])}
+            "evidence_sha256": governance.evidence_revision(run)}
 
 
 def _unchanged(record: dict, run: dict) -> bool:

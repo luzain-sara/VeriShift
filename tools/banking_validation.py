@@ -83,7 +83,8 @@ def main() -> int:
         if args.stand_in:
             stack = subprocess.Popen([shutil.which("node"), "test/stack.js"], cwd=ROOT / "zowe-adapter",
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                                     env=os.environ | {"ZOWE_ADAPTER_TOKEN": TOKEN})
+                                     env={k: v for k, v in os.environ.items() if k != "GEMINI_API_KEY"}
+                                     | {"ZOWE_ADAPTER_TOKEN": TOKEN})
             settings.mainframe_provider = "zowe"
             settings.zowe_adapter_url = f"http://127.0.0.1:{int(stack.stdout.readline())}"
             settings.zowe_adapter_token = SecretStr(TOKEN)
@@ -113,13 +114,24 @@ def main() -> int:
 
             def record(kind, stem, run, view):
                 """One generated (or repaired) candidate, saved byte for byte, with what was observed."""
+                exported = api.get(f"/api/runs/{run['id']}/export")
+                exported.raise_for_status()
+                document = exported.json()
+                if document["evidence_view"]["trust"] != view["trust"] or (
+                    document["evidence_view"]["candidate_sha256"] != view["candidate_sha256"]
+                ):
+                    raise RuntimeError(f"{stem}: candidate evidence changed during export")
+                output = Path(args.out)
+                output.mkdir(parents=True, exist_ok=True)
+                evidence_file = output / f"{stem}.{kind}.evidence.json"
+                evidence_file.write_bytes(exported.content)
                 source = run.get("python_source")
                 if source:
-                    Path(args.out).mkdir(parents=True, exist_ok=True)
-                    Path(args.out, f"{stem}.{kind}.py").write_bytes(source.encode("utf-8"))
+                    (output / f"{stem}.{kind}.py").write_bytes(source.encode("utf-8"))
                 execution, mutation, evidence = view["execution"], view["mutation"] or {}, view["evidence"] or {}
                 cases_view = (view["verification"] or {}).get("cases", [])
                 return {"program": stem, "kind": kind, "candidate_sha256": view["candidate_sha256"],
+                        "evidence_file": evidence_file.name,
                         "status": run["status"], "progress": run.get("progress"),
                         "rules": len(run.get("business_rules") or []),
                         "verification_state": view["acceptance"]["verification_state"],
@@ -194,6 +206,47 @@ def main() -> int:
                 entry["approval_status"] = review.status_code
                 expect(review.status_code == 201, f"{stem}: approval refused: {review.text[:300]}")
 
+                # re-verify, then edit: each needs a new approval of the new evidence
+                def evidence():
+                    return api.get(f"/api/runs/{run['id']}/evidence").json()
+
+                def approve(seen):
+                    return api.post(f"/api/runs/{run['id']}/reviews", json={
+                        "reviewer": APPROVER, "decision": "approve",
+                        "expected_candidate_sha256": seen["candidate_sha256"],
+                        "expected_evidence_revision": seen["trust"]["evidence_revision"]})
+
+                def settled():
+                    return wait(api.get(f"/api/runs/{run['id']}").json())[1]
+
+                flow = entry["flow"] = {"first_verified": evidence()["acceptance"]["verified_acceptance"]}
+                old = view
+                flow["reverify"] = api.post(f"/api/runs/{run['id']}/reverify", json={
+                    "expected_candidate_sha256": old["candidate_sha256"]}).status_code
+                view = settled()
+                flow["revision_changed"] = view["trust"]["evidence_revision"] != old["trust"]["evidence_revision"]
+                flow["old_revision"] = approve(old).status_code
+                flow["kept_after_reverify"] = view["acceptance"]["verified_acceptance"]
+                flow["new_revision"] = approve(view).status_code
+                old = view
+                flow["edit"] = api.post(f"/api/runs/{run['id']}/candidate", json={
+                    "python_source": source + "\n# reviewed edit\n", "editor": APPROVER}).status_code
+                view = settled()
+                flow["kept_after_edit"] = view["acceptance"]["verified_acceptance"]
+                flow["stale_candidate"] = approve(old).status_code
+                if args.stand_in:
+                    flow["unapproved_deploy"] = api.post(f"/api/runs/{run['id']}/deployments", json={
+                        "expected_candidate_sha256": view["candidate_sha256"], "requested_by": APPROVER}).status_code
+                    expect(flow["unapproved_deploy"] == 409, f"{stem}: an unapproved edit was planned")
+                review = approve(view)
+                flow["edited_approve"] = review.status_code
+                flow["final_verified"] = evidence()["acceptance"]["verified_acceptance"]
+                expect(flow["first_verified"] and flow["revision_changed"] and flow["final_verified"]
+                       and not flow["kept_after_reverify"] and not flow["kept_after_edit"]
+                       and flow["old_revision"] == 409 and flow["stale_candidate"] == 409
+                       and flow["new_revision"] == 201, f"{stem}: re-verification flow: {flow}")
+                expect(refused.status_code == 409, f"{stem}: the defective candidate was approved")
+
                 if args.stand_in and review.status_code == 201:
                     body = {"expected_candidate_sha256": view["candidate_sha256"]}
                     planned = api.post(f"/api/runs/{run['id']}/deployments", json=body | {"requested_by": APPROVER})
@@ -205,6 +258,8 @@ def main() -> int:
                     else:
                         entry["stand_in_deployment"] = {"refused": planned.json()}
                     expect(entry["stand_in_deployment"].get("status") == "deployed", f"{stem}: stand-in deployment")
+                    expect([f["sha256"] for f in entry["stand_in_deployment"].get("files") or []]
+                           == [view["candidate_sha256"]], f"{stem}: the approved candidate was not what deployed")
                 report["programs"].append(entry)
                 if args.gemini:
                     results = translate(stem, module, cases)
@@ -222,18 +277,15 @@ def main() -> int:
     for e in report["programs"]:
         line = (f"{e['module']}: rules={e['rules_extracted']} verification={e['execution']['verification']} "
                 f"execution={e['execution']['status']} mutation={e['mutation']} defect={e['seeded_defect']} "
-                f"approval={e['approval_status']} stand_in={e.get('stand_in_deployment', {}).get('status', 'not run')} "
+                f"approval={e['approval_status']} flow={e.get('flow')} "
+                f"stand_in={e.get('stand_in_deployment', {}).get('status', 'not run')} "
                 f"failures={json.dumps(e.get('failures', []))[:900]}")
         print(f"::notice title=banking {e['module']}::{line}" if os.environ.get("GITHUB_ACTIONS") else line)
     for e in report["generated"]:
         line = json.dumps({k: v for k, v in e.items() if k != "limitations"}) + \
             " limitations=" + json.dumps(e["limitations"])[:1500]
-        source = Path(args.out, f"{e['program']}.{e['kind']}.py")
         if os.environ.get("GITHUB_ACTIONS"):
             print(f"::notice title={e['kind']} {e['program']}::{line}")
-            if source.is_file():
-                text = source.read_text(encoding="utf-8").replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-                print(f"::notice title=source {e['kind']} {e['program']}::{text}")
         else:
             print(line)
     for problem in problems:
