@@ -5,6 +5,11 @@
 Endpoint `https://204.90.115.200:10443/zosmf/` (IBM Z Xplore challenge VSC1); your Z userid and
 password.
 
+The course document says the certificate is self-signed and tells students to set
+`rejectUnauthorized` to `false`. It publishes no fingerprint, authority file or host name, so the
+server's identity **cannot be checked independently** yet. Do not sign in until the fingerprint below
+is confirmed, or the account owner accepts trust on first use.
+
 ## Why `rejectUnauthorized: false` is not needed
 
 The certificate is issued by the system's own "z/OSMF CertAuth for Security Domain" to
