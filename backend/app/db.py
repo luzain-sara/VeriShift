@@ -71,6 +71,28 @@ CREATE TABLE IF NOT EXISTS checkpoints (
   entries TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS data_artifacts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  path TEXT NOT NULL,
+  dataset TEXT NOT NULL,
+  member TEXT,
+  dsorg TEXT,
+  recfm TEXT,
+  lrecl INTEGER,
+  mode TEXT NOT NULL,
+  byte_length INTEGER NOT NULL,
+  sha256 TEXT NOT NULL,
+  framed_sha256 TEXT,
+  source_encoding TEXT,
+  encoding_provenance TEXT NOT NULL,
+  source TEXT NOT NULL,
+  record_lengths TEXT,
+  content BLOB NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS data_artifacts_immutable BEFORE UPDATE ON data_artifacts
+  BEGIN SELECT RAISE(ABORT, 'data artifacts are immutable'); END;
 CREATE TABLE IF NOT EXISTS snapshot_origins (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   snapshot_id INTEGER NOT NULL REFERENCES snapshots(id),

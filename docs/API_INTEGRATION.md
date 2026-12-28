@@ -401,6 +401,10 @@ Behaviour, bodies and error codes: [v2/API_V2.md](v2/API_V2.md).
 - `GET /api/mainframe/datasets`
 - `GET /api/mainframe/datasets/{dataset}/members`
 - `GET /api/mainframe/datasets/{dataset}/members/{member}`
+- `GET /api/mainframe/datasets/{dataset}/content`
+- `GET /api/mainframe/datasets/{dataset}/members/{member}/content`
+- `GET /api/projects/{project_id}/data-artifacts`
+- `GET /api/projects/{project_id}/data-artifacts/{artifact_id}`
 - `GET /api/mainframe/capabilities`
 - `GET /api/mainframe/uss`
 - `GET /api/mainframe/uss/file`

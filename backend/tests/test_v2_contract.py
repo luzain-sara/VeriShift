@@ -132,6 +132,17 @@ def test_every_route_matches_its_published_contract(api, gemini, github, server,
     call("get", "/api/mainframe/datasets/{dataset}/members", dataset="IBMUSER.DEMO.CBL")
     call("get", "/api/mainframe/datasets/{dataset}/members", dataset="SYS1.SECRET", expect=403)
     call("post", P + "/import-zosmf", {"sources": [{"dataset": "IBMUSER.DEMO.CBL"}]}, project_id=other, expect=201)
+    server.sequential = {"IBMUSER.DEMO.DATA": ("FB", 4, [b"AB  ", b"CD  "])}
+    content = "/api/mainframe/datasets/{dataset}/content"
+    call("get", content, dataset="IBMUSER.DEMO.DATA")
+    call("get", content, dataset="IBMUSER.DEMO.CBL", expect=422)
+    call("get", "/api/mainframe/datasets/{dataset}/members/{member}/content",
+         dataset="IBMUSER.DEMO.CBL", member="MAIN")
+    taken = call("post", P + "/import-zosmf", {"sources": [{"dataset": "IBMUSER.DEMO.DATA", "kind": "data"}]},
+                 project_id=other, expect=201)
+    call("get", P + "/data-artifacts", project_id=other)
+    call("get", P + "/data-artifacts/{artifact_id}", project_id=other, artifact_id=taken["data_artifacts"][0]["id"])
+    call("get", P + "/data-artifacts/{artifact_id}", project_id=other, artifact_id=999, expect=404)
     monkeypatch.setattr(settings, "zosmf_url", "")
     call("get", "/api/mainframe/status")
     call("post", "/api/mainframe/test", expect=503)

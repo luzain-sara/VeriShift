@@ -28,14 +28,32 @@ function handler(state) {
       return;
     }
     const names = Object.keys(MEMBERS);
+    const sequential = state.sequential ?? {};  // name -> records (Buffers)
     let items;
     if (path === "/zosmf/restfiles/ds") {
-      items = [...new Set(names.map((n) => n.split("(")[0]))].map((dsname) => ({ dsname, dsorg: "PO", recfm: "FB", lrecl: "80" }));
+      const level = url.searchParams.get("dslevel");
+      items = [...new Set(names.map((n) => n.split("(")[0]))].map((dsname) => ({ dsname, dsorg: "PO", recfm: "FB", lrecl: "80" }))
+        .concat(Object.keys(sequential).map((dsname) => ({ dsname, dsorg: "PS", recfm: "FB", lrecl: "8" })))
+        .filter((i) => level.endsWith(".**") ? i.dsname.startsWith(level.slice(0, -2)) : i.dsname === level);
     } else if (path.endsWith("/member")) {
       const dataset = path.split("/").at(-2);
       items = names.filter((n) => n.startsWith(`${dataset}(`)).map((n) => ({ member: n.slice(dataset.length + 1, -1) }));
     } else {
-      const content = state.content ?? MEMBERS[path.split("/").at(-1)];
+      const name = path.split("/").at(-1);
+      const content = state.content ?? MEMBERS[name];
+      const type = request.headers["x-ibm-data-type"];
+      if (type === "record" || type === "binary") {
+        const records = sequential[name]
+          ?? (content === undefined ? undefined : content.toString().split("\n").filter(Boolean).map((l) => Buffer.from(l)));
+        if (records === undefined) return send(404, {});
+        const framed = records.flatMap((r) => {
+          if (type === "binary") return [r];
+          const length = Buffer.alloc(4);
+          length.writeUInt32BE(r.length);
+          return [length, r];
+        });
+        return send(200, Buffer.concat(framed));
+      }
       return content === undefined ? send(404, {}) : send(200, content);
     }
     return send(200, { items, returnedRows: items.length, moreRows: state.moreRows ?? false });

@@ -4551,13 +4551,470 @@
         }
       }
     },
+    "/api/mainframe/datasets/{dataset}/content": {
+      "get": {
+        "tags": [
+          "mainframe"
+        ],
+        "summary": "Dataset Content",
+        "description": "A sequential dataset. Read only; nothing is stored.",
+        "operationId": "dataset_content_api_mainframe_datasets__dataset__content_get",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "record",
+                "binary",
+                "text"
+              ],
+              "type": "string",
+              "default": "record",
+              "title": "Mode"
+            }
+          },
+          {
+            "name": "encoding",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^IBM-[0-9]{2,5}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "declared source code page",
+              "title": "Encoding"
+            },
+            "description": "declared source code page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetContent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: invalid_dataset, invalid_member, invalid_request, not_text, unsupported_dataset_organization, unsupported_record_format",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: dataset_not_allowed, forbidden_client, forbidden_host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: mainframe_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "code: mainframe_auth_failed, mainframe_tls_failed, mainframe_unreachable, mainframe_error, mainframe_response_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "code: mainframe_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "code: mainframe_timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mainframe/datasets/{dataset}/members/{member}/content": {
+      "get": {
+        "tags": [
+          "mainframe"
+        ],
+        "summary": "Member Record Content",
+        "description": "One member of a partitioned dataset, byte for byte. Read only; nothing is stored.",
+        "operationId": "member_record_content_api_mainframe_datasets__dataset__members__member__content_get",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset"
+            }
+          },
+          {
+            "name": "member",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Member"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "record",
+                "binary",
+                "text"
+              ],
+              "type": "string",
+              "default": "record",
+              "title": "Mode"
+            }
+          },
+          {
+            "name": "encoding",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^IBM-[0-9]{2,5}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "declared source code page",
+              "title": "Encoding"
+            },
+            "description": "declared source code page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetContent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: invalid_dataset, invalid_member, invalid_request, not_text, unsupported_dataset_organization, unsupported_record_format",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: dataset_not_allowed, forbidden_client, forbidden_host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: mainframe_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "code: mainframe_auth_failed, mainframe_tls_failed, mainframe_unreachable, mainframe_error, mainframe_response_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "code: mainframe_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "code: mainframe_timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/data-artifacts": {
+      "get": {
+        "tags": [
+          "mainframe"
+        ],
+        "summary": "Data Artifacts",
+        "operationId": "data_artifacts_api_projects__project_id__data_artifacts_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DataArtifact"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: forbidden_client, forbidden_host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: project_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/data-artifacts/{artifact_id}": {
+      "get": {
+        "tags": [
+          "mainframe"
+        ],
+        "summary": "Data Artifact",
+        "operationId": "data_artifact_api_projects__project_id__data_artifacts__artifact_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "artifact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Artifact Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataArtifactContent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: forbidden_client, forbidden_host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: project_not_found, artifact_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}/import-zosmf": {
       "post": {
         "tags": [
           "mainframe"
         ],
         "summary": "Import Members",
-        "description": "Snapshot dataset members. Paths are <DATASET>/<MEMBER>.cbl or .cpy.",
+        "description": "Snapshot program and copybook members (<DATASET>/<MEMBER>.cbl or .cpy), and preserve kind \"data\"\nsources byte for byte as project data artifacts. All or nothing.",
         "operationId": "import_members_api_projects__project_id__import_zosmf_post",
         "parameters": [
           {
@@ -4588,7 +5045,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ImportResponse"
+                  "$ref": "#/components/schemas/ZosmfImportResponse"
                 }
               }
             }
@@ -4598,13 +5055,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ImportResponse"
+                  "$ref": "#/components/schemas/ZosmfImportResponse"
                 }
               }
             }
           },
           "422": {
-            "description": "code: invalid_import, invalid_dataset, invalid_member, invalid_body",
+            "description": "code: invalid_import, invalid_dataset, invalid_member, invalid_request, unsupported_dataset_organization, unsupported_record_format, invalid_body",
             "content": {
               "application/json": {
                 "schema": {
@@ -6721,10 +7178,34 @@
             "type": "string",
             "enum": [
               "program",
-              "copybook"
+              "copybook",
+              "data"
             ],
             "title": "Kind",
             "default": "program"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "record",
+              "binary"
+            ],
+            "title": "Mode",
+            "description": "kind \"data\" only",
+            "default": "record"
+          },
+          "encoding": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^IBM-[0-9]{2,5}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encoding",
+            "description": "kind \"data\" only: declared source code page"
           }
         },
         "type": "object",
@@ -8786,6 +9267,46 @@
         ],
         "title": "WorkflowRunCreate"
       },
+      "ZosmfImportResponse": {
+        "properties": {
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Snapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created": {
+            "type": "boolean",
+            "title": "Created"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileInfo"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "data_artifacts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Data Artifacts",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "created",
+          "files"
+        ],
+        "title": "ZosmfImportResponse"
+      },
       "Acceptance": {
         "properties": {
           "verification_state": {
@@ -9471,6 +9992,318 @@
         "title": "ContractProposals",
         "type": "object"
       },
+      "DataArtifact": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "dataset": {
+            "title": "Dataset",
+            "type": "string"
+          },
+          "member": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member"
+          },
+          "dsorg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dsorg"
+          },
+          "recfm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recfm"
+          },
+          "lrecl": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lrecl"
+          },
+          "mode": {
+            "enum": [
+              "record",
+              "binary"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "byte_length": {
+            "title": "Byte Length",
+            "type": "integer"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "framed_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Framed Sha256"
+          },
+          "source_encoding": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Encoding"
+          },
+          "encoding_provenance": {
+            "enum": [
+              "declared",
+              "unknown"
+            ],
+            "title": "Encoding Provenance",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "execution_supported": {
+            "title": "Execution Supported",
+            "type": "boolean"
+          },
+          "execution_note": {
+            "title": "Execution Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "dataset",
+          "member",
+          "dsorg",
+          "recfm",
+          "lrecl",
+          "mode",
+          "byte_length",
+          "sha256",
+          "framed_sha256",
+          "source_encoding",
+          "encoding_provenance",
+          "source",
+          "created_at",
+          "execution_supported",
+          "execution_note"
+        ],
+        "title": "DataArtifact",
+        "type": "object"
+      },
+      "DataArtifactContent": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "dataset": {
+            "title": "Dataset",
+            "type": "string"
+          },
+          "member": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member"
+          },
+          "dsorg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dsorg"
+          },
+          "recfm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recfm"
+          },
+          "lrecl": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lrecl"
+          },
+          "mode": {
+            "enum": [
+              "record",
+              "binary"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "byte_length": {
+            "title": "Byte Length",
+            "type": "integer"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "framed_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Framed Sha256"
+          },
+          "source_encoding": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Encoding"
+          },
+          "encoding_provenance": {
+            "enum": [
+              "declared",
+              "unknown"
+            ],
+            "title": "Encoding Provenance",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "execution_supported": {
+            "title": "Execution Supported",
+            "type": "boolean"
+          },
+          "execution_note": {
+            "title": "Execution Note",
+            "type": "string"
+          },
+          "content_encoding": {
+            "const": "base64",
+            "title": "Content Encoding",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "record_lengths": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Lengths"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "dataset",
+          "member",
+          "dsorg",
+          "recfm",
+          "lrecl",
+          "mode",
+          "byte_length",
+          "sha256",
+          "framed_sha256",
+          "source_encoding",
+          "encoding_provenance",
+          "source",
+          "created_at",
+          "execution_supported",
+          "execution_note",
+          "content_encoding",
+          "content",
+          "record_lengths"
+        ],
+        "title": "DataArtifactContent",
+        "type": "object"
+      },
       "DataItem": {
         "properties": {
           "name": {
@@ -9565,6 +10398,160 @@
         "title": "DataItem",
         "type": "object"
       },
+      "DatasetContent": {
+        "properties": {
+          "dataset": {
+            "title": "Dataset",
+            "type": "string"
+          },
+          "member": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member"
+          },
+          "dsorg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dsorg"
+          },
+          "recfm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recfm"
+          },
+          "lrecl": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lrecl"
+          },
+          "mode": {
+            "enum": [
+              "record",
+              "binary",
+              "text"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "content_encoding": {
+            "enum": [
+              "base64",
+              "utf-8"
+            ],
+            "title": "Content Encoding",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "byte_length": {
+            "title": "Byte Length",
+            "type": "integer"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "record_lengths": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Lengths"
+          },
+          "framed_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Framed Sha256"
+          },
+          "source_encoding": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Encoding"
+          },
+          "encoding_provenance": {
+            "enum": [
+              "declared",
+              "assumed",
+              "unknown"
+            ],
+            "title": "Encoding Provenance",
+            "type": "string"
+          },
+          "lossless": {
+            "title": "Lossless",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset",
+          "member",
+          "dsorg",
+          "recfm",
+          "lrecl",
+          "mode",
+          "content_encoding",
+          "content",
+          "byte_length",
+          "sha256",
+          "record_lengths",
+          "framed_sha256",
+          "source_encoding",
+          "encoding_provenance",
+          "lossless",
+          "source"
+        ],
+        "title": "DatasetContent",
+        "type": "object"
+      },
       "DatasetList": {
         "properties": {
           "datasets": {
@@ -9578,13 +10565,81 @@
             "description": "true: z/OSMF may have more than are listed",
             "title": "Truncated",
             "type": "boolean"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/DatasetMetadata"
+            },
+            "title": "Details",
+            "type": "array"
           }
         },
         "required": [
           "datasets",
-          "truncated"
+          "truncated",
+          "details"
         ],
         "title": "DatasetList",
+        "type": "object"
+      },
+      "DatasetMetadata": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "dsorg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dsorg"
+          },
+          "recfm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recfm"
+          },
+          "lrecl": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lrecl"
+          },
+          "organization": {
+            "enum": [
+              "partitioned",
+              "sequential",
+              "unsupported",
+              "unknown"
+            ],
+            "title": "Organization",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "dsorg",
+          "recfm",
+          "lrecl",
+          "organization"
+        ],
+        "title": "DatasetMetadata",
         "type": "object"
       },
       "Dependencies": {

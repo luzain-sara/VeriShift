@@ -43,8 +43,8 @@ profile with `rejectUnauthorized: false`.
 
 ## Limits
 
-- Only PDS members can be read. Sequential datasets (usual for input data) cannot; copy them into a
-  member or supply the data yourself.
+- Sequential datasets and members can be read byte for byte ([DATASET_CONTENT.md](DATASET_CONTENT.md));
+  this has not been tried against Z Xplore from this machine. Imported data is preserved, not executed.
 - Connect picks libraries by the last qualifier: `.CBL`/`.COBOL`/`.SOURCE`, `.CPY`/`.COPYLIB`,
   `.JCL`/`.CNTL`/`.PROCLIB`.
 - Retrieved code does not necessarily compile under GnuCOBOL.

@@ -621,9 +621,63 @@ class MainframeTest(BaseModel):
     truncated: bool
 
 
+class DatasetMetadata(BaseModel):
+    name: str
+    dsorg: Optional[str]
+    recfm: Optional[str]
+    lrecl: Optional[int]
+    organization: Literal["partitioned", "sequential", "unsupported", "unknown"]
+
+
 class DatasetList(BaseModel):
     datasets: list[str]
     truncated: bool = Field(..., description="true: z/OSMF may have more than are listed")
+    details: list[DatasetMetadata]
+
+
+class DatasetContent(BaseModel):
+    dataset: str
+    member: Optional[str]
+    dsorg: Optional[str]
+    recfm: Optional[str]
+    lrecl: Optional[int]
+    mode: Literal["record", "binary", "text"]
+    content_encoding: Literal["base64", "utf-8"]
+    content: str
+    byte_length: int
+    sha256: str
+    record_lengths: Optional[list[int]]
+    framed_sha256: Optional[str]
+    source_encoding: Optional[str]
+    encoding_provenance: Literal["declared", "assumed", "unknown"]
+    lossless: bool
+    source: str
+
+
+class DataArtifact(BaseModel):
+    id: int
+    path: str
+    dataset: str
+    member: Optional[str]
+    dsorg: Optional[str]
+    recfm: Optional[str]
+    lrecl: Optional[int]
+    mode: Literal["record", "binary"]
+    byte_length: int
+    sha256: str
+    framed_sha256: Optional[str]
+    source_encoding: Optional[str]
+    encoding_provenance: Literal["declared", "unknown"]
+    source: str
+    created_at: str
+    execution_supported: bool
+    execution_note: str
+
+
+class DataArtifactContent(DataArtifact):
+    content_encoding: Literal["base64"]
+    content: str
+    record_lengths: Optional[list[int]]
 
 
 class MemberList(BaseModel):
@@ -872,6 +926,10 @@ RESPONSES: dict[tuple[str, str], Any] = {
     ("get", "/api/mainframe/status"): MainframeStatus,
     ("post", "/api/mainframe/test"): MainframeTest,
     ("get", "/api/mainframe/datasets"): DatasetList,
+    ("get", "/api/mainframe/datasets/{dataset}/content"): DatasetContent,
+    ("get", "/api/mainframe/datasets/{dataset}/members/{member}/content"): DatasetContent,
+    ("get", "/api/projects/{project_id}/data-artifacts"): [DataArtifact],
+    ("get", "/api/projects/{project_id}/data-artifacts/{artifact_id}"): DataArtifactContent,
     ("get", "/api/mainframe/datasets/{dataset}/members"): MemberList,
 }
 # 202 is how a background repair answers
@@ -904,6 +962,9 @@ _RUN = ["run_not_found"]
 # what the mainframe can refuse on the USS and job routes, besides _MAINFRAME
 _REMOTE = {403: ["path_not_allowed", "jcl_not_allowed"], 404: ["mainframe_not_found"], 422: ["invalid_dataset"]}
 _OPEN = [*_RUN, "proposal_not_found"]
+_CONTENT = {**_MAINFRAME, 403: ["dataset_not_allowed"], 404: ["mainframe_not_found"],
+            422: ["invalid_dataset", "invalid_member", "invalid_request", "not_text",
+                  "unsupported_dataset_organization", "unsupported_record_format"]}
 
 # v2 routes: {"detail": {"code": ...}}.
 CODES: dict[tuple[str, str], dict[int, list[str]]] = {
@@ -930,7 +991,12 @@ CODES: dict[tuple[str, str], dict[int, list[str]]] = {
         502: ["fetch_failed", "invalid_archive", "commit_mismatch"], 504: ["fetch_timeout"]},
     ("post", "/api/projects/{project_id}/import-zosmf"): {
         **_MAINFRAME, 403: ["dataset_not_allowed"], 404: [*_PROJECT, "mainframe_not_found"],
-        422: ["invalid_import", "invalid_dataset", "invalid_member"]},
+        422: ["invalid_import", "invalid_dataset", "invalid_member", "invalid_request",
+              "unsupported_dataset_organization", "unsupported_record_format"]},
+    ("get", "/api/mainframe/datasets/{dataset}/content"): _CONTENT,
+    ("get", "/api/mainframe/datasets/{dataset}/members/{member}/content"): _CONTENT,
+    ("get", "/api/projects/{project_id}/data-artifacts"): {404: _PROJECT},
+    ("get", "/api/projects/{project_id}/data-artifacts/{artifact_id}"): {404: [*_PROJECT, "artifact_not_found"]},
     ("get", "/api/projects/{project_id}/files"): {404: _SNAPSHOT},
     ("get", "/api/projects/{project_id}/files/content"): {404: _FILE},
     ("get", "/api/projects/{project_id}/dependencies"): {404: _FILE},

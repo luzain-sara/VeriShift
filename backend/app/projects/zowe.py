@@ -116,12 +116,29 @@ def _names(values) -> list[str]:
     return values
 
 
-def dataset_names(connection, pattern: str) -> tuple[list[str], bool]:
-    document = _call(connection, "datasets", {"pattern": pattern}, MAX_JSON_BYTES, None)
+def dataset_rows(connection, pattern: str, deadline: float | None = None) -> tuple[list[tuple[str, dict]], bool]:
+    document = _call(connection, "datasets", {"pattern": pattern}, MAX_JSON_BYTES, deadline)
     try:
-        return _names([item["dsname"] for item in document["items"]]), document["truncated"] is not False
+        items = list(document["items"])
+        names = _names([item["dsname"] for item in items])
+        return list(zip(names, items)), document["truncated"] is not False
     except (KeyError, TypeError):
         raise _unexpected() from None
+
+
+def content_bytes(connection, dataset: str, member: str | None, mode: str, encoding: str | None, limit: int,
+                  deadline: float) -> bytes:
+    """As z/OSMF sent it: record mode keeps the length prefixes."""
+    body = {"dataset": dataset, "mode": mode, "maxBytes": limit,
+            **({"member": member} if member else {}), **({"encoding": encoding} if encoding else {})}
+    document = _call(connection, "content", body, limit * 2 + 1000, deadline)
+    try:
+        content = base64.b64decode(document["content_base64"], validate=True)
+    except (ValueError, KeyError, TypeError):
+        raise _unexpected() from None
+    if len(content) > limit:
+        raise MainframeError(502, "mainframe_response_too_large", "the response exceeds the size limit")
+    return content
 
 
 def member_names(connection, dataset: str, deadline: float | None) -> tuple[list[str], bool]:

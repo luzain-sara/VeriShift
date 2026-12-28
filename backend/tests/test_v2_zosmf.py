@@ -3,7 +3,7 @@ import io
 import json
 import ssl
 import urllib.error
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from pydantic import SecretStr
 import pytest
@@ -24,6 +24,9 @@ MEMBERS = {
 def server(monkeypatch):
     class Fake:
         requests, error = [], None
+        sequential: dict = {}   # name -> (recfm, lrecl, records)
+        organizations: dict = {}  # name -> listed attributes, overriding the defaults
+        records: dict = {}      # (dataset, member) -> records
 
         def open(self, request, ca_file):
             self.requests.append(request)
@@ -32,12 +35,26 @@ def server(monkeypatch):
             parts = urlsplit(request.full_url)
             path = unquote(parts.path)
             if path == "/zosmf/restfiles/ds":
-                body = {"items": [{"dsname": d} for d, _ in MEMBERS] + [{"dsname": "SYS1.SECRET"}]}
+                level = parse_qs(parts.query)["dslevel"][0]
+                rows = {d: {"dsorg": "PO", "recfm": "FB", "lrecl": "80"} for d, _ in MEMBERS}
+                rows |= {d: {"dsorg": "PS", "recfm": r, "lrecl": str(n)} for d, (r, n, _) in self.sequential.items()}
+                rows |= self.organizations | {"SYS1.SECRET": {"dsorg": "PS"}}
+                body = {"items": [{"dsname": d, **row} for d, row in rows.items()
+                                  if level.endswith(".**") or d in (level, "SYS1.SECRET")]}
             elif path.endswith("/member"):
                 wanted = path.split("/")[-2]
                 body = {"items": [{"member": m} for d, m in MEMBERS if d == wanted]}
             else:
                 dataset, _, member = path.rsplit("/", 1)[1].partition("(")
+                kind = request.get_header("X-ibm-data-type")
+                if kind in ("record", "binary"):
+                    if member:
+                        records = self.records.get((dataset, member[:-1]))
+                        records = records or [line.encode() for line in MEMBERS[(dataset, member[:-1])].splitlines()]
+                    else:
+                        records = self.sequential[dataset][2]
+                    prefix = (lambda r: len(r).to_bytes(4, "big")) if kind == "record" else (lambda r: b"")
+                    return io.BytesIO(b"".join(prefix(r) + r for r in records))
                 return io.BytesIO(MEMBERS[(dataset, member[:-1])].encode())
             return io.BytesIO(json.dumps(body).encode())
 

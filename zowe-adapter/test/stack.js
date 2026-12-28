@@ -5,7 +5,8 @@ const imperative = require("@zowe/imperative");
 const { createServer } = require("../adapter");
 const { handler, USER, PASSWORD } = require("./fake-zosmf");
 
-const fake = http.createServer(handler({ requests: [], stdout: process.env.FAKE_STDOUT, corrupt: !!process.env.FAKE_CORRUPT }));
+const fake = http.createServer(handler({ requests: [], stdout: process.env.FAKE_STDOUT, corrupt: !!process.env.FAKE_CORRUPT,
+  sequential: process.env.FAKE_SEQUENTIAL ? { "IBMUSER.DEMO.DATA": [Buffer.from("c1400d0a00ff4040", "hex"), Buffer.alloc(8, 0x40)] } : {} }));
 fake.listen(0, "127.0.0.1", () => {
   const session = async () => new imperative.Session({
     hostname: "127.0.0.1", port: fake.address().port, protocol: "http", type: "basic", user: USER, password: PASSWORD,

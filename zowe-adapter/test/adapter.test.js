@@ -232,3 +232,37 @@ test("a Python run is built from the fixed template; no JCL is accepted from the
   assert.equal((await call("/v1/jobs/submit-member", { member: "IBMUSER.DEMO.JCL(OTHER)" })).body.error, "jcl_not_allowed");
   assert.equal((await call("/v1/jobs/submit-member", { member: "IBMUSER.DEMO.JCL(RUNCBL)" })).body.jobname, "MEMBERJB");
 });
+
+const framed = (...records) => Buffer.concat(records.flatMap((r) => {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(r.length);
+  return [length, r];
+}));
+
+test("content: record and binary bytes of a sequential dataset arrive unchanged", async (t) => {
+  const records = [Buffer.from([0xc1, 0x40, 0x0d, 0x0a, 0x00, 0xff, 0x40, 0x40]), Buffer.alloc(8, 0x40)];
+  const { call, state } = await stack(t, { state: { sequential: { "IBMUSER.DEMO.DATA": records } } });
+  for (const [mode, expected] of [["record", framed(...records)], ["binary", Buffer.concat(records)]]) {
+    const got = await call("/v1/content", { dataset: "IBMUSER.DEMO.DATA", mode, maxBytes: 1000 });
+    assert.deepEqual(Buffer.from(got.body.content_base64, "base64"), expected);
+    assert.equal(state.requests.at(-1).headers["x-ibm-data-type"], mode);
+  }
+  assert.ok(state.requests.every((r) => r.method === "GET"));
+  assert.equal((await call("/v1/content", { dataset: "IBMUSER.DEMO.DATA", mode: "record", maxBytes: 8 })).body.error,
+    "too_large");
+  for (const body of [{ dataset: "SYS1.SECRET", mode: "record", maxBytes: 8 },
+    { dataset: "IBMUSER.DEMO.DATA", mode: "ascii", maxBytes: 8 },
+    { dataset: "IBMUSER.DEMO.DATA", mode: "text", encoding: "IBM-037;x", maxBytes: 8 }]) {
+    assert.ok(["not_allowed", "invalid_request"].includes((await call("/v1/content", body)).body.error));
+  }
+});
+
+test("content: text mode asks for UTF-8 from the declared code page", async (t) => {
+  const { call, state } = await stack(t);
+  const got = await call("/v1/content",
+    { dataset: "IBMUSER.DEMO.CPY", member: "CALC", mode: "text", encoding: "IBM-037", maxBytes: 100 });
+  assert.equal(Buffer.from(got.body.content_base64, "base64").toString(), MEMBERS["IBMUSER.DEMO.CPY(CALC)"]);
+  const sent = state.requests.at(-1).headers;
+  assert.equal(sent["x-ibm-data-type"], "text;fileEncoding=IBM-037");
+  assert.equal(sent["content-type"], "text/plain; charset=UTF-8");
+});

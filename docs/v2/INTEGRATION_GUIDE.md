@@ -116,6 +116,10 @@ The OpenAPI entry of each route lists the codes it can answer.
 | `GET /api/mainframe/datasets` | allowed datasets |
 | `GET /api/mainframe/datasets/{dataset}/members` | members of one |
 | `GET /api/mainframe/datasets/{dataset}/members/{member}` | text of one member; stores nothing |
+| `GET /api/mainframe/datasets/{dataset}/content` | bytes of a sequential dataset ([contract](DATASET_CONTENT.md)) |
+| `GET /api/mainframe/datasets/{dataset}/members/{member}/content` | bytes of one member ([contract](DATASET_CONTENT.md)) |
+| `GET /api/projects/{project_id}/data-artifacts` | imported data artifacts |
+| `GET /api/projects/{project_id}/data-artifacts/{artifact_id}` | one artifact with its bytes |
 
 These four are reads; the default provider calls z/OSMF REST directly and `zowe` goes through the adapter ([ZOWE.md](ZOWE.md)).
 

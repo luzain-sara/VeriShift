@@ -6,6 +6,7 @@ listed or read. TLS is always verified, redirects are refused (they would carry 
 response bodies from the mainframe are never copied into errors. Nothing is ever written."""
 import base64
 from dataclasses import dataclass, field
+import hashlib
 import http.client
 import json
 import os
@@ -26,9 +27,11 @@ SOCKET_SECONDS = 20
 IMPORT_SECONDS = 120
 MAX_LIST = 500
 MAX_JSON_BYTES = 2_000_000
+MAX_FRAMED_BYTES = 1_000_000   # record mode: the data plus a 4-byte length per record
 _QUALIFIER = r"[A-Z#$@][A-Z0-9#$@-]{0,7}"
 _DATASET = re.compile(rf"{_QUALIFIER}(\.{_QUALIFIER})*")
 _MEMBER = re.compile(r"[A-Z#$@][A-Z0-9#$@]{0,7}")
+_ENCODING = re.compile(r"IBM-[0-9]{2,5}")
 
 
 class MainframeError(Exception):
@@ -167,9 +170,11 @@ def _get(connection: Profile, path: str, limit: int, headers: dict | None = None
     return body
 
 
-def _items(connection: Profile, path: str, key: str, deadline: float | None = None) -> tuple[list[str], bool]:
-    """The names, and whether the list may be incomplete: a full page or z/OSMF saying there is more."""
-    body = _get(connection, path, MAX_JSON_BYTES, {"X-IBM-Max-Items": str(MAX_LIST)}, deadline)
+def _items(connection: Profile, path: str, key: str, deadline: float | None = None,
+           headers: dict | None = None, rows: list | None = None) -> tuple[list[str], bool]:
+    """The names, and whether the list may be incomplete: a full page or z/OSMF saying there is more.
+    With rows, the whole items are appended to it."""
+    body = _get(connection, path, MAX_JSON_BYTES, {"X-IBM-Max-Items": str(MAX_LIST), **(headers or {})}, deadline)
     try:
         document = json.loads(body)
         names = [item[key] for item in document["items"]]
@@ -177,22 +182,49 @@ def _items(connection: Profile, path: str, key: str, deadline: float | None = No
             raise ValueError
     except (ValueError, KeyError, TypeError, RecursionError):
         raise MainframeError(502, "mainframe_error", "z/OSMF returned an unexpected document")
+    if rows is not None:
+        rows.extend(document["items"])
     return names, len(names) >= MAX_LIST or document.get("moreRows") is True
 
 
-def list_datasets(connection: Profile) -> tuple[list[str], bool]:
-    found: set[str] = set()
+def _attribute(value) -> str | None:
+    """z/OSMF shows "?" for what it cannot tell."""
+    return value if isinstance(value, str) and value.isascii() and value not in ("", "?") else None
+
+
+def _metadata(name: str, row: dict) -> dict:
+    dsorg, recfm, lrecl = (_attribute(row.get(k)) for k in ("dsorg", "recfm", "lrecl"))
+    organization = ("unknown" if dsorg is None else "partitioned" if dsorg in ("PO", "PO-E")
+                    else "sequential" if dsorg == "PS" else "unsupported")
+    return {"name": name, "dsorg": dsorg, "recfm": recfm,
+            "lrecl": int(lrecl) if lrecl and lrecl.isdigit() else None, "organization": organization}
+
+
+def _listed(connection: Profile, pattern: str, deadline: float | None = None) -> tuple[list[tuple[str, dict]], bool]:
+    """(name, attributes) for one dslevel filter."""
+    if connection.provider == "zowe":
+        from . import zowe
+        return zowe.dataset_rows(connection, pattern, deadline)
+    rows: list = []
+    query = urllib.parse.urlencode({"dslevel": pattern})
+    names, truncated = _items(connection, f"/zosmf/restfiles/ds?{query}", "dsname", deadline,
+                              {"X-IBM-Attributes": "base"}, rows)
+    return list(zip(names, rows)), truncated
+
+
+def dataset_details(connection: Profile) -> tuple[list[dict], bool]:
+    found: dict[str, dict] = {}
     truncated = False
     for pattern in connection.allowed:
-        if connection.provider == "zowe":
-            from . import zowe
-            names, more = zowe.dataset_names(connection, pattern)
-        else:
-            query = urllib.parse.urlencode({"dslevel": pattern})
-            names, more = _items(connection, f"/zosmf/restfiles/ds?{query}", "dsname")
+        entries, more = _listed(connection, pattern)
         truncated |= more
-        found.update(name for name in names if is_allowed(name, connection.allowed))
-    return sorted(found), truncated
+        found.update((name, _metadata(name, row)) for name, row in entries if is_allowed(name, connection.allowed))
+    return [found[name] for name in sorted(found)], truncated
+
+
+def list_datasets(connection: Profile) -> tuple[list[str], bool]:
+    details, truncated = dataset_details(connection)
+    return [d["name"] for d in details], truncated
 
 
 def _permitted(connection: Profile, dataset: str) -> str:
@@ -224,6 +256,82 @@ def _member_text(body: bytes) -> str:
         return body.decode("utf-8")
     except UnicodeDecodeError:
         return body.decode("latin-1")  # z/OSMF text conversion defaults to ISO8859-1
+
+
+def describe(connection: Profile, dataset: str, deadline: float) -> dict:
+    """The attributes of one allowlisted dataset."""
+    name = _permitted(connection, dataset)
+    entries, _ = _listed(connection, name, deadline)  # a full name as the filter
+    for found, row in entries:
+        if found == name:
+            return _metadata(name, row)
+    raise MainframeError(404, "mainframe_not_found", "not found, or not permitted for the configured user")
+
+
+def _records(body: bytes) -> list[bytes]:
+    """z/OSMF record mode: every record is preceded by its length, 4 bytes big-endian."""
+    records, position = [], 0
+    while position < len(body):
+        end = position + 4 + int.from_bytes(body[position:position + 4], "big")
+        if position + 4 > len(body) or end > len(body):
+            raise MainframeError(502, "mainframe_error", "z/OSMF sent a malformed record stream")
+        records.append(body[position + 4:end])
+        position = end
+    return records
+
+
+def _content_bytes(connection: Profile, name: str, member: str | None, mode: str, encoding: str | None,
+                   deadline: float) -> bytes:
+    limit = MAX_FRAMED_BYTES if mode == "record" else MAX_FILE_BYTES
+    if connection.provider == "zowe":
+        from . import zowe
+        return zowe.content_bytes(connection, name, member, mode, encoding, limit, deadline)
+    path = urllib.parse.quote(f"{name}({member})" if member else name, safe=".()")
+    headers = {"X-IBM-Data-Type": f"text;fileEncoding={encoding}" if mode == "text" and encoding else mode,
+               "X-IBM-Migrated-Recall": "error"}  # reading must not recall anything
+    if mode == "text":
+        headers["Content-Type"] = "text/plain; charset=UTF-8"
+    return _get(connection, f"/zosmf/restfiles/ds/{path}", limit, headers, deadline)
+
+
+def read_content(connection: Profile, dataset: str, member: str | None, mode: str = "record",
+                 encoding: str | None = None, deadline: float | None = None,
+                 attributes: dict | None = None) -> tuple[dict, bytes, list[int] | None]:
+    """(metadata, bytes, record lengths) of a sequential dataset or one member. Bytes are what z/OSMF sent:
+    nothing is decoded, trimmed or padded."""
+    if mode not in ("record", "binary", "text") or (encoding and not _ENCODING.fullmatch(encoding)):
+        raise MainframeError(422, "invalid_request", "unknown mode or encoding")
+    deadline = deadline or time.monotonic() + IMPORT_SECONDS
+    name = _permitted(connection, dataset)
+    member = member_name(member) if member is not None else None
+    attributes = attributes or describe(connection, name, deadline)
+    wanted = "partitioned" if member else "sequential"
+    if attributes["organization"] != wanted:
+        raise MainframeError(422, "unsupported_dataset_organization",
+                             f"a {wanted} dataset is needed; this one is {attributes['organization']}")
+    recfm = attributes["recfm"]
+    if mode != "binary" and (recfm is None or recfm[0] not in "FV"):
+        raise MainframeError(422, "unsupported_record_format",
+                             "record and text modes need a fixed or variable record format; use binary")
+    body = _content_bytes(connection, name, member, mode, encoding, deadline)
+    lengths = None
+    if mode == "record":
+        records = _records(body)
+        lengths, data = [len(r) for r in records], b"".join(records)
+    else:
+        data = body
+    if len(data) > MAX_FILE_BYTES:
+        raise MainframeError(502, "mainframe_response_too_large", "the response exceeds the size limit")
+    metadata = {
+        "dataset": name, "member": member, "dsorg": attributes["dsorg"], "recfm": recfm,
+        "lrecl": attributes["lrecl"], "mode": mode, "byte_length": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "framed_sha256": hashlib.sha256(body).hexdigest() if mode == "record" else None,
+        "source_encoding": encoding or ("IBM-1047" if mode == "text" else None),
+        "encoding_provenance": "declared" if encoding else "assumed" if mode == "text" else "unknown",
+        "lossless": mode != "text", "source": connection.origin,
+    }
+    return metadata, data, lengths
 
 
 def as_text(content: str) -> str:

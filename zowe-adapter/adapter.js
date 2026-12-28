@@ -124,7 +124,11 @@ function operations({ session, allowed, encoding }) {
       return { host: host(current) };
     },
     "/v1/datasets": async ({ pattern }) => {
-      if (!allowed.includes(pattern)) throw new Refusal(403, "not_allowed");
+      // a configured filter, or one permitted full name
+      if (!allowed.includes(pattern)) {
+        if (typeof pattern !== "string" || !DATASET.test(pattern)) throw new Refusal(403, "not_allowed");
+        permitted(pattern);
+      }
       const current = await session();
       const { items, truncated } = listing(
         await List.dataSet(current, pattern, { attributes: true, maxLength: MAX_ITEMS }), "dsname");
@@ -136,6 +140,27 @@ function operations({ session, allowed, encoding }) {
       const current = await session();
       const { items, truncated } = listing(await List.allMembers(current, name, { maxLength: MAX_ITEMS }), "member");
       return { host: host(current), members: items.map((i) => i.member), truncated };
+    },
+    // A sequential dataset or a member as z/OSMF sends it; record mode keeps the 4-byte length prefixes.
+    "/v1/content": async ({ dataset, member, mode, encoding: codepage, maxBytes }) => {
+      const name = permitted(dataset);
+      if ((member !== undefined && (typeof member !== "string" || !MEMBER.test(member)))
+          || !["record", "binary", "text"].includes(mode)
+          || (codepage !== undefined && (typeof codepage !== "string" || !/^IBM-[0-9]{2,5}$/.test(codepage)))
+          || !Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_MEMBER_BYTES) {
+        throw new Refusal(422, "invalid_request");
+      }
+      const current = await session();
+      const options = { maxBufferedResponseBytes: mode === "text" ? maxBytes * 2 : maxBytes };
+      if (mode === "text") Object.assign(options, { localEncoding: "text/plain; charset=UTF-8" },
+        codepage ? { encoding: codepage } : {});
+      else options[mode] = true;
+      let content = await Get.dataSet(current, member === undefined ? name : `${name}(${member})`, options);
+      if (mode === "text" && process.platform === "win32") {
+        content = Buffer.from(content.toString("latin1").replace(/\r\n/g, "\n"), "latin1");
+      }
+      if (content.length > maxBytes) throw new Refusal(502, "too_large");
+      return { host: host(current), content_base64: content.toString("base64") };
     },
     "/v1/member": async ({ dataset, member, maxBytes }) => {
       const name = permitted(dataset);

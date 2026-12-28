@@ -1,5 +1,6 @@
 """The Zowe provider. Needs Node and `npm ci` in zowe-adapter/ for the end-to-end test; the mainframe is
 always a stand-in, so nothing here shows real Zowe or z/OSMF connectivity."""
+import base64
 import os
 from pathlib import Path
 import shutil
@@ -149,3 +150,17 @@ def test_uss_file_read(api, monkeypatch, stack):
         refused = api.get("/api/mainframe/uss/file", params={"path": bad})
         assert refused.status_code == 403 and code(refused) == "path_not_allowed", bad
     assert api.get("/api/mainframe/uss/file").status_code == 422
+
+
+@pytest.fixture
+def sequential(monkeypatch):
+    monkeypatch.setenv("FAKE_SEQUENTIAL", "1")
+
+
+def test_sequential_records_through_the_sdk(api, monkeypatch, sequential, stack):
+    configure(monkeypatch, stack)
+    details = {d["name"]: d for d in api.get("/api/mainframe/datasets").json()["details"]}
+    assert details["IBMUSER.DEMO.DATA"]["organization"] == "sequential"
+    body = api.get("/api/mainframe/datasets/IBMUSER.DEMO.DATA/content").json()
+    assert base64.b64decode(body["content"]) == bytes.fromhex("c1400d0a00ff4040") + b"\x40" * 8
+    assert body["record_lengths"] == [8, 8] and body["source"].startswith("zowe://")

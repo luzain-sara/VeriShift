@@ -57,6 +57,35 @@ def list_origins(conn, snapshot_id: int) -> list[dict]:
         "WHERE snapshot_id = ? ORDER BY id", (snapshot_id,))]
 
 
+_ARTIFACT = ("path", "dataset", "member", "dsorg", "recfm", "lrecl", "mode", "byte_length", "sha256",
+             "framed_sha256", "source_encoding", "encoding_provenance", "source", "record_lengths", "content")
+
+
+def add_data_artifact(conn, project_id: int, record: dict) -> tuple[dict, bool]:
+    """Insert, or return the identical one: same path, bytes, record boundaries and declared encoding."""
+    key = (project_id, record["path"], record["sha256"], record["framed_sha256"], record["source_encoding"])
+    found = conn.execute("SELECT * FROM data_artifacts WHERE project_id = ? AND path = ? AND sha256 = ? "
+                         "AND framed_sha256 IS ? AND source_encoding IS ?", key).fetchone()
+    if found:
+        return dict(found), False
+    cur = conn.execute(
+        f"INSERT INTO data_artifacts (project_id, created_at, {', '.join(_ARTIFACT)}) "
+        f"VALUES (?, ?, {', '.join('?' * len(_ARTIFACT))})",  # column names from the constant only
+        (project_id, db.now(), *(record[k] for k in _ARTIFACT)))
+    return dict(conn.execute("SELECT * FROM data_artifacts WHERE id = ?", (cur.lastrowid,)).fetchone()), True
+
+
+def list_data_artifacts(conn, project_id: int) -> list[dict]:
+    return [dict(r) for r in conn.execute(
+        "SELECT * FROM data_artifacts WHERE project_id = ? ORDER BY id", (project_id,))]
+
+
+def get_data_artifact(conn, project_id: int, artifact_id: int) -> dict | None:
+    row = conn.execute("SELECT * FROM data_artifacts WHERE project_id = ? AND id = ?",
+                       (project_id, artifact_id)).fetchone() if 0 < artifact_id < 2**63 else None
+    return dict(row) if row else None
+
+
 def add_snapshot(conn, project_id: int, records: list[dict]) -> tuple[dict, bool]:
     """Insert, or return the identical existing snapshot. The caller holds BEGIN IMMEDIATE."""
     get_project(conn, project_id)
