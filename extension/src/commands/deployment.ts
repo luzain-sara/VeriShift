@@ -41,6 +41,9 @@ export function registerDeployment(
         vscode.window.withProgress(
             { location: vscode.ProgressLocation.Notification, title }, task);
 
+    const refreshHistory = () =>
+        vscode.commands.executeCommand('verishift.refreshHistory');
+
     /** The second action: the upload itself. */
     const approve = async (planned: Deployment) => {
         const { uss_root } = await api.capabilities();
@@ -70,6 +73,9 @@ export function registerDeployment(
                 api.approve(planned.id, planned.candidate_sha256, approver));
         } catch (error) {
             return explainRefusal(error);
+        } finally {
+            // Even a failed upload changes what the history should say.
+            await refreshHistory();
         }
         await showIntegrity(done);
     };
@@ -143,6 +149,7 @@ export function registerDeployment(
         } catch (error) {
             return explainRefusal(error);
         }
+        await refreshHistory();
         await approve(deployment);
     });
 
@@ -217,6 +224,7 @@ export function registerDeployment(
         } else if (action === 'Check the file again') {
             await showIntegrity(await progress('Reading the file back',
                 () => api.verify(deployment.id)));
+            await refreshHistory();
         } else if (action === 'Run a test case...') {
             await runCase(deployment);
         }
