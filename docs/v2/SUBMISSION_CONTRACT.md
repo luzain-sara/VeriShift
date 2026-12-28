@@ -20,6 +20,7 @@ Studio, GitHub import and VeriShift Connect use one backend and the same three c
 }
 ```
 
+- Nothing is compared without `test_cases`.
 - One pasted program: send `cobol_source` instead of the three project fields.
 - `python_source` present means the supplied Python is verified and recorded with origin `supplied`. Absent means translate.
 - `submitted_from` is new and optional: `studio`, `github` or `vscode`. It is recorded as the client reports it and is **not verified**. Runs without it look as before.
@@ -29,7 +30,7 @@ Studio, GitHub import and VeriShift Connect use one backend and the same three c
 | Need | Call |
 |---|---|
 | Open in Studio | `<studio URL>/#/runs/{run_id}` (Connect already builds this). No source or token goes in the URL |
-| Start verification | `POST /api/runs/{id}/reverify` with `expected_candidate_sha256` |
+| Start verification | `POST /api/runs/{id}/reverify` with `expected_candidate_sha256` (SHA-256 of `python_source`), optionally `test_cases`. 409 `stale_candidate`, `no_candidate`, `no_tests` or `run_not_ready`; 503 `verification_unavailable` |
 | Status | `GET /api/runs/{id}/progress` |
 | Results | `GET /api/runs/{id}/evidence` |
 
