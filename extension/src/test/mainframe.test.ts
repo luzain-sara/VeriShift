@@ -194,3 +194,24 @@ test('missing support and failures are explained in the tree', async () => {
     assert.deepEqual(labels(await contents(older.datasets)),
         ['Backend error 404']);
 });
+
+test('a failed connection test withdraws an earlier "signed in"', async () => {
+    let signedIn: string | undefined;
+    const views = new MainframeViews({} as any, {} as any);
+    views.onSignInChange((host) => { signedIn = host; });
+    registerMainframe(
+        new CommandContext({ projects: {
+            mainframeStatus: async () =>
+                ({ configured: true, host: 'mock.invalid' }),
+            testMainframe: async () => {
+                throw new ApiError('http', 'MOCK: password refused', 502);
+            }
+        } } as any, {} as any, {} as any, {} as any),
+        {} as any, views);
+
+    views.showSignedIn('mock.invalid');
+    script([]);
+    await commandFor('verishift.testMainframe')();
+
+    assert.equal(signedIn, undefined);
+});

@@ -131,3 +131,16 @@ test('failed and out-of-date results are not shown as success', () => {
     assert.match(jobText({ ...job, environment: 'stand-in' }),
         /stand-in \(NOT a real mainframe\)/);
 });
+
+test('a deployment refreshes the Deployment History view', async () => {
+    const vscode = require('vscode');
+    const ran: string[] = [];
+    const before = vscode.commands.executeCommand;
+    vscode.commands.executeCommand = async (name: string) => { ran.push(name); };
+    setUp(answers);
+    script(['Plan', 'Upload']);
+    await commandFor('verishift.deploy')();
+    vscode.commands.executeCommand = before;
+
+    assert.ok(ran.includes('verishift.refreshHistory'));
+});
