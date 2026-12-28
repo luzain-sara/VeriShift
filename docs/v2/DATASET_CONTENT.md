@@ -1,8 +1,10 @@
 # Dataset content retrieval (read only)
 
-Status: Member 3 reports API compatibility and byte integrity against live Z Xplore (their environment; their
-contract document is not on a pushed branch). The tests in this repository use stand-ins only. All additions are
-additive; existing responses keep their fields. Nothing is written to the mainframe.
+Status: agreed between Members 2 and 3 (`extension/docs/SEQUENTIAL_DATA_CONTRACT.md` on
+`feature/connect-jobs` defers to this file). Member 3 reports live Z Xplore byte integrity with backend
+`dca4fe6`: `ZXP.PUBLIC.MASTER.LEDGER` (560 bytes) and `ZXP.PUBLIC.INPUT(FNAMES)` (4000 bytes), FB 80, hashes and
+record framing matching after import. That is Member 3's evidence from their environment; the tests in this
+repository use stand-ins only. All additions are additive. Nothing is written to the mainframe.
 
 ## Listing
 
@@ -111,3 +113,12 @@ an ownership check.
 Retrieval is not execution. Imported data artifacts are **not** bound to any workflow dataset. Binary, packed
 decimal, EBCDIC and variable-length data cannot be run by the current text-based runner, and nothing is
 converted. To run a workflow, supply a UTF-8 input as before (a `data/*.txt` or `.dat` file, or run inputs).
+
+## Accepted deployment limits
+
+- **Database:** one SQLite file (`VERISHIFT_DB_PATH`) used by one backend process. No Supabase or server database.
+- **Authentication:** one shared `VERISHIFT_API_TOKEN`, or this machine only without it. No user accounts, roles
+  or per-project ownership.
+- **Binary execution:** none, as above.
+- **TLS trust for Z Xplore:** the server identity is not independently confirmed and its certificate has no SAN
+  ([ZXPLORE.md](ZXPLORE.md)).
