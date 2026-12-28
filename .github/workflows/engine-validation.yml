@@ -2,7 +2,7 @@ name: Engine validation (real Docker)
 
 on:
   push:
-    branches: [feature/engine, integration-engine-plus-v2, studio-final, studio-hardened-validation, member2-final]
+    branches: [feature/engine, integration-engine-plus-v2, studio-final, studio-hardened-validation, member2-final, feature/m2-sprint]
   workflow_dispatch:
 
 permissions:
@@ -29,10 +29,10 @@ jobs:
           (cd zowe-adapter && npm ci --ignore-scripts)
           sh sandbox/build.sh
       - name: Studio build and tests
-        if: github.ref == 'refs/heads/studio-final' || github.ref == 'refs/heads/studio-hardened-validation' || github.ref == 'refs/heads/member2-final'
+        if: github.ref == 'refs/heads/studio-final' || github.ref == 'refs/heads/studio-hardened-validation' || github.ref == 'refs/heads/member2-final' || github.ref == 'refs/heads/feature/m2-sprint'
         run: cd frontend && npm ci && npm run build && npm test
       - name: Studio in a real browser, against real Docker
-        if: github.ref == 'refs/heads/studio-final' || github.ref == 'refs/heads/studio-hardened-validation' || github.ref == 'refs/heads/member2-final'
+        if: github.ref == 'refs/heads/studio-final' || github.ref == 'refs/heads/studio-hardened-validation' || github.ref == 'refs/heads/member2-final' || github.ref == 'refs/heads/feature/m2-sprint'
         run: |
           pip install playwright==1.66.1
           playwright install --with-deps chromium
@@ -106,7 +106,7 @@ jobs:
       - name: Connect live check
         run: |
           mkdir -p "$RUNNER_TEMP/connect"
-          git archive 14e645f32d78ade3a14cceced1a074a35db9a3b3 extension | tar -x -C "$RUNNER_TEMP/connect"
+          git archive HEAD extension | tar -x -C "$RUNNER_TEMP/connect"
           (cd "$RUNNER_TEMP/connect/extension" && npm ci --ignore-scripts && npm run compile)
           python tools/connect_check.py "$RUNNER_TEMP/connect/extension"
 
