@@ -18,6 +18,12 @@ from app.pipeline.gaps import strengthen
 from app.pipeline.testing import ScriptedGemini
 
 
+def quoted(rule, candidate):
+    """A scripted rule as the model returns it: its Python lines quoted, not only numbered."""
+    lines = candidate.splitlines()
+    return rule | {'python_first': lines[rule['python_lines'][0] - 1], 'python_last': lines[rule['python_lines'][-1] - 1]}
+
+
 def candidate_source(threshold):
     return f'''from decimal import Decimal, ROUND_HALF_UP
 import sys

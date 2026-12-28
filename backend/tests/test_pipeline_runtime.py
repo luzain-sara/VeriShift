@@ -21,7 +21,7 @@ from app.pipeline_runtime.store import SqliteRunStore
 from app.pipeline_runtime.worker import PipelineWorker
 from app.schemas import ExecuteRequest, RunResultsUpdate, TestCase
 from tests.fakedocker import mounts, ran
-from tests.pipeline.test_core_integration import SyntheticLoanRuntime, candidate_source
+from tests.pipeline.test_core_integration import SyntheticLoanRuntime, candidate_source, quoted
 
 COBOL = "* Synthetic reference\n"
 RULE = {"id": "R-PENALTY", "description": "Synthetic overdue fee", "cobol_lines": [1], "python_lines": [4],
@@ -38,7 +38,7 @@ class FakeGeminiClient:
     def _generate(self, **kw):
         self.requests += 1
         return SimpleNamespace(usage_metadata=None, text=json.dumps(
-            {"explanation": "Synthetic, not real Gemini output.", "candidate": candidate_source(30), "rules": [RULE]}))
+            {"explanation": "Synthetic, not real Gemini output.", "candidate": candidate_source(30), "rules": [quoted(RULE, candidate_source(30))]}))
 
 
 def fake_docker(cmd, **kw):

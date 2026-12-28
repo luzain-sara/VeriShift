@@ -9,7 +9,7 @@ import pytest
 from app.pipeline.contracts import Budget, BudgetExceeded, source_sha256
 from app.pipeline.testing import ScriptedGemini
 from app.schemas import ExecuteRequest, ExecResult, RunCreate
-from test_core_integration import SyntheticLoanRuntime, candidate_source
+from test_core_integration import SyntheticLoanRuntime, candidate_source, quoted
 
 ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location('validate_core', ROOT / 'tools/validate_core.py')
@@ -45,7 +45,7 @@ def test_full_mock_harness_preserves_artifacts_and_stage_functions(inputs, artif
     before = json.loads((artifacts.output / 'mutation-before-strengthening.json').read_text())
     assert before['survived'] == 6 and before['killed'] == 0
     kinds = {event['kind'] for event in artifacts.events}
-    assert {'gemini-Modernization', 'verify', 'mutate', 'strengthen', 'retest_mutations'} <= kinds
+    assert {'gemini-QuotedModernization', 'verify', 'mutate', 'strengthen', 'retest_mutations'} <= kinds
     for name in ('candidate.py', 'original.cob', 'verification-baseline.json',
                  'mutation-before-strengthening.json', 'evidence-final.json', 'business-rules.json',
                  'suite-initial.json', 'suite-strengthened.json', 'budget-configured.json',
@@ -63,6 +63,7 @@ def test_actual_discrepancy_uses_existing_bounded_repair_and_reverification(inpu
     gemini, execute = h.mock_dependencies(payload)
     modern = gemini.payloads.popleft()
     modern['candidate'] = candidate_source(70)
+    modern['rules'] = [quoted(r, modern['candidate']) for r in modern['rules']]
     gemini = ScriptedGemini([modern, {'candidate': candidate_source(30), 'reason': 'Synthetic repair'}])
     budget = Budget(**h.LIMITS)
     run = h.run_validation(payload, manifest, gateway=gemini, execute=execute, artifacts=artifacts, budget=budget)
@@ -103,6 +104,7 @@ def test_unchanged_repair_stops_at_shared_limit_and_preserves_discrepancy(inputs
     gemini, execute = h.mock_dependencies(payload)
     modern = gemini.payloads.popleft()
     modern['candidate'] = candidate_source(70)
+    modern['rules'] = [quoted(r, modern['candidate']) for r in modern['rules']]
     gemini = ScriptedGemini([modern, {'candidate': candidate_source(70), 'reason': 'Synthetic unchanged repair'}])
     budget = Budget(**h.LIMITS)
     run = h.run_validation(payload, manifest, gateway=gemini, execute=execute, artifacts=artifacts, budget=budget)
@@ -228,7 +230,8 @@ def test_zero_api_replay_preserves_candidate_and_rescores_identical_mutants(inpu
     modernization = scripted.payloads.popleft()
     candidate = modernization['candidate']
     payload = payload.model_copy(update={'python_source': candidate,
-        'business_rules': [r | {'candidate_sha256': source_sha256(candidate)} for r in modernization['rules']]})
+        'business_rules': [{k: v for k, v in r.items() if k not in ('python_first', 'python_last')}
+                           | {'candidate_sha256': source_sha256(candidate)} for r in modernization['rules']]})
     gateway = ScriptedGemini([])
     budget = Budget(**(h.LIMITS | {'max_api_calls': 0, 'max_tokens': 0, 'max_repairs': 0}))
     run = h.run_validation(payload, manifest, gateway=gateway, execute=execute,

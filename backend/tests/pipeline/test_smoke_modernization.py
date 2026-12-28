@@ -37,6 +37,7 @@ def test_live_branch_calls_actual_modernize_with_injected_double_only():
     gateway = ScriptedGemini([{'explanation': 'Synthetic response, not live Gemini.',
         'candidate': candidate_source(30),
         'rules': [{'id': 'R1', 'description': 'Synthetic rule', 'cobol_lines': [1], 'python_lines': [4],
+                   'python_first': candidate_source(30).splitlines()[3], 'python_last': candidate_source(30).splitlines()[3],
                    'condition': 'days', 'expected_behavior': 'fee'}]}])
     gateway.close = lambda: closed.append(True)
     def factory(**kwargs):

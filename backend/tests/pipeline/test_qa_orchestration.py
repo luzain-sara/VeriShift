@@ -9,7 +9,7 @@ from app.pipeline.contracts import Budget, source_sha256
 from app.pipeline.orchestration import PipelineConflict, run_pipeline
 from app.pipeline.review import build_review_report
 from app.pipeline.testing import ScriptedGemini
-from test_core_integration import SyntheticLoanRuntime, candidate_source
+from test_core_integration import SyntheticLoanRuntime, candidate_source, quoted
 from test_orchestration import setup_run, run_complete
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -65,6 +65,7 @@ def test_regressing_repair_restores_prior_candidate_and_evidence(tmp_path):
     script, execute = h.mock_dependencies(payload)
     modern = script.payloads.popleft()
     modern['candidate'] = candidate_source(70)
+    modern['rules'] = [quoted(r, modern['candidate']) for r in modern['rules']]
     # Fixes previously failing overdue cases, but regresses all previously matching short-overdue cases.
     gemini = ScriptedGemini([modern, {'candidate': candidate_source(0), 'reason': 'Synthetic regressing repair'}])
     artifacts = h.Artifacts(tmp_path / 'artifacts')

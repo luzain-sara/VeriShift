@@ -105,6 +105,7 @@ class GoogleGeminiGateway:
             except Exception:
                 raise IntelligenceError("configuration", "Could not initialize the Gemini SDK client.") from None
         self.client = client
+        self._answered: str | None = None
 
     def close(self) -> None:
         if self._owns_client:
@@ -129,7 +130,8 @@ class GoogleGeminiGateway:
             raise IntelligenceError("input_budget", "Prompt and schema exceed the combined token allowance; increase it or reduce context.")
         started = time.monotonic()
 
-        model = self.model
+        # a correction starts on the model that just answered, not on one that may have just failed
+        model = (self._answered if schema is AnchorCorrection else None) or self.model
 
         def used(attempt, outcome, response=None):
             usage.record(schema.__name__, model, duration_ms=int((time.monotonic() - started) * 1000),
@@ -189,6 +191,7 @@ class GoogleGeminiGateway:
                 used(attempt, "invalid_response", response)
                 raise IntelligenceError("invalid_response", "Gemini returned empty or invalid structured JSON; inspect schema compatibility.") from None
             used(attempt, "ok", response)
+            self._answered = model
             if self.cache_size:
                 self._cache[key] = parsed.model_dump_json()
                 self._cache.move_to_end(key)
@@ -267,6 +270,37 @@ def _numbered(text: str) -> str:
     return "\n".join(f"{number}| {line}" for number, line in enumerate(text.splitlines(), 1))
 
 
+class QuotedRule(RuleContract):
+    """A rule as the model returns it. It quotes its Python lines, because a model cannot count them reliably."""
+    python_first: str
+    python_last: str
+
+
+class QuotedModernization(Modernization):
+    rules: tuple[QuotedRule, ...]
+
+
+def _quoted_lines(rule: QuotedRule, source: list[str]) -> tuple[int, ...]:
+    """The lines from the quoted first one to the quoted last one. Never picks between matches."""
+    first, last = rule.python_first.strip(), rule.python_last.strip()
+    if not first and not last and not rule.python_lines:
+        return ()  # no Python for this rule; reported as a missing mapping
+    starts = [n for n, line in enumerate(source, 1) if first and line.strip() == first]
+    ends = [n for n, line in enumerate(source, 1) if last and starts and n >= starts[0] and line.strip() == last]
+    if len(starts) != 1 or len(ends) != 1:
+        raise IntelligenceError("source_mapping", "A rule's quoted Python lines are missing or ambiguous "
+                                                  "in its Python source.")
+    return tuple(range(starts[0], ends[0] + 1))
+
+
+def _plain_rule(rule: RuleContract, source: list[str]) -> RuleContract:
+    """The public rule, its Python lines located in `source`. A corrected rule already has its numbers."""
+    if not isinstance(rule, QuotedRule):
+        return rule
+    return RuleContract.model_validate(rule.model_dump(exclude={"python_first", "python_last"})
+                                       | {"python_lines": _quoted_lines(rule, source)})
+
+
 class RuleAnchor(Contract):
     id: str
     cobol_lines: tuple[int, ...]
@@ -297,8 +331,13 @@ def _anchored(result, check, modules: list[dict], cobol: str, *, gemini: GeminiG
                 "python_lines are the numbers of the lines that implement it in the module of that program. "
                 "List every such line number once, in ascending order, not only the first and last.")
         try:
-            answer = gemini.generate(_prompt(task, data), AnchorCorrection, budget=budget,
-                                     max_tokens=max(1, min(16000, budget.tokens_left())))
+            # One correction, counted as a call of this run. It has its own token allowance: a translation that
+            # needed the fallback model has already reserved most of the run's tokens.
+            budget.reserve(api_calls=1)
+            answer = gemini.generate(_prompt(task, data), AnchorCorrection,
+                                     budget=Budget(max_api_calls=2, max_tokens=32000,
+                                                   wall_seconds=budget.remaining_seconds()),
+                                     max_tokens=16000)
             if [a.id for a in answer.rules] != [r.id for r in result.rules] or any(
                     (r.python_lines or getattr(r, "python_first", "").strip()) and not a.python_lines for r, a in zip(result.rules, answer.rules)):
                 raise error
@@ -332,6 +371,11 @@ def modernize(cobol_source: str, protocol: ProtocolSpec, rule_context: list[Rule
         try:
             if any(not rule.id.strip() for rule in translated.rules):
                 raise ValueError('blank rule ID')
+            source = translated.candidate.splitlines()
+            translated = Modernization(
+                explanation=translated.explanation, candidate=translated.candidate,
+                rules=tuple(_plain_rule(rule, source) for rule in translated.rules),
+                unsupported_constructs=translated.unsupported_constructs, uncertainties=translated.uncertainties)
             translated.validate_sources(cobol_source)
         except ValueError as error:
             raise IntelligenceError("source_mapping",
@@ -345,7 +389,11 @@ def modernize(cobol_source: str, protocol: ProtocolSpec, rule_context: list[Rule
         result = translate(_prompt, instructions, programs, data, cobol_source, check,
                            gemini=gemini, budget=budget, max_tokens=16000)
     else:
-        translated = gemini.generate(_prompt(instructions, data), Modernization, budget=budget, max_tokens=16000)
+        quoting = (" List every line of a rule in cobol_lines, not only the first and last. Set python_first and "
+                   "python_last to the exact text of the first and last candidate line that implement the rule, "
+                   "choosing lines whose text occurs once, and leave python_lines empty.")
+        translated = gemini.generate(_prompt(instructions + quoting, data), QuotedModernization,
+                                     budget=budget, max_tokens=16000)
         result = _anchored(translated, check, [{"source": _numbered(translated.candidate)}], cobol_source,
                            gemini=gemini, budget=budget)
     validate_candidate(result.candidate, protocol)

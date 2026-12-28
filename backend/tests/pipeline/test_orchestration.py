@@ -6,7 +6,7 @@ from app.pipeline.contracts import Budget, BudgetExceeded, source_sha256
 from app.pipeline.orchestration import PipelineConflict, run_pipeline
 from app.pipeline.review import build_review_report
 from app.pipeline.testing import MemoryRunStore, ScriptedGemini
-from test_core_integration import SyntheticLoanRuntime, candidate_source
+from test_core_integration import SyntheticLoanRuntime, candidate_source, quoted
 
 
 def setup_run(*, candidate=None, days=(10, 60), mapped=True):
@@ -23,7 +23,7 @@ def setup_run(*, candidate=None, days=(10, 60), mapped=True):
               test_cases=[TestCase(id=f'I{d}', stdin=f'L001|100.00|5.00|{d}\nEND\n', origin='initial') for d in days],
               status='pending', created_at='2026-12-12T00:00:00Z')
     gemini = ScriptedGemini([{'explanation': 'Synthetic modernization, not measured Gemini output.',
-                             'candidate': source, 'rules': [rule.model_dump(mode='json')]}])
+                             'candidate': source, 'rules': [quoted(rule.model_dump(mode='json'), source)]}])
     return MemoryRunStore([run]), gemini
 
 

@@ -23,7 +23,7 @@ COUNT = "RECORDS_PROCESSED|"
 
 def payload(**changes):
     base = dict(explanation='Synthetic structured analysis.', candidate=CANDIDATE,
-                rules=[dict(id='R1', description='Input rule', cobol_lines=[1], python_lines=[1],
+                rules=[dict(id='R1', description='Input rule', cobol_lines=[1], python_lines=[1], python_first=CANDIDATE.splitlines()[0], python_last=CANDIDATE.splitlines()[0],
                             condition='record', expected_behavior='preserve')])
     return base | changes
 
@@ -68,7 +68,7 @@ def test_modernize_structured_response_and_untrusted_prompt():
 
 def test_missing_python_mapping_explicitly_flagged():
     data = payload()
-    data['rules'][0]['python_lines'] = []
+    data['rules'][0] |= {'python_lines': [], 'python_first': '', 'python_last': ''}
     result = modernize('source', ProtocolSpec(), [], gemini=ScriptedGemini([data]), budget=Budget())
     assert any('Python source mapping is missing' in note for note in result.uncertainties)
 

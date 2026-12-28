@@ -441,8 +441,9 @@ def mock_dependencies(payload):
     from test_core_integration import SyntheticLoanRuntime, candidate_source
     rule = RuleContract(id='R-004', name='MOCK overdue fee', description='Synthetic mock fixture only',
                         cobol_lines=(113, 120), python_lines=(4,), condition='days > 30', expected_behavior='500 fee')
+    line = candidate_source(30).splitlines()[3]
     gemini = ScriptedGemini([{'explanation': 'MOCK: not Gemini or COBOL evidence', 'candidate': candidate_source(30),
-                             'rules': [rule.model_dump(mode='json')]}])
+                             'rules': [rule.model_dump(mode='json') | {'python_first': line, 'python_last': line}]}])
     return gemini, SyntheticLoanRuntime(30)
 
 

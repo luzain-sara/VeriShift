@@ -131,6 +131,7 @@ def test_a_correction_without_budget_keeps_the_first_refusal():
 
 def test_a_single_program_reference_is_corrected_too():
     rule = {"id": "R1", "description": "Synthetic.", "cobol_lines": [999], "python_lines": [1],
+            "python_first": "print(1)", "python_last": "print(1)",
             "condition": "none", "expected_behavior": "preserve"}
     model = Answers({"explanation": "Synthetic.", "candidate": "print(1)\n", "rules": [rule]},
                     {"rules": [{"id": "R1", "cobol_lines": [1], "python_lines": [1]}]})
@@ -156,6 +157,68 @@ def test_an_ambiguous_or_missing_quote_is_corrected_once_never_guessed(first):
     model = Answers(answer, anchors(python_lines=[2]))
     result = modernize(linked(), GenericProtocol(), [], gemini=model.gateway(), budget=Budget())
     assert len(model.prompts) == 2 and any("second model request" in note for note in result.uncertainties)
+
+
+SINGLE = "total = 0\nif total > 30:\n    print(500)\nelse:\n    print(0)\n"
+
+
+def single(**rule):
+    base = {"id": "R1", "description": "Synthetic.", "cobol_lines": [1], "python_lines": [1],
+            "python_first": "if total > 30:", "python_last": "print(500)",
+            "condition": "total > 30", "expected_behavior": "500"}
+    return {"explanation": "Synthetic.", "candidate": SINGLE, "rules": [base | rule]}
+
+
+def translate_single(*answers):
+    model = Answers(*answers)
+    result = modernize(PENALTY_COBOL, GenericProtocol(), [], gemini=model.gateway(), budget=Budget())
+    return result, model.prompts
+
+
+def test_a_single_program_quote_overrides_a_wrong_in_range_number():
+    result, prompts = translate_single(single())
+    assert result.rules[0].python_lines == (2, 3) and len(prompts) == 1
+    assert "python_first" in prompts[0] and "python_first" not in result.rules[0].model_dump()
+    assert not any("second model request" in note for note in result.uncertainties)
+
+
+@pytest.mark.parametrize("first", ["total = 1", "", "print(0)"])
+def test_a_single_program_bad_quote_is_corrected_once(first):
+    answer = single(python_first=first)
+    fixed = {"rules": [{"id": "R1", "cobol_lines": [1], "python_lines": [2, 3]}]}
+    result, prompts = translate_single(answer, fixed)
+    assert result.rules[0].python_lines == (2, 3) and len(prompts) == 2
+
+
+def test_a_correction_still_runs_after_the_primary_model_failed():
+    """The default run budget, with a translation that already used two requests."""
+    class Overloaded(Exception):
+        code, status = 503, "UNAVAILABLE"
+
+    answers = [single(python_first="no such line"), {"rules": [{"id": "R1", "cobol_lines": [1],
+                                                             "python_lines": [2, 3]}]}]
+    asked = []
+
+    def generate_content(**kw):
+        asked.append(kw["model"])
+        if kw["model"] == "fake-model":
+            raise Overloaded()
+        return SimpleNamespace(usage_metadata=None, text=json.dumps(answers.pop(0)))
+
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+    gateway = GoogleGeminiGateway(model="fake-model", client=client, sleep=lambda _: None)
+    result = modernize(PENALTY_COBOL, GenericProtocol(), [], gemini=gateway, budget=Budget())
+    assert result.rules[0].python_lines == (2, 3)
+    assert asked == ["fake-model", "gemini-3.1-flash-lite", "gemini-3.1-flash-lite"]
+
+
+def test_a_single_program_ambiguous_quote_is_never_guessed():
+    repeated = single(python_first="print(0)", python_last="print(0)")
+    repeated["candidate"] = SINGLE + "print(0)\n"
+    still_wrong = {"rules": [{"id": "R1", "cobol_lines": [1], "python_lines": [99]}]}
+    with pytest.raises(IntelligenceError) as refused:
+        translate_single(repeated, still_wrong)
+    assert refused.value.code == "source_mapping"
 
 
 def test_a_single_program_is_translated_as_before():

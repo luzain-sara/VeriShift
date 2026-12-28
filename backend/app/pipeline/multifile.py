@@ -14,7 +14,7 @@ from .. import bundle
 from ..projects.dependencies import LinkedProgram
 from .contracts import (Budget, Contract, GeminiGateway, Modernization, RuleContract,
                         UnsupportedConstruct)
-from .intelligence import IntelligenceError, _anchored, _numbered
+from .intelligence import IntelligenceError, QuotedRule, _anchored, _numbered, _plain_rule
 
 
 class ModuleTranslation(Contract):
@@ -22,34 +22,12 @@ class ModuleTranslation(Contract):
     source: str = Field(min_length=1, max_length=200_000)
 
 
-class LinkedRule(RuleContract):
-    """A rule as the model returns it. It quotes its Python lines, because a model cannot count them reliably."""
-    python_first: str
-    python_last: str
-
-
-QUOTES = {"python_first", "python_last"}
-
-
 class LinkedModernization(Contract):
     explanation: str = Field(min_length=1)
     modules: tuple[ModuleTranslation, ...] = Field(min_length=1, max_length=bundle.MAX_FILES)
-    rules: tuple[LinkedRule, ...]
+    rules: tuple[QuotedRule, ...]
     unsupported_constructs: tuple[UnsupportedConstruct, ...] = ()
     uncertainties: tuple[str, ...] = ()
-
-
-def quoted_lines(rule: LinkedRule, source: list[str]) -> tuple[int, ...]:
-    """The module lines from the quoted first line to the quoted last one. Never picks between matches."""
-    first, last = rule.python_first.strip(), rule.python_last.strip()
-    if not first and not last and not rule.python_lines:
-        return ()  # no Python for this rule; reported as a missing mapping
-    starts = [n for n, line in enumerate(source, 1) if first and line.strip() == first]
-    ends = [n for n, line in enumerate(source, 1) if last and starts and n >= starts[0] and line.strip() == last]
-    if len(starts) != 1 or len(ends) != 1:
-        raise IntelligenceError("source_mapping", "A rule's quoted Python lines are missing or ambiguous "
-                                                  "in its program's module.")
-    return tuple(range(starts[0], ends[0] + 1))
 
 
 def module_paths(programs: list[LinkedProgram]) -> dict[str, str]:
@@ -132,12 +110,13 @@ def assemble(result: LinkedModernization, programs: list[LinkedProgram]) -> Mode
         if owner is None:
             raise IntelligenceError("source_mapping", "A rule's COBOL lines do not lie within one program.")
         path = paths[owner.name]
-        python_lines = quoted_lines(rule, module_lines[path]) if isinstance(rule, LinkedRule) else rule.python_lines
+        rule = _plain_rule(rule, module_lines[path])
+        python_lines = rule.python_lines
         if python_lines and python_lines[-1] > len(module_lines[path]):
             raise IntelligenceError("source_mapping", "A rule's Python lines lie outside its program's module.")
         identifier = rule.id if rule.id not in seen else f"{owner.name}-{rule.id}"
         seen.add(identifier)
-        rules.append(RuleContract.model_validate(rule.model_dump(exclude=QUOTES) | {
+        rules.append(RuleContract.model_validate(rule.model_dump() | {
             "id": identifier, "python_lines": tuple(offsets[path] + n for n in python_lines)}))
     return Modernization(explanation=result.explanation, candidate=candidate, rules=tuple(rules),
                          unsupported_constructs=result.unsupported_constructs,
