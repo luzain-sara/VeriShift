@@ -222,6 +222,9 @@ button.good { color: var(--vscode-testing-iconPassed); border-color: currentColo
 button.bad { color: var(--vscode-errorForeground); border-color: currentColor; }
 button.small { margin: 0; padding: 2px 8px; font-size: 11px; }
 button.wide { width: 100%; margin-top: 8px; }
+/* A light tint of each one's own colour. */
+.badge.good, .badge.warn, .badge.bad, button.good, button.bad {
+ background: color-mix(in srgb, currentColor 15%, transparent); }
 button.main { color: var(--vscode-button-foreground);
  background: var(--vscode-button-background); border-color: transparent; }
 </style></head><body>
