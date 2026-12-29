@@ -186,3 +186,30 @@ export interface TestProposals {
         rationale: string[];
     }[];
 }
+
+/** GET /api/runs/{id}/repair-proposals (only the fields used here). */
+export interface RepairProposal {
+    id: number;
+    status: 'generating' | 'proposed' | 'failed' | 'stale' | 'applied' |
+        'rejected' | 'cancelled';
+    base_sha256: string;
+    proposed_source?: string | null;
+    proposed_sha256?: string | null;
+    reason?: string | null;
+    model?: string | null;
+    error_code?: string | null;
+}
+
+export interface CandidateVersion {
+    version: number;
+    candidate_sha256: string;
+    origin: string;
+    created_at: string;
+    python_source: string;
+}
+
+export interface CandidateVersions {
+    current_version: number;
+    current_candidate_sha256: string;
+    versions: CandidateVersion[];
+}

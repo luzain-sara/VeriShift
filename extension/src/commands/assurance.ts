@@ -18,6 +18,8 @@ const ACTIONS: Record<AssuranceAction, string> = {
     studio: 'verishift.openInStudio',
     save: 'verishift.saveRun',
     rerun: 'verishift.rerun',
+    repair: 'verishift.repair',
+    versions: 'verishift.versions',
     suggest: 'verishift.suggestTests',
     trace: 'verishift.viewEvidence'
 };

@@ -172,6 +172,16 @@
         "category": "VeriShift"
       },
       {
+        "command": "verishift.repair",
+        "title": "Repair Python...",
+        "category": "VeriShift"
+      },
+      {
+        "command": "verishift.versions",
+        "title": "Candidate Versions...",
+        "category": "VeriShift"
+      },
+      {
         "command": "verishift.testMainframe",
         "title": "Test Mainframe Connection",
         "category": "VeriShift",
@@ -504,6 +514,16 @@
           "command": "verishift.rerun",
           "when": "view == verishift.runs && viewItem == verishift.run",
           "group": "2_review@4"
+        },
+        {
+          "command": "verishift.repair",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "2_review@5"
+        },
+        {
+          "command": "verishift.versions",
+          "when": "view == verishift.runs && viewItem == verishift.run",
+          "group": "2_review@6"
         },
         {
           "command": "verishift.importMainframe",

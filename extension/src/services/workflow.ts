@@ -1,3 +1,4 @@
+import { quotaBlocked } from './provenance';
 // Sends a discovered application to the backend and runs it. No 'vscode' import.
 import type { ProjectsApi } from '../api/projects';
 import { ApiError } from '../api/request';
@@ -114,7 +115,8 @@ export function runFailure(run: WorkflowRun): string | undefined {
     if (['completed', 'queued', 'running'].includes(run.status)) {
         return undefined;
     }
-    return `Workflow run ${run.id} ${run.status}` +
+    return (quotaBlocked(run.error_code) ? 'Quota blocked. ' : '') +
+        `Workflow run ${run.id} ${run.status}` +
         (run.error_code ? ` (${run.error_code}).` : '.') +
         (run.side === 'python' && !run.candidate_sha256 ? ' No Python was produced.' : '');
 }
@@ -139,6 +141,10 @@ export function runReport(run: WorkflowRun): string {
     } else if (run.side === 'python') {
         lines.push(['queued', 'running'].includes(run.status)
             ? 'Python: none yet' : `Python: none was produced (run ${run.status})`);
+    }
+    if (run.status === 'completed') {
+        lines.push('Comparison: not compared with the other side. ' +
+            '"completed" means the programs ran, not that the outputs match.');
     }
     for (const problem of run.problems ?? []) {
         lines.push(`Problem: ${typeof problem === 'string' ? problem : JSON.stringify(problem)}`);

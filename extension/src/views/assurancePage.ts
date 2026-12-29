@@ -10,7 +10,7 @@ import { environmentLabel } from '../services/deploymentReport';
 import { currentReport, DetailRow, describeRun } from './runDetails';
 
 export type AssuranceAction = 'accept' | 'edit' | 'reject' | 'studio' | 'save' |
-    'rerun' | 'suggest' | 'trace';
+    'rerun' | 'suggest' | 'trace' | 'repair' | 'versions';
 
 const escape = (text: string) => text.replace(/[&<>"']/g,
     (c) => `&#${c.charCodeAt(0)};`);
@@ -139,6 +139,11 @@ ${button('suggest', 'Suggest Targeted Tests', 'main')}`, 'focus');
 }
 
 function reviewCard(view: EvidenceView, rows: DetailRow[]): string {
+    const found = view.stale ? undefined
+        : currentReport<VerificationReport>(view, 'verification');
+    // Offered only when a difference was actually observed.
+    const repair = found && found.total > found.matched
+        ? button('repair', 'Repair...', 'main') : '';
     const decision = rows.find((row) => row.label === 'Acceptance');
     const eligible = view.trust?.approval_eligible;
     // A rejection has no sidebar row, so it is read from the backend here.
@@ -158,7 +163,8 @@ function reviewCard(view: EvidenceView, rows: DetailRow[]): string {
     return card('Review &amp; approval', state,
         `${reasons}
 ${button('accept', '&#10003; Accept', 'good')}${button('edit', 'Edit')}
-${button('reject', '&#10007; Reject', 'bad')}`);
+${button('reject', '&#10007; Reject', 'bad')}
+${repair}${button('versions', 'Versions...')}`);
 }
 
 export function assuranceHtml(

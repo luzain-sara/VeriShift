@@ -95,6 +95,7 @@ const fake = {
         constructor(readonly range: unknown, readonly command: unknown) {}
     },
     workspace: {
+        registerTextDocumentContentProvider: () => ({ dispose() {} }),
         workspaceFolders: undefined,
         textDocuments: [],
         openTextDocument: async (options: { content: string }) => {

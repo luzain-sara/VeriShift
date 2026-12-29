@@ -190,16 +190,22 @@ async function execute(
                 await submit(api, `${jobs} (workflow from VS Code)`.slice(0, 200), files);
             const datasets = inputs ? { datasets: inputs } : {};
             let id: number;
+            // Both sides carry the same scenario and candidate, so a
+            // backend can compare them.
+            const scenario = scenarioId ? { scenario_id: scenarioId } : {};
             if (action === 'run') {
+                const made = storedCandidate(
+                    await api.workflowRuns(projectId), snapshotId);
                 id = await api.createWorkflowRun({
                     project_id: projectId, snapshot_id: snapshotId,
-                    side: 'cobol', ...datasets
+                    side: 'cobol', ...datasets, ...scenario,
+                    ...(made ? { candidate_run_id: made.id } : {})
                 });
             } else if (action === 'modernize') {
                 id = await api.modernizeWorkflow(projectId, {
                     snapshot_id: snapshotId,
                     ...datasets,
-                    ...(scenarioId ? { scenario_id: scenarioId } : {})
+                    ...scenario
                 });
             } else {
                 // Only Python made from exactly these files.
@@ -212,7 +218,7 @@ async function execute(
                 }
                 id = await api.createWorkflowRun({
                     project_id: projectId, side: 'python',
-                    candidate_run_id: earlier.id, ...datasets
+                    candidate_run_id: earlier.id, ...datasets, ...scenario
                 });
             }
             const run = await waitForRun(api, id,

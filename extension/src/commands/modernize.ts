@@ -25,7 +25,8 @@ export function registerModernize(
 
         // Includes changes that are not saved yet.
         const document = await vscode.workspace.openTextDocument(target);
-        const source = document.getText().replace(/\r\n/g, '\n');
+        // Old DOS tools leave an end-of-file byte that the backend rejects.
+        const source = document.getText().replace(/\r\n/g, '\n').replace(/\x1a\s*$/, '');
         if (!source.trim()) {
             throw new Error('The COBOL file is empty.');
         }
@@ -67,7 +68,7 @@ async function snapshotOf(
         ?? await api.create(wanted);
     const files = [plan.sourcePath, ...plan.copybooks].map((file) => ({
         path: path.basename(file),
-        content: readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
+        content: readFileSync(file, 'utf8').replace(/\r\n/g, '\n').replace(/\x1a\s*$/, '')
     }));
     const { snapshot } = await api.importFiles(project.id, files);
     const module = await api.dependencies(
@@ -95,7 +96,7 @@ export async function createLocalRun(
         name: path.basename(file),
         ...plan.copybooks.length
             ? await snapshotOf(context, plan)
-            : { cobol_source: readFileSync(file, 'utf8').replace(/\r\n/g, '\n') }
+            : { cobol_source: readFileSync(file, 'utf8').replace(/\r\n/g, '\n').replace(/\x1a\s*$/, '') }
     });
 }
 

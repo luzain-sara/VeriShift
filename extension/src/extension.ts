@@ -13,6 +13,7 @@ import { registerImport } from './commands/importCobol';
 import { registerLocal } from './commands/local';
 import { registerMainframe } from './commands/mainframe';
 import { registerProjects } from './commands/projects';
+import { registerRepair } from './commands/repair';
 import { registerReview } from './commands/review';
 import { registerJobs } from './commands/jobs';
 import { registerAssurance } from './commands/assurance';
@@ -135,6 +136,7 @@ export function activate(context: vscode.ExtensionContext): void {
         vscode.window.createTreeView(
             'verishift.projects', { treeDataProvider: projects }),
         ...registerReview(commands, context.workspaceState),
+        ...registerRepair(commands),
         // A different backend has different runs, projects and mainframe.
         vscode.workspace.onDidChangeConfiguration((event) => {
             if (event.affectsConfiguration('verishift.apiBaseUrl')) {

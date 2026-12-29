@@ -7,7 +7,9 @@ import {
     RunProgress,
     TestCase,
     TestProposals,
-    VerificationRun
+    VerificationRun,
+    CandidateVersions,
+    RepairProposal
 } from '../models/run';
 import { DeploymentsApi } from './deployments';
 import { ProjectsApi } from './projects';
@@ -138,6 +140,48 @@ export class VeriShiftApiClient {
             ...review,
             target: 'candidate'
         }) as Review;
+    }
+
+    async getRepairs(id: number): Promise<RepairProposal[]> {
+        return await this.request(
+            `/api/runs/${id}/repair-proposals`) as RepairProposal[];
+    }
+
+    /** Answers at once; poll getRepairs while it says "generating". */
+    async proposeRepair(id: number, candidateSha256: string): Promise<RepairProposal> {
+        return await this.request(`/api/runs/${id}/repair-proposals`, {
+            expected_candidate_sha256: candidateSha256, background: true
+        }) as RepairProposal;
+    }
+
+    async applyRepair(id: number, proposal: number, decision: {
+        editor: string; expected_candidate_sha256: string; comment: string;
+    }): Promise<{ reverification: string }> {
+        return await this.request(
+            `/api/runs/${id}/repair-proposals/${proposal}/apply`, decision) as
+            { reverification: string };
+    }
+
+    async rejectRepair(id: number, proposal: number, editor: string): Promise<void> {
+        await this.request(
+            `/api/runs/${id}/repair-proposals/${proposal}/reject`, { editor });
+    }
+
+    async cancelRepair(id: number, proposal: number, editor: string): Promise<RepairProposal> {
+        return await this.request(
+            `/api/runs/${id}/repair-proposals/${proposal}/cancel`, { editor }) as RepairProposal;
+    }
+
+    async getVersions(id: number): Promise<CandidateVersions> {
+        return await this.request(`/api/runs/${id}/versions`) as CandidateVersions;
+    }
+
+    async restoreVersion(id: number, version: number, body: {
+        editor: string; expected_candidate_sha256: string;
+    }): Promise<{ reverification: string }> {
+        return await this.request(
+            `/api/runs/${id}/versions/${version}/restore`, body) as
+            { reverification: string };
     }
 
     /** Only newer backends have this. */
