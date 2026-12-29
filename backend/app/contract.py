@@ -958,7 +958,7 @@ class WorkflowReviewState(BaseModel):
     snapshot_id: int
     candidate_sha256: str
     eligible: bool
-    blockers: list[dict[str, str]]
+    blockers: list[dict[str, str]]  # code, and where it applies scenario_id, input_sha256 or run_id
     required_scenarios: list[dict[str, Any]]
     evidence_revision: str
     human_decision: Optional[Literal["approve", "reject"]]

@@ -152,6 +152,40 @@ def test_a_new_snapshot_or_plan_cannot_drop_an_input(client, real):
     assert [(b["code"], b["scenario_id"]) for b in state(client, run["id"])["blockers"]] == [("not_verified", "large")]
 
 
+@pytest.mark.parametrize("renamed", [True, False])
+def test_an_input_that_no_longer_maps_blocks(client, real, renamed):
+    """An earlier run used other dataset names than the snapshot now reads: renamed, or one added without data."""
+    project = client.post("/api/projects", json={"name": "renamed"}).json()["id"]
+    imported(client, project, fx.project_files())
+    start(client, project, "large", side="cobol")
+    files = fx.project_files()
+    if renamed:
+        files = {path.replace("DEMO.IN", "DEMO.NEW"): text.replace("DEMO.IN", "DEMO.NEW")
+                 for path, text in files.items()}
+    else:  # FILTER also reads a second external dataset, for which the snapshot has no data
+        files["jcl/FILTER.jcl"] = files["jcl/FILTER.jcl"].replace(
+            "//SYSOUT", "//EXTRA DD DSN=DEMO.EXTRA,DISP=SHR\n//SYSOUT")
+        manifest = json.loads(files["manifest.json"])
+        manifest["jobs"][0]["steps"][0]["dd"].insert(1, {"name": "EXTRA", "dataset": "DEMO.EXTRA", "disp": "SHR"})
+        manifest["datasets"].append({"name": "DEMO.EXTRA", "role": "input"})  # declared, with no data file
+        files["manifest.json"] = json.dumps(manifest)
+        files["cbl/FILTER.cbl"] = files["cbl/FILTER.cbl"].replace(
+            "FILE-CONTROL.", "FILE-CONTROL.\n    SELECT EXT ASSIGN TO EXTRA ORGANIZATION IS LINE SEQUENTIAL.").replace(
+            "FILE SECTION.", "FILE SECTION.\nFD EXT.\n01 EXT-REC PIC X(3).")
+    imported(client, project, files)
+    name = "DEMO.NEW" if renamed else "DEMO.IN"
+    datasets = {name: INPUTS["small"]} | ({} if renamed else {"DEMO.EXTRA": "001\n"})
+    modules = fx.python_modules()
+    modules["FILTER"] += "" if renamed else 'os.environ.get("DD_EXTRA", "EXTRA")\n'
+    run = finished(client, client.post("/api/workflow-runs", json={
+        "project_id": project, "side": "python", "modules": modules, "datasets": datasets}))
+    finished(client, client.post("/api/workflow-runs", json={
+        "project_id": project, "side": "cobol", "datasets": datasets}))
+    found = state(client, run["id"])
+    assert not found["eligible"] and "earlier_input_not_covered" in codes(found), found
+    assert code(decide(client, run["id"])) == (409, "not_eligible")
+
+
 @pytest.mark.parametrize("name, content", [
     ("Scenarios.JSON", [{"id": "large", "datasets": {"DEMO.IN": "040\n050\n"}}]),
     ("scenarios.json", [{"id": "large", "datasets": {"DEMO.TYPO": "040\n"}}]),

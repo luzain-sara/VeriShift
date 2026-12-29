@@ -141,13 +141,16 @@ judgement is **not** acceptance eligibility; only `eligible` below is, and the s
 root `scenarios.json` (`[{"id": "…", "datasets": {"DSN": "text"}}]`; a non-list or a dataset the workflow does
 not read blocks acceptance) in the snapshot; and every input ever run in this project that supplies the
 workflow's datasets, on either side, by any candidate and from any snapshot. They are told apart by input
-content, not by id. An input on which the original COBOL fails therefore keeps blocking; there is no way yet
+content, not by id. A dataset added since that run is filled from the snapshot's data. If it cannot be, or the
+run used a name the workflow no longer reads in place of one it now reads (a rename), acceptance is blocked
+with `earlier_input_not_covered` (`run_id`, `scenario_id`). There is no waiver yet. An input on which the original COBOL fails therefore keeps blocking; there is no way yet
 to mark an input invalid. For each, the newest Python run of this candidate and the newest COBOL run with the
 same `scenario_id` and data must match.
 
 Blocker codes: `not_verified` (no run of this candidate), `no_original_run` (no COBOL run with that
 `scenario_id`), `execution_not_completed` (queued, running, failed, timed out, abended or infrastructure
-error), `mismatch`, `inconclusive`, `not_real_execution` (not Docker), `no_scenarios`, `scenarios_unreadable`.
+error), `mismatch`, `inconclusive`, `not_real_execution` (not Docker), `no_scenarios`, `scenarios_unreadable`,
+`earlier_input_not_covered`.
 There is no mismatch classification, so every mismatch blocks. No challenge or mutation check is required by
 policy or run for workflows.
 

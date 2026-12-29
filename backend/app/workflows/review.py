@@ -43,18 +43,28 @@ def _required(conn, run: dict, candidate: WorkflowCandidate) -> tuple[dict[str, 
                 need(str(item["id"]), {k: v for k, v in data.items() if k in external}, "declared")
         except (ValueError, KeyError, TypeError):
             blockers.append("scenarios_unreadable")
-    for row in conn.execute("SELECT scenario FROM workflow_runs WHERE project_id = ? ORDER BY id",
+    for row in conn.execute("SELECT id, scenario FROM workflow_runs WHERE project_id = ? ORDER BY id",
                             (run["project_id"],)):
         scenario = Scenario.model_validate_json(row["scenario"])
-        if external <= set(scenario.datasets):
-            need(scenario.id, {k: v for k, v in scenario.datasets.items() if k in external}, "run")
+        lacking, unread = external - set(scenario.datasets), set(scenario.datasets) - external
+        # A dataset added since is filled from the snapshot's data. One that may have been renamed, or cannot
+        # be filled, blocks: an earlier input is never dropped quietly.
+        if lacking and (unread or not lacking <= set(defaults)):
+            blockers.append(f"earlier_input_not_covered:{row['id']}:{scenario.id}")
+            continue
+        data = {**defaults, **scenario.datasets}
+        need(scenario.id, {k: v for k, v in data.items() if k in external}, "run")
     return found, blockers
 
 
 def _assess(conn, run: dict, candidate: WorkflowCandidate) -> dict:
     """Eligibility of this candidate on this snapshot, and a revision naming the evidence it rests on."""
     required, problems = _required(conn, run, candidate)
-    blockers = [{"code": code} for code in problems]
+    blockers = []
+    for problem in problems:
+        code, _, rest = problem.partition(":")
+        earlier, _, name = rest.partition(":")
+        blockers.append({"code": code, "run_id": earlier, "scenario_id": name} if rest else {"code": code})
     runs = [runner.load(conn, r[0]) for r in conn.execute(
         "SELECT id FROM workflow_runs WHERE project_id = ? AND snapshot_id = ? AND plan_sha256 = ? ORDER BY id DESC",
         (run["project_id"], run["snapshot_id"], run["plan_sha256"]))]
