@@ -2,6 +2,14 @@
 
 ## 0.5.0
 
+- Repair Python: ask the backend to repair a verification mismatch of one
+  program, review the diff, then apply and re-verify or reject it. Not yet
+  validated with the real Gemini model.
+- Candidate Versions: see where each version came from, open, compare and
+  restore.
+- A workflow run that completed is reported as not compared, and quota failures
+  are named.
+- Choose mainframe members, save them byte for byte and import data artifacts.
 - Preview finds Python made earlier from the same files.
 - Python from a workflow run opens read-only, not as unsaved files.
 - A short loss of connection no longer ends the watch on a run, or loses

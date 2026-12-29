@@ -10,6 +10,9 @@ Use VeriShift's COBOL-to-Python modernization from inside VS Code.
 
 ## Install
 
+This is version 0.5.0. The `.vsix` file is not kept in Git, so build it from
+this folder:
+
 ```powershell
 npm ci
 npm run package
@@ -51,8 +54,7 @@ shows is real. In PowerShell use `npm.cmd`, not `npm`, if scripts are disabled.
    **Modernize with VeriShift**. Choose a test suite: a JSON list such as
    `[{"id": "T-1", "stdin": "World\n"}]`.
 3. Expand a run to see its progress, sources and results.
-4. Right-click a run to compare, view evidence, accept, edit, reject or open
-   it in Studio. **Re-run Verification** needs a backend with the re-verify route.
+4. Right-click a run to act on it (see **Actions on a run** below).
 5. The **VeriShift Mainframe** side bar has **Data Sets**, **USS** and **Jobs**.
    Click a member or a USS file to read it. Older backends without the
    read routes offer to copy a member into the "Mainframe preview" project
@@ -67,6 +69,47 @@ shows is real. In PowerShell use `npm.cmd`, not `npm`, if scripts are disabled.
 After **Edit Python**, change the copy and click the upload button at the top
 right of the editor. The old results are cleared and the new version has to be
 verified again.
+
+## Actions on a run
+
+These are for a single-program run.
+
+| Action | What it does |
+|---|---|
+| Compare, View Evidence | Shows the COBOL beside the Python, and the backend's verification results |
+| Re-run Verification | Asks the backend to verify the current Python again (needs the re-verify route) |
+| Suggest Targeted Tests | Shows the backend's suggested test cases without running them |
+| Accept, Edit Python, Reject | Records a review decision under the backend's rules |
+| Repair Python | Asks the backend for a repair of a verification mismatch |
+| Candidate Versions | Lists earlier Python versions; opens, compares or restores one |
+| Save, Open in Studio | Copies the run into the workspace, or opens it in Studio |
+| Deploy to USS | For an accepted run; see step 6 above |
+
+Connect does not run, verify or judge anything itself for these: the backend
+does, and a backend without a route is reported as not supporting the action.
+(**Run COBOL Program** is separate: it uses GnuCOBOL on this computer.)
+
+### Repairing one program
+
+**Repair Python** works only when the current verification shows a difference
+(the results panel shows its button only then), and needs a backend with the
+repair routes and a Gemini key.
+
+1. You confirm that the programs and results may be sent to the model.
+2. The proposal opens as a read-only diff. It changes nothing by itself.
+3. **Apply and re-verify** stores it as a new version and asks the backend to
+   verify it, or **Reject proposal** leaves the Python as it is. An applied
+   repair is not accepted: review it as usual.
+
+If the backend reports that the model's quota is used up, Connect says so and
+nothing changes.
+
+### Candidate versions
+
+**Candidate Versions** shows each version with where it came from (generated,
+repair, edited by a person, supplied by a script, restored). You can open one,
+compare two in a read-only diff, or restore an earlier one. Restoring asks
+first, deletes nothing, and creates a new version that must be verified again.
 
 ## Right-click a COBOL file
 
@@ -93,8 +136,11 @@ of `{"id", "datasets"}`) in the folder offers a choice of input data. The
 backend needs the workflow routes (`docs/workflow/API.md`); it runs GnuCOBOL,
 so results are not z/OS results. The graph is a preview: the backend's parse is
 authoritative. `IF`, procedures and symbols are reported, not evaluated.
-Input datasets are not read from the mainframe. Connect shows no parity
-comparison or repair.
+Input datasets are not read from the mainframe.
+
+A workflow run that says `completed` ran; that does not mean COBOL and Python
+match. This version of Connect does not compare or repair workflows: see
+**Pending** below.
 
 ## Workbench extras
 
@@ -138,9 +184,32 @@ in VS Code's secret storage, not in settings.
   files fails unless those files are there; use the job workflow instead.
 - There is no file-transfer panel, and connection profiles are set on the
   backend, not in the extension.
-- Mainframe screens are tested with mock responses only, never against a real
-  mainframe.
+- Against a real mainframe (IBM Z Xplore), only reading has been tried.
+  Deployment and job screens are tested with mock responses only.
 - Matching outputs do not prove that two programs are equivalent.
+
+## Validation status
+
+As of 29 December 2026, at commit `cd30f25`: **152 tests passed, 0 failed**, and
+`npm run lint` is clean.
+
+**Synthetic repair demonstration.** A hand-made banking program with a
+deliberately seeded rounding defect was verified in Docker and repaired from
+VS Code: **9 of 10** test cases matched before the repair and **10 of 10**
+after. The repair proposal came from a **scripted stand-in, not Gemini**, so it
+shows that the steps work, not that a model can find the fix. The test suite and
+the defective Python of this demonstration are not in the repository.
+
+Restoring an earlier version is covered by unit tests with mock data only; it
+has not been tried in VS Code.
+
+### Pending
+
+- **Workflow comparison and repair.** The backend routes are published on
+  `feature/workflow-infrastructure` (commit `1a2a192`). Connect on this branch
+  does not call them yet. Workflows have no Accept or Reject.
+- **Live Gemini validation.** Generation and repair with the real model have not
+  been validated, because of the API quota.
 
 ## Development
 
