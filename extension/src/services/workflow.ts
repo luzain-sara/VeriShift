@@ -3,7 +3,7 @@ import { quotaBlocked } from './provenance';
 import type { ProjectsApi } from '../api/projects';
 import { ApiError } from '../api/request';
 import { SourceFile } from '../models/project';
-import { WorkflowRun, WorkflowRunSummary } from '../models/workflow';
+import { Scenario, WorkflowRun, WorkflowRunSummary } from '../models/workflow';
 import { manifestDocument, snapshot } from './discovery';
 import { JobGraph, Resource } from './jobGraph';
 
@@ -11,7 +11,9 @@ import { JobGraph, Resource } from './jobGraph';
 export function uploadFiles(
     graph: JobGraph,
     resources: Resource[],
-    origin: string
+    origin: string,
+    /** The folder's scenarios.json: the backend requires these inputs before acceptance. */
+    declared?: string
 ): SourceFile[] {
     const data = resources
         .filter((item) => item.kind === 'data' && graph.inputs.includes(item.name))
@@ -25,6 +27,10 @@ export function uploadFiles(
     return [
         ...source,
         ...data,
+        ...declared === undefined ? [] : [{
+            path: 'scenarios.json',
+            content: declared.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n')
+        }],
         {
             path: 'manifest.json',
             // No timestamp: the same files must stay the same snapshot, or
@@ -34,6 +40,24 @@ export function uploadFiles(
                 null, 2)
         }
     ];
+}
+
+/** The fields that make a run use exactly this scenario's inputs. */
+export function scenarioFields(scenario: Scenario) {
+    return {
+        scenario_id: scenario.id,
+        datasets: scenario.datasets,
+        ...scenario.absent?.length ? { absent_datasets: scenario.absent } : {}
+    };
+}
+
+/** Which inputs have no file and which are empty, "" if neither: they are not the same. */
+export function missingInputs(scenario: Pick<Scenario, 'datasets' | 'absent'>): string {
+    const empty = Object.keys(scenario.datasets).filter((name) => scenario.datasets[name] === '');
+    return [
+        ...scenario.absent?.length ? [`no file at all: ${scenario.absent.join(', ')}`] : [],
+        ...empty.length ? [`empty file: ${empty.join(', ')}`] : []
+    ].join('; ');
 }
 
 /** The backend's limit for one snapshot (projects/ingest.py). */
@@ -64,12 +88,14 @@ export async function submit(
     };
 }
 
-/** The newest run whose Python was made from exactly this snapshot. */
+/** The newest Python run whose candidate was made from exactly this snapshot. */
 export function storedCandidate(
     runs: WorkflowRunSummary[], snapshotId: number
 ): WorkflowRunSummary | undefined {
     // The backend lists the newest run first.
-    return runs.find((item) => item.has_candidate && item.snapshot_id === snapshotId);
+    // A COBOL run can carry a candidate without having run it.
+    return runs.find((item) => item.side === 'python' && item.has_candidate &&
+        item.snapshot_id === snapshotId);
 }
 
 export async function waitForRun(
@@ -111,14 +137,16 @@ export async function waitForRun(
 
 /** What happened, in the backend's own words. */
 /** What to warn about when a run ended without completing. */
-export function runFailure(run: WorkflowRun): string | undefined {
+export function runFailure(run: WorkflowRun, withheld = false): string | undefined {
     if (['completed', 'queued', 'running'].includes(run.status)) {
         return undefined;
     }
     return (quotaBlocked(run.error_code) ? 'Quota blocked. ' : '') +
         `Workflow run ${run.id} ${run.status}` +
         (run.error_code ? ` (${run.error_code}).` : '.') +
-        (run.side === 'python' && !run.candidate_sha256 ? ' No Python was produced.' : '');
+        (run.side === 'python' && !run.candidate_sha256 ? ' No Python was produced.' : '') +
+        (withheld && run.status === 'failed' ? ' An input was withheld: the original may ' +
+            'fail this way too. Compare with COBOL to see whether they behave alike.' : '');
 }
 
 export function runReport(run: WorkflowRun): string {

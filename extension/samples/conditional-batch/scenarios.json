@@ -10,5 +10,12 @@
   "datasets": {
    "DEMO.VAL.TXN": "100010000100\n100020000250\n"
   }
+ },
+ {
+  "id": "no-input",
+  "datasets": {},
+  "absent": [
+   "DEMO.VAL.TXN"
+  ]
  }
 ]

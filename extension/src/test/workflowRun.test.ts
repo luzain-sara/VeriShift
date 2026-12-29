@@ -42,7 +42,7 @@ test('changed source is a different upload', () => {
 
 test('Preview never takes Python made from other files', () => {
     const run = (id: number, snapshot_id: number, has_candidate: boolean) =>
-        ({ id, snapshot_id, has_candidate, status: 'completed' });
+        ({ id, snapshot_id, has_candidate, status: 'completed', side: 'python' as const });
     const runs = [run(4, 2, true), run(3, 1, false), run(2, 1, true), run(1, 1, true)];
     assert.equal(storedCandidate(runs, 1)?.id, 2);
     assert.equal(storedCandidate(runs, 3), undefined);

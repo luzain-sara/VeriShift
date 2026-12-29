@@ -3,6 +3,7 @@ import { ApiError, errorMessage } from '../api/request';
 import { CandidateVersion, RepairProposal, VerificationReport } from '../models/run';
 import { candidateSha } from '../services/candidate';
 import { originLabel, repairFailure } from '../services/provenance';
+import { readOnlyDiff } from '../views/readOnlyDiff';
 import { currentReport } from '../views/runDetails';
 import { CommandContext } from './context';
 
@@ -17,20 +18,7 @@ export function registerRepair(
     context: CommandContext,
     pollMs = POLL_MS
 ): vscode.Disposable[] {
-    // Read-only documents, so a comparison never asks to be saved.
-    const shown = new Map<string, string>();
-    const provider = vscode.workspace.registerTextDocumentContentProvider(SCHEME, {
-        provideTextDocumentContent: (uri) => shown.get(uri.path) ?? ''
-    });
-    const readOnly = (content: string) => {
-        const path = `/${shown.size + 1}/candidate.py`;
-        shown.set(path, content);
-        return vscode.Uri.from({ scheme: SCHEME, path });
-    };
-    const show = async (left: string, right: string, title: string) => {
-        await vscode.commands.executeCommand(
-            'vscode.diff', readOnly(left), readOnly(right), title);
-    };
+    const { provider, show } = readOnlyDiff(SCHEME, 'candidate.py');
 
     /** A backend without a model does not queue the check itself; ask for it. */
     const verify = async (id: number, sha: string, reverification: string) => {

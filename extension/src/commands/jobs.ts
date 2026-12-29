@@ -4,20 +4,34 @@ import { mkdir } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
 import { errorMessage } from '../api/request';
+import { refusal } from '../services/workflowReview';
 import { extract, fromFolder, fromMainframe } from '../services/discovery';
 import { Resource, buildGraph } from '../services/jobGraph';
 import {
-    runFailure, runReport, storedCandidate, submit, uploadFiles, waitForRun
+    missingInputs, runFailure, runReport, scenarioFields, storedCandidate, submit, uploadFiles,
+    waitForRun
 } from '../services/workflow';
+import { Scenario } from '../models/workflow';
 import { jobGraphHtml } from '../views/jobGraphPage';
+import { readOnlyDiff } from '../views/readOnlyDiff';
 import { CommandContext } from './context';
 import { chooseMembers } from './pickMembers';
+import {
+    Drafts, Review, allowPreview, approvalLine, candidates, compare
+} from './workflowReview';
 
-export function registerJobs(context: CommandContext): vscode.Disposable {
+// How long between looks for a repair whose answer was lost.
+const LOST_POLL_MS = 5000;
+
+export function registerJobs(
+    context: CommandContext, pollMs = LOST_POLL_MS
+): vscode.Disposable {
+    const diff = readOnlyDiff('verishift-workflow', 'workflow.txt');
     let output: vscode.OutputChannel | undefined;
+    const drafts: Drafts = new Map();
     // Shared, so two graph tabs cannot run at the same time.
     let busy = false;
-    return context.register('verishift.discoverJobs', async () => {
+    const command = context.register('verishift.discoverJobs', async () => {
         const local = 'A folder on this computer';
         const choice = await vscode.window.showQuickPick(
             [
@@ -89,9 +103,18 @@ export function registerJobs(context: CommandContext): vscode.Disposable {
                     await save(graph, resources, origin);
                     return;
                 }
+                if (message.action === 'compare' || message.action === 'candidates') {
+                    const review = await open(context, output!, { diff, pollMs, drafts },
+                        uploadFiles(graph, resources, origin, declared(root)));
+                    if (review) {
+                        await (message.action === 'compare'
+                            ? compare(review) : candidates(review, scenarios));
+                    }
+                    return;
+                }
                 if (message.action) {
                     await execute(context, output!, message.action,
-                        uploadFiles(graph, resources, origin), scenarios);
+                        uploadFiles(graph, resources, origin, declared(root)), scenarios);
                     return;
                 }
                 // Only what was discovered can be opened.
@@ -109,7 +132,10 @@ export function registerJobs(context: CommandContext): vscode.Disposable {
                 await vscode.window.showTextDocument(
                     vscode.Uri.file(resource.location), { viewColumn: vscode.ViewColumn.Two });
             } catch (error) {
-                vscode.window.showErrorMessage(`VeriShift: ${errorMessage(error)}`);
+                // A bare 404 means a missing route only for the workflow actions.
+                const review = ['compare', 'candidates'].includes(message.action);
+                vscode.window.showErrorMessage(
+                    `VeriShift: ${review ? refusal(error) : errorMessage(error)}`);
             } finally {
                 if (message.action) {
                     busy = false;
@@ -117,11 +143,41 @@ export function registerJobs(context: CommandContext): vscode.Disposable {
             }
         });
     });
+    return vscode.Disposable.from(command, diff.provider);
 }
 
-interface Scenario {
-    id: string;
-    datasets: { [dsn: string]: string };
+/** Finds these files' project on the backend, to look at its runs. */
+async function open(
+    context: CommandContext,
+    output: vscode.OutputChannel,
+    shared: Pick<Review, 'diff' | 'pollMs' | 'drafts'>,
+    files: ReturnType<typeof uploadFiles>
+): Promise<Review | undefined> {
+    const confirmed = await vscode.window.showWarningMessage(
+        `Upload ${files.length} files to ${context.api.baseUrl} to find their workflow runs?`,
+        { modal: true, detail: 'Nothing is run by this step.' },
+        'Upload');
+    if (confirmed !== 'Upload') {
+        return undefined;
+    }
+    const api = context.api.projects;
+    const { projectId, snapshotId } = await submit(api, projectName(files), files);
+    return {
+        api, output, projectId, snapshotId, ...shared,
+        askName: () => context.askReviewer()
+    };
+}
+
+const projectName = (files: ReturnType<typeof uploadFiles>) => {
+    const jobs = files.filter((item) => item.path.startsWith('jcl/'))
+        .map((item) => path.parse(item.path).name).join(' ');
+    return `${jobs} (workflow from VS Code)`.slice(0, 200);
+};
+
+/** The text of the folder's scenarios.json, to upload so the backend requires its inputs. */
+function declared(root: string | undefined): string | undefined {
+    const file = root && path.join(root, 'scenarios.json');
+    return file && existsSync(file) ? readFileSync(file, 'utf8') : undefined;
 }
 
 function readScenarios(root: string): Scenario[] {
@@ -131,14 +187,15 @@ function readScenarios(root: string): Scenario[] {
     }
     try {
         const found = JSON.parse(readFileSync(file, 'utf8')) as Scenario[];
-        if (Array.isArray(found) && found.every((item) => item?.id && item.datasets)) {
+        if (Array.isArray(found) && found.every((item) => item?.id && item.datasets &&
+            (item.absent === undefined || Array.isArray(item.absent)))) {
             return found;
         }
     } catch {
         // Reported below.
     }
     vscode.window.showWarningMessage(
-        'VeriShift: scenarios.json is not a list of {id, datasets}, so it is ignored.');
+        'VeriShift: scenarios.json is not a list of {id, datasets, absent}, so it is ignored.');
     return [];
 }
 
@@ -150,17 +207,21 @@ async function execute(
     files: ReturnType<typeof uploadFiles>,
     scenarios: Scenario[]
 ): Promise<void> {
-    let inputs: Scenario['datasets'] | undefined;
-    let scenarioId: string | undefined;
+    let chosen: Scenario | undefined;
     if (scenarios.length) {
         const picked = await vscode.window.showQuickPick(
-            scenarios.map((item) => ({ label: item.id, inputs: item.datasets })),
+            scenarios.map((item) =>
+                ({ label: item.id, description: missingInputs(item), item })),
             { title: 'Which input scenario?', ignoreFocusOut: true });
         if (!picked) {
             return;
         }
-        inputs = picked.inputs;
-        scenarioId = picked.label;
+        chosen = picked.item;
+    }
+    // The modernize route cannot withhold an input; the default data would be used instead.
+    if (action === 'modernize' && chosen?.absent?.length) {
+        throw new Error('"Modernize with Gemini" cannot run with an input absent. Modernize ' +
+            'with another scenario, then use Preview and Run for this one. Nothing was sent.');
     }
     const confirmed = await vscode.window.showWarningMessage(
         `Upload ${files.length} files to ${context.api.baseUrl} and run them?`,
@@ -184,41 +245,41 @@ async function execute(
         },
         async (progress, token) => {
             progress.report({ message: 'uploading' });
-            const jobs = files.filter((item) => item.path.startsWith('jcl/'))
-                .map((item) => path.parse(item.path).name).join(' ');
             const { projectId, snapshotId } =
-                await submit(api, `${jobs} (workflow from VS Code)`.slice(0, 200), files);
-            const datasets = inputs ? { datasets: inputs } : {};
-            let id: number;
+                await submit(api, projectName(files), files);
             // Both sides carry the same scenario and candidate, so a
             // backend can compare them.
-            const scenario = scenarioId ? { scenario_id: scenarioId } : {};
+            const inputs = chosen ? scenarioFields(chosen) : {};
+            let id: number;
             if (action === 'run') {
                 const made = storedCandidate(
                     await api.workflowRuns(projectId), snapshotId);
                 id = await api.createWorkflowRun({
                     project_id: projectId, snapshot_id: snapshotId,
-                    side: 'cobol', ...datasets, ...scenario,
+                    side: 'cobol', ...inputs,
                     ...(made ? { candidate_run_id: made.id } : {})
                 });
             } else if (action === 'modernize') {
                 id = await api.modernizeWorkflow(projectId, {
                     snapshot_id: snapshotId,
-                    ...datasets,
-                    ...scenario
+                    ...inputs
                 });
             } else {
                 // Only Python made from exactly these files.
-                const earlier = storedCandidate(
-                    await api.workflowRuns(projectId), snapshotId);
+                const runs = await api.workflowRuns(projectId);
+                const earlier = storedCandidate(runs, snapshotId);
                 if (!earlier) {
                     throw new Error(
                         'There is no modernized Python for these files yet. ' +
                         'Use "Modernize with Gemini" first. Nothing was run.');
                 }
+                // The newest candidate may be a repair nobody has verified.
+                if (!await allowPreview(api, output, runs, earlier)) {
+                    return;
+                }
                 id = await api.createWorkflowRun({
                     project_id: projectId, side: 'python',
-                    candidate_run_id: earlier.id, ...datasets, ...scenario
+                    candidate_run_id: earlier.id, ...inputs
                 });
             }
             const run = await waitForRun(api, id,
@@ -228,8 +289,12 @@ async function execute(
                 }),
                 () => token.isCancellationRequested);
             output.appendLine(runReport(run));
+            if (action === 'preview') {
+                // Read again: the new run can cancel an acceptance.
+                output.appendLine(await approvalLine(api, run.id));
+            }
             output.show(true);
-            const failure = runFailure(run);
+            const failure = runFailure(run, !!chosen?.absent?.length);
             if (failure) {
                 // Not awaited: the progress notification must close.
                 vscode.window.showWarningMessage(`VeriShift: ${failure}`);

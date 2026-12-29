@@ -13,7 +13,9 @@ export class ApiError extends Error {
         message: string,
         readonly status?: number,
         /** The backend's error code, when it gave one. */
-        readonly code?: string
+        readonly code?: string,
+        /** Its whole "detail" object, which can say more than the message. */
+        readonly detail?: Record<string, unknown>
     ) {
         super(message);
         this.name = 'ApiError';
@@ -105,7 +107,8 @@ export async function requestJson(
             `The backend returned ${response.status}` +
             (detail ? `: ${detail}` : ''),
             response.status,
-            errorCode(text)
+            errorCode(text),
+            errorObject(text)
         );
     }
 
@@ -155,6 +158,16 @@ function connectionError(
         'offline',
         `Cannot reach the backend at ${baseUrl} (${reason}). Is it running?`
     );
+}
+
+function errorObject(text: string): Record<string, unknown> | undefined {
+    try {
+        const detail = (JSON.parse(text) as { detail?: unknown })?.detail;
+        return detail && typeof detail === 'object' && !Array.isArray(detail)
+            ? detail as Record<string, unknown> : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 function errorCode(text: string): string | undefined {

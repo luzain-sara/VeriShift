@@ -39,8 +39,8 @@ cd backend
 - **Mainframe:** set `VERISHIFT_ZOSMF_URL`, `VERISHIFT_ZOSMF_USER`,
   `VERISHIFT_ZOSMF_PASSWORD` and `VERISHIFT_ZOSMF_ALLOWED_DATASETS` in the same
   place. It needs a z/OS system with z/OSMF.
-- **Job workflows:** the backend branch must have the workflow routes. On
-  2026-12-28 they were on `feature/workflow-infrastructure`.
+- **Job workflows:** the backend branch must have the workflow routes. Compare,
+  repair and review need `feature/workflow-infrastructure` at `aaacd88` or later.
 
 ## Try it without a backend
 
@@ -130,17 +130,43 @@ unresolved, and a manifest.
 | Run original COBOL on the backend | Uploads them and runs the jobs in the backend's sandbox |
 | Modernize with Gemini | The backend sends the COBOL to its model, then runs the Python |
 | Preview modernized Python | Runs the stored Python for the same files again, without the model |
+| Compare with COBOL | Shows the backend's comparison of a Python run with a COBOL run |
+| Candidates and judgement | Lists the candidates, to review, compare, edit or preview one |
 
 Results appear in the **VeriShift Workflow** output. A `scenarios.json` (a list
-of `{"id", "datasets"}`) in the folder offers a choice of input data. The
+of `{"id", "datasets", "absent"}`) in the folder offers a choice of input data. The
 backend needs the workflow routes (`docs/workflow/API.md`); it runs GnuCOBOL,
 so results are not z/OS results. The graph is a preview: the backend's parse is
 authoritative. `IF`, procedures and symbols are reported, not evaluated.
 Input datasets are not read from the mainframe.
 
+### Compare, repair and review a workflow
+
 A workflow run that says `completed` ran; that does not mean COBOL and Python
-match. This version of Connect does not compare or repair workflows: see
-**Pending** below.
+match. Connect shows what the backend decides and keeps no approval of its own
+(`docs/v2/WORKFLOW_LIFECYCLE_API.md`).
+
+- **Compare with COBOL** uses the newest finished COBOL run of the same snapshot,
+  plan and scenario, or offers to run one. Differences open as read-only diffs.
+- **Repair** is offered after a mismatch, asks first, and is sent once. Then
+  **Re-verify all scenarios** runs what is missing and shows the judgement.
+  `awaiting_review` is not success.
+- **Review: accept or reject** lists the required scenarios, blockers and earlier
+  decisions. **Accept** appears only when the backend says the candidate is
+  eligible. An acceptance stops applying as soon as the evidence changes, for
+  example after a new run of a required input.
+- **Edit Python** opens a copy of one program; **Submit the edit** stores it as a
+  new, unverified candidate.
+
+Put every input that must pass into `scenarios.json` before you run: it is
+uploaded with the files and the backend requires those inputs for acceptance. An
+older backend refuses an upload that contains it.
+
+**Missing is not empty.** `"datasets": {"A.B": ""}` runs with an empty file;
+`"absent": ["A.B"]` (dataset names, not DD names) runs with no file at all. With
+an input absent the original COBOL may fail, and the backend compares that
+failure. **Modernize with Gemini** cannot withhold an input: modernize with
+another scenario first.
 
 ## Workbench extras
 
@@ -190,8 +216,16 @@ in VS Code's secret storage, not in settings.
 
 ## Validation status
 
-As of 29 December 2026, at commit `cd30f25`: **152 tests passed, 0 failed**, and
-`npm run lint` is clean.
+As of 29 December 2026: **183 tests passed, 0 failed**, and `npm run lint` is
+clean.
+
+**Workflow check.** Connect's code was run over HTTP with real Docker and a
+**scripted stand-in instead of Gemini**. On backend `223a1f8` with
+`samples/bank-batch` and a seeded rounding defect: compare, repair, re-verify,
+accept, lapse of the acceptance, edit and reject. On `aaacd88` with
+`samples/conditional-batch` and a deliberately lenient translation: the
+no-input runs, the missing-input blocker, repair, re-verify and accept. Dialogs
+were answered by a script; it has not been clicked through in VS Code.
 
 **Synthetic repair demonstration.** A hand-made banking program with a
 deliberately seeded rounding defect was verified in Docker and repaired from
@@ -205,9 +239,6 @@ has not been tried in VS Code.
 
 ### Pending
 
-- **Workflow comparison and repair.** The backend routes are published on
-  `feature/workflow-infrastructure` (commit `1a2a192`). Connect on this branch
-  does not call them yet. Workflows have no Accept or Reject.
 - **Live Gemini validation.** Generation and repair with the real model have not
   been validated, because of the API quota.
 

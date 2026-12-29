@@ -11,6 +11,10 @@ than that code. In the workflow contract that is
 |---|---|---|---|
 | `validation-fails` | completed, RC 8 | **bypassed** | not created |
 | `validation-passes` | completed, RC 0 | completed, RC 0 | `000000350` |
+| `no-input` (no transaction file at all) | the original fails | bypassed | not created |
+
+`no-input` differs from an empty file. The backend compares a translation with the
+original's failure, and requires this case before acceptance.
 
 Expected outputs are in `expected/`, from real GnuCOBOL 3.1.2 runs (the
 `verishift-cobol` image) in which the skip was applied by a shell script.

@@ -45,22 +45,40 @@ export function script(
 
 const message = async (
     text: string,
-    options?: { detail?: string },
+    options?: { detail?: string } | string,
     ...items: string[]
 ) => {
-    shown.push([text, options?.detail].filter(Boolean).join('\n'));
+    // As in VS Code, a string here is the first button, not the options.
+    if (typeof options === 'string') {
+        items.unshift(options);
+    }
+    const detail = typeof options === 'object' ? options.detail : undefined;
+    shown.push([text, detail].filter(Boolean).join('\n'));
     return items.length ? buttons.shift() : undefined;
 };
 
+/** What the last webview panel does with a message from its page. */
+export const panel: { send?: (message: unknown) => Promise<void> } = {};
+/** Titles and contents of the diffs that were opened. */
+export const diffs: { title: string; left: string; right: string }[] = [];
+const providers = new Map<string, { provideTextDocumentContent(uri: any): string }>();
+
 const fake = {
     TabInputText: class {},
+    Disposable: { from: () => ({ dispose() {} }) },
     Uri: class {
         static from = (parts: unknown) => parts;
         static file = (fsPath: string) => ({ scheme: 'file', fsPath });
     },
     ViewColumn: { One: 1, Two: 2 },
     commands: {
-        executeCommand: async () => undefined,
+        executeCommand: async (name: string, left?: any, right?: any, title?: string) => {
+            if (name === 'vscode.diff') {
+                const read = (uri: any) =>
+                    providers.get(uri.scheme)!.provideTextDocumentContent(uri);
+                diffs.push({ title: title!, left: read(left), right: read(right) });
+            }
+        },
         registerCommand: (
             name: string,
             action: (...args: unknown[]) => Promise<void>
@@ -73,6 +91,15 @@ const fake = {
         tabGroups: { all: [] },
         activeTextEditor: { document },
         showTextDocument: async () => undefined,
+        createOutputChannel: () => ({ appendLine() {}, show() {} }),
+        createWebviewPanel: () => ({
+            webview: {
+                html: '',
+                onDidReceiveMessage: (listener: (message: unknown) => Promise<void>) => {
+                    panel.send = listener;
+                }
+            }
+        }),
         showInputBox: async () => undefined,
         showInformationMessage: message,
         showWarningMessage: message,
@@ -95,7 +122,10 @@ const fake = {
         constructor(readonly range: unknown, readonly command: unknown) {}
     },
     workspace: {
-        registerTextDocumentContentProvider: () => ({ dispose() {} }),
+        registerTextDocumentContentProvider: (scheme: string, provider: any) => {
+            providers.set(scheme, provider);
+            return { dispose() {} };
+        },
         workspaceFolders: undefined,
         textDocuments: [],
         openTextDocument: async (options: { content: string }) => {

@@ -16,7 +16,14 @@ import {
 import {
     NewModernization,
     NewWorkflowRun,
+    StoredRun,
+    WorkflowJudgement,
+    WorkflowParity,
     WorkflowPreview,
+    WorkflowRepair,
+    WorkflowEditQueued,
+    WorkflowReviewRecord,
+    WorkflowReviewState,
     WorkflowRun,
     WorkflowRunSummary
 } from '../models/workflow';
@@ -31,6 +38,8 @@ export type Send = (
 
 // The backend waits for the mainframe, up to two minutes for an import.
 const MAINFRAME_TIMEOUT_MS = 130_000;
+// Repair answers only after the model has.
+export const REPAIR_TIMEOUT_MS = 10 * 60_000;
 
 /** The project routes, which only the v2 backend has. */
 export class ProjectsApi {
@@ -205,6 +214,53 @@ export class ProjectsApi {
     async workflowRuns(projectId: number): Promise<WorkflowRunSummary[]> {
         return await this.send(
             `/api/projects/${projectId}/workflow-runs`) as WorkflowRunSummary[];
+    }
+
+    /** The same route as workflowRun, with the fields comparison needs. */
+    async storedRun(id: number): Promise<StoredRun> {
+        return await this.send(`/api/workflow-runs/${id}`) as StoredRun;
+    }
+
+    async workflowParity(id: number, referenceId: number): Promise<WorkflowParity> {
+        return await this.send(
+            `/api/workflow-runs/${id}/parity?reference_run_id=${referenceId}`
+        ) as WorkflowParity;
+    }
+
+    /** Never send this twice: it calls the model and stores a child run. */
+    async repairWorkflow(id: number, body: {
+        reference_run_id: number; expected_candidate_sha256: string;
+    }): Promise<WorkflowRepair> {
+        return await this.send(
+            `/api/workflow-runs/${id}/repair`, body, REPAIR_TIMEOUT_MS
+        ) as WorkflowRepair;
+    }
+
+    async workflowJudgement(id: number): Promise<WorkflowJudgement> {
+        return await this.send(
+            `/api/workflow-runs/${id}/judgement`) as WorkflowJudgement;
+    }
+
+    async workflowReview(id: number): Promise<WorkflowReviewState> {
+        return await this.send(
+            `/api/workflow-runs/${id}/review`) as WorkflowReviewState;
+    }
+
+    /** The two hashes must be the ones that were read and shown. */
+    async addWorkflowReview(id: number, body: {
+        reviewer: string; decision: 'approve' | 'reject'; comment: string;
+        expected_candidate_sha256: string; expected_evidence_revision: string;
+    }): Promise<WorkflowReviewRecord> {
+        return await this.send(
+            `/api/workflow-runs/${id}/reviews`, body) as WorkflowReviewRecord;
+    }
+
+    async editWorkflow(id: number, body: {
+        editor: string; modules: { [program: string]: string }; comment: string;
+        expected_candidate_sha256: string;
+    }): Promise<WorkflowEditQueued> {
+        return await this.send(
+            `/api/workflow-runs/${id}/edit`, body) as WorkflowEditQueued;
     }
 
     async files(id: number, snapshotId: number): Promise<ProjectFile[]> {

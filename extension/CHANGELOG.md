@@ -2,6 +2,10 @@
 
 ## 0.5.0
 
+- Job workflows: compare Python with COBOL, repair, re-verify, accept or reject
+  as the backend allows, and edit a candidate. Inputs can be declared absent (no file, not the same as an empty one), and
+  missing-input blockers are explained. `scenarios.json` is uploaded so
+  its inputs are required.
 - Repair Python: ask the backend to repair a verification mismatch of one
   program, review the diff, then apply and re-verify or reject it. Not yet
   validated with the real Gemini model.

@@ -71,7 +71,9 @@ ${graph.unresolved.length ? `<h2>Unresolved</h2><ul class="missing">${
 <p><button class="main" data-action="extract">Extract to workspace</button>
 <button class="main" data-action="run">Run original COBOL on the backend</button>
 <button class="main" data-action="modernize">Modernize with Gemini</button>
-<button class="main" data-action="preview">Preview modernized Python</button></p>
+<button class="main" data-action="preview">Preview modernized Python</button>
+<button class="main" data-action="compare">Compare with COBOL</button>
+<button class="main" data-action="candidates">Candidates and judgement</button></p>
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi();
 document.addEventListener('click', (event) => {
