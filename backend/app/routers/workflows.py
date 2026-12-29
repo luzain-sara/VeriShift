@@ -3,7 +3,7 @@ import hashlib
 import json
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .. import db
@@ -14,7 +14,7 @@ from ..pipeline.workflow import WorkflowRejected, validate_plan
 from ..pipeline.workflow_contracts import Scenario, WorkflowCandidate, canonical_sha256
 from ..pipeline_runtime.limits import ConfigurationError
 from ..projects import store
-from ..workflows import graph, modernize, runner
+from ..workflows import graph, lifecycle, modernize, runner
 from .projects import ProjectId
 
 router = APIRouter(prefix="/api", tags=["workflows"])
@@ -48,6 +48,12 @@ class ModernizationCreate(BaseModel):
     datasets: Optional[dict[str, str]] = Field(default=None, max_length=50)
     inputs: Optional[dict[str, str]] = Field(default=None, max_length=50, description="older name of datasets")
     scenario_id: str = Field(default="preview", pattern=r"^[A-Za-z0-9#@$_.&-]{1,64}$")
+
+
+class WorkflowRepairCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reference_run_id: int = Field(..., ge=1, le=store.MAX_ID, description="the COBOL run of the same scenario")
+    expected_candidate_sha256: str = Field(..., min_length=64, max_length=64)
 
 
 def _intake(project_id: int, snapshot_id: int | None) -> tuple[dict, dict, graph.Intake]:
@@ -283,6 +289,25 @@ def get_run(run_id: ProjectId):
     run["datasets"] = _dataset_view(run)
     del run["request_sha256"]
     return run
+
+
+@router.get("/workflow-runs/{run_id}/parity")
+def get_parity(run_id: ProjectId, reference_run_id: int = Query(..., ge=1, le=store.MAX_ID)):
+    """Compares a finished Python run with a finished COBOL run of the same snapshot, plan and scenario."""
+    return lifecycle.parity(run_id, reference_run_id)
+
+
+@router.post("/workflow-runs/{run_id}/repair", status_code=201)
+def repair_workflow(run_id: ProjectId, body: WorkflowRepairCreate):
+    """Asks Gemini to repair the module of the first divergent step and queues the new candidate as a
+    child run. It is not verified and not approved; run every scenario again, then read the judgement."""
+    return lifecycle.propose_repair(run_id, body.reference_run_id, body.expected_candidate_sha256, _require_room)
+
+
+@router.get("/workflow-runs/{run_id}/judgement")
+def get_judgement(run_id: ProjectId):
+    """This run's candidate against the one it replaced, on every retained scenario. Not an approval."""
+    return lifecycle.judgement(run_id)
 
 
 @router.get("/projects/{project_id}/workflow-runs")

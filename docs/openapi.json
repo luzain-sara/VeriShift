@@ -6917,6 +6917,343 @@
         }
       }
     },
+    "/api/workflow-runs/{run_id}/parity": {
+      "get": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Get Parity",
+        "description": "Compares a finished Python run with a finished COBOL run of the same snapshot, plan and scenario.",
+        "operationId": "get_parity_api_workflow_runs__run_id__parity_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "reference_run_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Reference Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowParity"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: invalid_reference",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: forbidden_client, forbidden_host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: workflow_run_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code: run_not_ready, candidate_not_ready, incompatible_runs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workflow-runs/{run_id}/repair": {
+      "post": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Repair Workflow",
+        "description": "Asks Gemini to repair the module of the first divergent step and queues the new candidate as a\nchild run. It is not verified and not approved; run every scenario again, then read the judgement.",
+        "operationId": "repair_workflow_api_workflow_runs__run_id__repair_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowRepairCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRepairQueued"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: invalid_reference, budget_exceeded, invalid_body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: forbidden_client, forbidden_host, forbidden_origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: workflow_run_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code: run_not_ready, candidate_not_ready, incompatible_runs, stale_candidate, not_repairable, repair_in_progress, attempts_exhausted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "code: request_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "code: workflow_queue_full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "code: gemini_failed, invalid_proposal, repair_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "code: gemini_unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workflow-runs/{run_id}/judgement": {
+      "get": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Get Judgement",
+        "description": "This run's candidate against the one it replaced, on every retained scenario. Not an approval.",
+        "operationId": "get_judgement_api_workflow_runs__run_id__judgement_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowJudgement"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: invalid_reference",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: forbidden_client, forbidden_host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: workflow_run_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code: run_not_ready, candidate_not_ready, incompatible_runs, no_parent_candidate, no_repair_target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}/workflow-runs": {
       "get": {
         "tags": [
@@ -9111,6 +9448,30 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "WorkflowRepairCreate": {
+        "properties": {
+          "reference_run_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "minimum": 1.0,
+            "title": "Reference Run Id",
+            "description": "the COBOL run of the same scenario"
+          },
+          "expected_candidate_sha256": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Expected Candidate Sha256"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reference_run_id",
+          "expected_candidate_sha256"
+        ],
+        "title": "WorkflowRepairCreate"
       },
       "WorkflowRunCreate": {
         "properties": {
@@ -14015,6 +14376,153 @@
         "title": "WorkflowAnalysis",
         "type": "object"
       },
+      "WorkflowJudgement": {
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "parent_run_id": {
+            "title": "Parent Run Id",
+            "type": "integer"
+          },
+          "candidate_sha256": {
+            "title": "Candidate Sha256",
+            "type": "string"
+          },
+          "parent_candidate_sha256": {
+            "title": "Parent Candidate Sha256",
+            "type": "string"
+          },
+          "suite_sha256": {
+            "title": "Suite Sha256",
+            "type": "string"
+          },
+          "changed_programs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Programs",
+            "type": "array"
+          },
+          "target_steps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Target Steps",
+            "type": "array"
+          },
+          "decision": {
+            "enum": [
+              "rejected",
+              "awaiting_review",
+              "incomplete"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "regressions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Regressions",
+            "type": "array"
+          },
+          "target_still_differs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Target Still Differs",
+            "type": "array"
+          },
+          "all_scenarios_match": {
+            "title": "All Scenarios Match",
+            "type": "boolean"
+          },
+          "unresolved": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Unresolved",
+            "type": "array"
+          },
+          "scenarios": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          },
+          "missing": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "execution_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "docker",
+                  "mock"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Mode"
+          },
+          "review_eligible": {
+            "title": "Review Eligible",
+            "type": "boolean"
+          },
+          "approval_supported": {
+            "title": "Approval Supported",
+            "type": "boolean"
+          },
+          "human_decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Human Decision"
+          }
+        },
+        "required": [
+          "run_id",
+          "parent_run_id",
+          "candidate_sha256",
+          "parent_candidate_sha256",
+          "suite_sha256",
+          "changed_programs",
+          "target_steps",
+          "decision",
+          "regressions",
+          "target_still_differs",
+          "all_scenarios_match",
+          "unresolved",
+          "scenarios",
+          "missing",
+          "execution_mode",
+          "review_eligible",
+          "approval_supported",
+          "human_decision"
+        ],
+        "title": "WorkflowJudgement",
+        "type": "object"
+      },
       "WorkflowModernizationQueued": {
         "properties": {
           "id": {
@@ -14053,6 +14561,123 @@
         "title": "WorkflowModernizationQueued",
         "type": "object"
       },
+      "WorkflowParity": {
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "reference_run_id": {
+            "title": "Reference Run Id",
+            "type": "integer"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "snapshot_id": {
+            "title": "Snapshot Id",
+            "type": "integer"
+          },
+          "scenario_id": {
+            "title": "Scenario Id",
+            "type": "string"
+          },
+          "scenario_sha256": {
+            "title": "Scenario Sha256",
+            "type": "string"
+          },
+          "plan_sha256": {
+            "title": "Plan Sha256",
+            "type": "string"
+          },
+          "candidate_sha256": {
+            "title": "Candidate Sha256",
+            "type": "string"
+          },
+          "reference_candidate_sha256": {
+            "title": "Reference Candidate Sha256",
+            "type": "string"
+          },
+          "execution_mode": {
+            "enum": [
+              "docker",
+              "mock"
+            ],
+            "title": "Execution Mode",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "match",
+              "mismatch",
+              "inconclusive"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          },
+          "order_preserved": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Preserved"
+          },
+          "first_divergence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Divergence"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowStepParity"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "final_datasets": {
+            "additionalProperties": {
+              "enum": [
+                "match",
+                "mismatch",
+                "inconclusive"
+              ],
+              "type": "string"
+            },
+            "title": "Final Datasets",
+            "type": "object"
+          }
+        },
+        "required": [
+          "run_id",
+          "reference_run_id",
+          "project_id",
+          "snapshot_id",
+          "scenario_id",
+          "scenario_sha256",
+          "plan_sha256",
+          "candidate_sha256",
+          "reference_candidate_sha256",
+          "execution_mode",
+          "verdict",
+          "order_preserved",
+          "first_divergence",
+          "steps",
+          "final_datasets"
+        ],
+        "title": "WorkflowParity",
+        "type": "object"
+      },
       "WorkflowProgress": {
         "properties": {
           "done": {
@@ -14069,6 +14694,74 @@
           "total"
         ],
         "title": "WorkflowProgress",
+        "type": "object"
+      },
+      "WorkflowRepairQueued": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "parent_run_id": {
+            "title": "Parent Run Id",
+            "type": "integer"
+          },
+          "reference_run_id": {
+            "title": "Reference Run Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "step_id": {
+            "title": "Step Id",
+            "type": "string"
+          },
+          "program": {
+            "title": "Program",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "previous_candidate_sha256": {
+            "title": "Previous Candidate Sha256",
+            "type": "string"
+          },
+          "candidate_sha256": {
+            "title": "Candidate Sha256",
+            "type": "string"
+          },
+          "evidence": {
+            "additionalProperties": true,
+            "title": "Evidence",
+            "type": "object"
+          },
+          "ai_calls": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Ai Calls",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "parent_run_id",
+          "reference_run_id",
+          "status",
+          "step_id",
+          "program",
+          "reason",
+          "previous_candidate_sha256",
+          "candidate_sha256",
+          "evidence",
+          "ai_calls"
+        ],
+        "title": "WorkflowRepairQueued",
         "type": "object"
       },
       "WorkflowRun": {
@@ -14500,6 +15193,87 @@
           "finished_at"
         ],
         "title": "WorkflowRunSummary",
+        "type": "object"
+      },
+      "WorkflowStepOutcome": {
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "return_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Code"
+          }
+        },
+        "required": [
+          "status",
+          "return_code"
+        ],
+        "title": "WorkflowStepOutcome",
+        "type": "object"
+      },
+      "WorkflowStepParity": {
+        "properties": {
+          "step_id": {
+            "title": "Step Id",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "match",
+              "mismatch",
+              "inconclusive"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          },
+          "differing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Differing",
+            "type": "array"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "first_divergence",
+                  "root_cause_candidate",
+                  "propagated"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "reference": {
+            "$ref": "#/components/schemas/WorkflowStepOutcome"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/WorkflowStepOutcome"
+          }
+        },
+        "required": [
+          "step_id",
+          "verdict",
+          "differing",
+          "role",
+          "reference",
+          "candidate"
+        ],
+        "title": "WorkflowStepParity",
         "type": "object"
       }
     },

@@ -1,148 +1,132 @@
-# Workflow comparison, repair and review: what exists (at `76cd335`)
+# Workflow modernization, verification, repair and review API
 
-For Connect (Member 3) and Studio (Member 1). Both must call the same backend routes and must not compare,
-judge or decide eligibility on the client.
+For Connect (Member 3) and Studio (Member 1). Both use these routes and do not compare, judge or decide
+eligibility on the client. Schemas: `docs/openapi.json`. Errors: `{"detail": {"code": "...", "message": "..."}}`.
+Authentication: `Authorization: Bearer <VERISHIFT_API_TOKEN>` when the server sets it, else loopback only.
 
-| Capability | Engine logic | Public route | For workflow runs |
-|---|---|---|---|
-| Comparison | `compare_executions` | none | **PENDING** |
-| Repair and judge | `workflow_repair.repair`, `judge` | none | **PENDING** |
-| Accept / Reject | none for workflows | `/api/runs/...` only (single program) | **NOT SUPPORTED** |
+Code: routes `backend/app/routers/workflows.py`, orchestration `backend/app/workflows/lifecycle.py`, verdicts
+`backend/app/pipeline/workflow_parity.py` and `workflow_repair.py` (unchanged).
 
-The three functions are called only by tests (`backend/tests/test_workflow_*.py`). Neither Connect
-(`cbb750b`) nor Studio calls any comparison, repair or review route for a workflow run.
+## Sequence
 
-## What a workflow run gives today
+| # | Call | Result |
+|---|---|---|
+| 1 | `POST /api/projects`, `POST /api/projects/{id}/import` (or `/import-zosmf`) | snapshot |
+| 2 | `GET /api/projects/{id}/workflow` | jobs, order, datasets, or why it cannot run |
+| 3 | `POST /api/projects/{id}/workflow-modernizations` | Python candidate + its first run (calls Gemini) |
+| 4 | `POST /api/workflow-runs`, `side: "cobol"`, per scenario | original behaviour |
+| 5 | `POST /api/workflow-runs`, `side: "python"`, `candidate_run_id`, per scenario | candidate behaviour |
+| 6 | `GET /api/workflow-runs/{python}/parity?reference_run_id={cobol}` | comparison |
+| 7 | `POST /api/workflow-runs/{python}/repair` | revised candidate as a child run (calls Gemini) |
+| 8 | step 5 again with `candidate_run_id` = the child, **for every scenario** | re-verification |
+| 9 | `GET /api/workflow-runs/{child}/judgement` | decision over all scenarios |
 
-`POST /api/workflow-runs` (202), `POST /api/projects/{id}/workflow-modernizations` (202),
-`GET /api/workflow-runs/{id}` (poll), `GET /api/projects/{id}/workflow-runs`.
-Code: `backend/app/routers/workflows.py:149`, `:181`, `:268`.
-
-- Run `status`: `queued`, `running`, `completed`, `failed`, `incomplete`. `stage`: `queued`, `translating`,
-  `executing`, `finished`.
-- Step `status`: `completed`, `abended`, `bypassed`, `not_executed`, `timeout`, `compile_error`, `infra_error`.
-- **`completed` means the programs ran. It does not mean the Python matches the COBOL.** No response carries a
-  parity verdict.
-- One run is one side of one scenario. It always executes the whole workflow.
-
-## 1. Comparison
-
-`compare_executions(candidate, cobol, python) -> ScenarioParity`
-(`backend/app/pipeline/workflow_parity.py:85`; types in `workflow_contracts.py`).
-
-It requires the same `scenario_id`, the same `candidate_sha256` on both sides, every plan step reported once
-and one execution mode. So the COBOL run must be started **with the Python candidate**:
+Steps 4 and 5 are asynchronous (202): poll `GET /api/workflow-runs/{id}` until `status` is `completed`,
+`failed` or `incomplete`. **`completed` means the programs ran, not that they match.** Use the same
+`scenario_id` and `datasets` on both sides.
 
 ```json
-{"project_id": 1, "side": "cobol", "candidate_run_id": 7, "scenario_id": "fixture", "datasets": {"DEMO.BANK.CUSTOMER": "..."}}
+{"project_id": 1, "side": "cobol", "scenario_id": "large", "datasets": {"DEMO.IN": "040\n050\n"}}
+{"project_id": 1, "side": "python", "candidate_run_id": 3, "scenario_id": "large", "datasets": {"DEMO.IN": "040\n050\n"}}
 ```
 
-A COBOL run started without `candidate_run_id` has the hash of a candidate with no modules and cannot be
-compared. Connect's "run" action does this today (`extension/src/commands/jobs.ts`).
+A COBOL run serves every candidate of the same snapshot, plan and scenario, so it is not repeated after a
+repair, and it may be started without `candidate_run_id` (as Connect does).
 
-`compare_executions` does not check the datasets, only `scenario_id` (default `preview`). A route must also
-require equal `scenario_sha256` and `snapshot_id`.
+## Comparison: `GET /api/workflow-runs/{run_id}/parity?reference_run_id=N`
 
-Values: `verdict` is `match`, `mismatch` or `inconclusive`. `differing` holds `status`, `return_code`,
-`stdout`, `dataset:NAME`. `role` is `first_divergence`, `root_cause_candidate`, `propagated` or null.
-`order_preserved` is true, false or null. `first_divergence` is a step id or null.
-
-Recorded result (`evidence/workflow-bank-batch-repair-replay.json`, a seeded defect):
+`run_id` is a Python run and `N` a COBOL run, both finished, in one project. Refused (`incompatible_runs`,
+with `differing`) unless `snapshot_id`, `scenario_sha256`, `plan_sha256` and the COBOL sources are equal.
+Read-only; nothing is stored. Response (from a controlled test, hashes shortened):
 
 ```json
-{"scenario_id": "fixture", "verdict": "mismatch", "order_preserved": true,
+{"run_id": 1, "reference_run_id": 2, "project_id": 1, "snapshot_id": 1,
+ "scenario_id": "large", "scenario_sha256": "1b6f0c47…", "plan_sha256": "ceae659b…",
+ "candidate_sha256": "417369d4…", "reference_candidate_sha256": "dead5ab5…", "execution_mode": "mock",
+ "verdict": "mismatch", "order_preserved": true, "first_divergence": "TOTAL.RUN",
  "steps": [
-  {"step_id": "DLYEXTR.EXTRACT", "verdict": "match", "differing": [], "role": null},
-  {"step_id": "DLYINT.INTEREST", "verdict": "mismatch", "differing": ["dataset:DEMO.BANK.POSTED"], "role": "first_divergence"},
-  {"step_id": "DLYRPT.REPORT", "verdict": "mismatch", "differing": ["stdout"], "role": "propagated"}],
- "final_datasets": {"DEMO.BANK.ACTIVE": "match", "DEMO.BANK.POSTED": "mismatch"},
- "first_divergence": "DLYINT.INTEREST"}
+  {"step_id": "TOTAL.RUN", "verdict": "mismatch", "differing": ["stdout", "dataset:DEMO.OUT"],
+   "role": "first_divergence",
+   "reference": {"status": "completed", "return_code": 0},
+   "candidate": {"status": "completed", "return_code": 0}}],
+ "final_datasets": {"DEMO.MID": "match", "DEMO.OUT": "mismatch"}}
 ```
 
-It carries no candidate or scenario hash. Field-level values are not in it: show them from the two
-executions' `outputs` and `stdout`.
+`verdict`: `match`, `mismatch`, `inconclusive`. `role`: `first_divergence`, `root_cause_candidate`,
+`propagated` or null. Contents of outputs are in the two runs (`execution.steps[].outputs`, `stdout`).
 
-## 2. Repair and judge
+Errors: 404 `workflow_run_not_found`; 409 `run_not_ready`, `candidate_not_ready`, `incompatible_runs`;
+422 `invalid_reference`.
 
-`repair(candidate, parity, cobol, python, inputs, *, gemini, budget)` (`workflow_repair.py:65`) asks Gemini for
-a new version of **one** module, the program of `first_divergence`. It runs nothing and stores nothing. It
-refuses when there is no divergence, when an earlier step is inconclusive, when the text is unchanged or when a
-dataset binding is dropped.
-
-`judge(step_id, before, after)` (`:89`) takes two lists of `ScenarioParity`:
+## Repair: `POST /api/workflow-runs/{run_id}/repair`
 
 ```json
-{"decision": "awaiting_review", "regressions": [], "target_still_differs": [], "all_scenarios_match": true}
+{"reference_run_id": 2, "expected_candidate_sha256": "417369d4…"}
 ```
 
-- `decision` is `rejected` or `awaiting_review`. Neither is an approval.
-- `rejected`: a scenario was not run again, a matching step no longer matches, the target step is not `match`
-  (inconclusive included), or `after` is empty.
-- `awaiting_review` is possible with `all_scenarios_match: false`: another step that already differed still does.
-- It receives no hashes. The caller must make sure `after` belongs to the repaired candidate and to the same
-  scenario data as `before`.
-
-Re-verification: nothing re-runs automatically. The caller must run **both sides of every retained scenario**
-for the repaired candidate (both, because parity requires one candidate hash). The backend does not store
-which scenarios are retained. `tests/test_workflow_integration.py` performs this sequence in Docker with a
-recorded Gemini response.
-
-Lineage that exists: `POST /api/workflow-runs` with `candidate` (the repaired `WorkflowCandidate`) and
-`parent_run_id` stores a new run; earlier runs are not changed. `parent_run_id` is only checked to be a run of
-the same project. `repair_record` (`:107`) builds the before/after document but no route returns it.
-
-## 3. Accept / Reject
-
-**Workflow candidates cannot be accepted or rejected.** There is no table, route or status for it.
-`candidate_run_id` only **selects** a candidate to run; it is not approval. Connect's Accept/Reject buttons act
-on single-program runs.
-
-### The single-program mechanism (`/api/runs`), for reference
-
-Review: `POST /api/runs/{id}/reviews` (`routers/runs.py:596`), `GET` the same path, `GET /api/runs/{id}/evidence`.
+Synchronous. Repairs the one module of the first divergent step, stores the new candidate as a Python run
+with `parent_run_id = run_id`, queues it for that scenario and answers `201`:
 
 ```json
-{"reviewer": "name", "decision": "approve", "comment": "",
- "expected_candidate_sha256": "<64 hex>", "expected_evidence_revision": "<trust.evidence_revision>"}
+{"id": 3, "parent_run_id": 1, "reference_run_id": 2, "status": "queued",
+ "step_id": "TOTAL.RUN", "program": "TOTAL", "reason": "scripted",
+ "previous_candidate_sha256": "417369d4…", "candidate_sha256": "ccc03818…",
+ "evidence": {"scenario": "large", "step": "TOTAL.RUN", "differs_in": ["stdout", "dataset:DEMO.OUT"],
+   "inputs": {"NUMIN": "040\n050\n"},
+   "expected": {"return_code": 0, "stdout": "TOTAL 00090\n", "outputs": {"NUMOUT": "00090\n"}},
+   "actual": {"return_code": 0, "stdout": "TOTAL 00050\n", "stderr": "", "outputs": {"NUMOUT": "00050\n"}},
+   "jcl": [{"path": "jcl/TOTAL.jcl", "start_line": 3, "end_line": 3}], "downstream_affected": []},
+ "ai_calls": [{"operation": "repair", "requested_model": "scripted", "outcome": "ok"}]}
 ```
 
-`201` returns the stored review: `id`, `run_id`, `reviewer`, `decision`, `comment`, `target`, `created_at`,
-`candidate_sha256`, `suite_sha256`, `candidate_version`, `snapshot_id`, `evidence_revision`,
-`verification_state`.
+Other modules and the earlier run are unchanged. `ai_calls` is also stored on the child run, and `reason`
+as the module's explanation. The `evidence` object is returned but not stored.
 
-- `decision`: `approve`, `reject`, `needs_changes`.
-- `approve` needs both `expected_` fields (422 if missing) and no `approval_blockers` (409). Blockers
-  (`governance.py:53`): run not completed; any test mismatched or errored; not real Docker execution; evidence
-  not sealed by this server or changed since; evidence for another candidate or suite; a required output file
-  missing; a generated test showed different behaviour. Surviving mutants do not block.
-- `reject` and `needs_changes` need no hash and no eligibility. **Send both hashes anyway**, or the decision can
-  attach to a candidate newer than the one the user saw.
-- Stale: the `GET .../evidence` field `acceptance.human_decision` becomes null when the candidate, suite or
-  evidence changes. The review row stays in history. Show `acceptance.verified_acceptance`, not the last row.
-- Errors on these routes are `{"detail": "text"}`.
-- `reviewer` is free text: the shared token does not identify a person.
+Errors: 409 `stale_candidate`, `not_repairable` (no divergence, or an earlier step is inconclusive),
+`repair_in_progress`, `attempts_exhausted` (`VERISHIFT_MAX_REPAIRS` stored repairs per candidate; a failed
+model call stores nothing and is not counted), and the comparison errors; 422 `budget_exceeded`;
+429 `workflow_queue_full`; 502 `gemini_failed`, `invalid_proposal`, `repair_failed`; 503 `gemini_unavailable`.
 
-Candidate repair (selection, not approval), `routers/insights.py:174-200`:
+## Judgement: `GET /api/workflow-runs/{run_id}/judgement`
 
-| Route | Body |
+`run_id` is a finished run of the repaired candidate. The server, not the caller, picks the data: every
+scenario run for any earlier candidate of the lineage, and the **newest** run of each kind.
+
+```json
+{"run_id": 3, "parent_run_id": 1, "candidate_sha256": "ccc03818…", "parent_candidate_sha256": "417369d4…",
+ "suite_sha256": "4847018f…", "changed_programs": ["TOTAL"], "target_steps": ["TOTAL.RUN"],
+ "decision": "awaiting_review", "regressions": [], "target_still_differs": [], "all_scenarios_match": true,
+ "unresolved": [],
+ "scenarios": [{"scenario_id": "large", "scenario_sha256": "1b6f0c47…",
+   "before": {"run_id": 1, "reference_run_id": 2, "verdict": "mismatch", "first_divergence": "TOTAL.RUN"},
+   "after": {"run_id": 3, "reference_run_id": 2, "verdict": "match", "first_divergence": null}}],
+ "missing": [], "execution_mode": "mock",
+ "review_eligible": false, "approval_supported": false, "human_decision": null}
+```
+
+- `decision`: `incomplete` (see `missing`: scenario, `before`/`after`, `cobol`/`python`), `rejected`
+  (a match was lost or the target step does not match) or `awaiting_review`.
+- **`awaiting_review` is not success.** Check `all_scenarios_match` and `unresolved`.
+- `review_eligible` is true only for `awaiting_review`, all scenarios matching, in real Docker execution.
+- The retained set is what has actually been run. A scenario never run for an earlier candidate is unknown
+  to the server, so one matching scenario is weak evidence.
+
+Errors: 409 `no_parent_candidate`, `no_repair_target` (a manual edit that does not change a divergent
+module), and the comparison errors.
+
+## Human review: not formal approval
+
+| Term | For workflows |
 |---|---|
-| `POST /api/runs/{id}/repair-proposals` | `{"expected_candidate_sha256": "...", "background": true}` (201, or 202 then poll `GET`) |
-| `POST .../{proposal_id}/apply` | `{"editor": "...", "expected_candidate_sha256": "...", "comment": ""}` |
-| `POST .../{proposal_id}/reject` or `/cancel` | `{"editor": "..."}` |
+| Candidate selection | `candidate_run_id`: which candidate to run |
+| Candidate preview | a Python run and its outputs |
+| Verification success | parity `match` on every retained scenario, real Docker execution |
+| Human review | a person reading the judgement; **nothing records it** |
+| Formal approval | **NOT SUPPORTED** for workflows |
 
-Proposal `status`: `generating`, `proposed`, `failed`, `stale`, `applied`, `rejected`, `cancelled`.
-`apply` makes the proposal the current candidate, clears the evidence, records `needs_changes` and queues
-re-verification. A new `approve` is still required. Errors are `{"detail": {"code": "...", "message": "..."}}`.
+There is no workflow Accept or Reject. `POST /api/runs/{id}/reviews` approves single programs only. Clients
+must not store or display their own approval. A later approval route needs a table and an agreed rule
+(Luzain): bind `candidate_sha256`, `suite_sha256` and the run ids that the judgement lists.
 
-## Smallest wrapper (proposal only, not implemented, needs Luzain's agreement)
-
-1. **Comparison** (small, read-only, no database change):
-   `GET /api/workflow-runs/{python_run_id}/parity?reference_run_id={cobol_run_id}`. Check finished, sides, equal
-   candidate, scenario and snapshot; return `compare_executions` plus `candidate_sha256` and `scenario_sha256`.
-   Connect must start the COBOL run with `candidate_run_id`.
-2. **Repair** (larger): a POST that loads the divergent pair, calls `repair`, and stores the new candidate as a
-   run with `parent_run_id`; then a GET that requires both sides of the same scenario hashes and returns
-   `judge`. It calls Gemini.
-3. **Accept / Reject** (needs a new table, so a database change): bind `candidate_sha256`, suite hash and
-   evidence generation (`WorkflowEvidence` in `workflow_contracts.py` already names them), and define
-   eligibility. Proposed: every retained scenario `match` in real Docker execution. Luzain decides this.
+**Connect note:** its "preview modernized" action picks the newest run that has a candidate, which after a
+repair is the repaired one even while it is unverified or rejected. Show the judgement beside it.

@@ -871,6 +871,73 @@ class WorkflowRun(WorkflowRunSummary):
     datasets: dict[str, dict[str, str]]
 
 
+class WorkflowStepOutcome(BaseModel):
+    status: str
+    return_code: Optional[int]
+
+
+class WorkflowStepParity(BaseModel):
+    step_id: str
+    verdict: Literal["match", "mismatch", "inconclusive"]
+    differing: list[str]
+    role: Optional[Literal["first_divergence", "root_cause_candidate", "propagated"]]
+    reference: WorkflowStepOutcome
+    candidate: WorkflowStepOutcome
+
+
+class WorkflowParity(BaseModel):
+    run_id: int
+    reference_run_id: int
+    project_id: int
+    snapshot_id: int
+    scenario_id: str
+    scenario_sha256: str
+    plan_sha256: str
+    candidate_sha256: str
+    reference_candidate_sha256: str
+    execution_mode: Literal["docker", "mock"]
+    verdict: Literal["match", "mismatch", "inconclusive"]
+    order_preserved: Optional[bool]
+    first_divergence: Optional[str]
+    steps: list[WorkflowStepParity]
+    final_datasets: dict[str, Literal["match", "mismatch", "inconclusive"]]
+
+
+class WorkflowRepairQueued(BaseModel):
+    id: int
+    parent_run_id: int
+    reference_run_id: int
+    status: str
+    step_id: str
+    program: str
+    reason: str
+    previous_candidate_sha256: str
+    candidate_sha256: str
+    evidence: dict[str, Any]
+    ai_calls: list[dict[str, Any]]
+
+
+class WorkflowJudgement(BaseModel):
+    run_id: int
+    parent_run_id: int
+    candidate_sha256: str
+    parent_candidate_sha256: str
+    suite_sha256: str
+    changed_programs: list[str]
+    target_steps: list[str]
+    decision: Literal["rejected", "awaiting_review", "incomplete"]
+    regressions: list[str]
+    target_still_differs: list[str]
+    all_scenarios_match: bool
+    unresolved: list[dict[str, Any]]
+    scenarios: list[dict[str, Any]]
+    missing: list[dict[str, str]]
+    execution_mode: Optional[Literal["docker", "mock"]]
+    review_eligible: bool
+    approval_supported: bool
+    human_decision: Optional[str]
+
+
 _DEPLOYMENT = "/api/deployments/{deployment_id}"
 _JOB = "/api/mainframe/jobs/{job_id}"
 
@@ -880,6 +947,9 @@ RESPONSES: dict[tuple[str, str], Any] = {
     ("post", "/api/workflow-runs"): WorkflowRunQueued,
     ("get", "/api/workflow-runs/{run_id}"): WorkflowRun,
     ("get", "/api/projects/{project_id}/workflow-runs"): [WorkflowRunSummary],
+    ("get", "/api/workflow-runs/{run_id}/parity"): WorkflowParity,
+    ("post", "/api/workflow-runs/{run_id}/repair"): WorkflowRepairQueued,
+    ("get", "/api/workflow-runs/{run_id}/judgement"): WorkflowJudgement,
     ("get", "/api/mainframe/capabilities"): Capabilities,
     ("get", "/api/mainframe/uss"): UssListing,
     ("get", "/api/mainframe/uss/file"): UssFileContent,
@@ -982,6 +1052,20 @@ CODES: dict[tuple[str, str], dict[int, list[str]]] = {
         429: ["workflow_queue_full"], 503: ["gemini_unavailable"]},
     ("get", "/api/workflow-runs/{run_id}"): {404: ["workflow_run_not_found"]},
     ("get", "/api/projects/{project_id}/workflow-runs"): {404: _PROJECT},
+    ("get", "/api/workflow-runs/{run_id}/parity"): {
+        404: ["workflow_run_not_found"], 409: ["run_not_ready", "candidate_not_ready", "incompatible_runs"],
+        422: ["invalid_reference"]},
+    ("post", "/api/workflow-runs/{run_id}/repair"): {
+        404: ["workflow_run_not_found"],
+        409: ["run_not_ready", "candidate_not_ready", "incompatible_runs", "stale_candidate", "not_repairable",
+              "repair_in_progress", "attempts_exhausted"],
+        422: ["invalid_reference", "budget_exceeded"], 429: ["workflow_queue_full"],
+        502: ["gemini_failed", "invalid_proposal", "repair_failed"], 503: ["gemini_unavailable"]},
+    ("get", "/api/workflow-runs/{run_id}/judgement"): {
+        404: ["workflow_run_not_found"],
+        409: ["run_not_ready", "candidate_not_ready", "incompatible_runs", "no_parent_candidate",
+              "no_repair_target"],
+        422: ["invalid_reference"]},
     ("post", "/api/runs"): {404: _FILE, 422: ["unsupported_dependency"]},
     ("get", "/api/projects/{project_id}"): {404: _PROJECT},
     ("post", "/api/projects/{project_id}/import"): {404: _PROJECT, 422: ["invalid_import"]},

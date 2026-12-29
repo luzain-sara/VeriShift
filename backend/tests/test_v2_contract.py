@@ -93,6 +93,41 @@ def workflow_calls(call, monkeypatch):
     assert run["status"] == "completed", run["problems"]
     call("get", P + "/workflow-runs", project_id=pid)
     call("get", "/api/workflow-runs/{run_id}", run_id=999, expect=404)
+    lifecycle_calls(call, monkeypatch, pid)
+
+
+def lifecycle_calls(call, monkeypatch, pid):
+    """Comparison, repair and judgement, with the stand-ins of test_workflow_lifecycle."""
+    from tests import workflow_fixture as fx
+    from tests.test_workflow_lifecycle import DEFECT, INPUTS, model, stand_in
+    stand_in.__wrapped__(monkeypatch)
+    run = "/api/workflow-runs/{run_id}"
+
+    def start(side, **body):
+        queued = call("post", "/api/workflow-runs", {
+            "project_id": pid, "side": side, "datasets": {"DEMO.IN": INPUTS["large"]}, **body}, expect=202)
+        return finish(queued["id"])
+
+    def finish(run_id):
+        for _ in range(600):
+            found = call("get", run, run_id=run_id)
+            if found["status"] not in ("queued", "running"):
+                return found
+            time.sleep(0.05)
+        raise AssertionError("workflow run did not finish")
+
+    python = start("python", modules=fx.python_modules() | {"TOTAL": DEFECT})
+    cobol = start("cobol")
+    call("get", run + "/parity", query=f"?reference_run_id={cobol['id']}", run_id=python["id"])
+    call("get", run + "/parity", query=f"?reference_run_id={python['id']}", run_id=python["id"], expect=422)
+    call("get", run + "/judgement", run_id=python["id"], expect=409)
+    model(monkeypatch, fx.python_modules()["TOTAL"])
+    body = {"reference_run_id": cobol["id"], "expected_candidate_sha256": "0" * 64}
+    call("post", run + "/repair", body, run_id=python["id"], expect=409)
+    body["expected_candidate_sha256"] = python["candidate_sha256"]
+    made = call("post", run + "/repair", body, run_id=python["id"], expect=201)
+    finish(made["id"])
+    call("get", run + "/judgement", run_id=made["id"])
 
 
 def test_every_route_matches_its_published_contract(api, gemini, github, server, monkeypatch):

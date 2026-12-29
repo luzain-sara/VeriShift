@@ -96,6 +96,30 @@ def test_recorded_gemini_candidate_parity_repair_and_assurance(client, monkeypat
     repaired, after = both_sides(fixed)
     verdict = judge(made.step_id, [p for p, _, _ in before], [p for p, _, _ in after])
     assert verdict["decision"] == "awaiting_review" and verdict["all_scenarios_match"], verdict
+    # the public routes reach the same verdicts from the stored runs of this real execution
+    runs = client.get(f"/api/projects/{project}/workflow-runs").json()
+    references = [r["id"] for r in runs if r["side"] == "cobol" and r["candidate_sha256"] == generated["candidate_sha256"]]
+    divergent = [r["id"] for r in runs if r["side"] == "python" and r["candidate_sha256"] == seeded["candidate_sha256"]]
+    compared = [client.get(f"/api/workflow-runs/{p}/parity", params={"reference_run_id": c}) for p in divergent
+                for c in references]
+    compared = [x.json() for x in compared if x.status_code == 200]
+    assert "DLYINT.INTEREST" in {x["first_divergence"] for x in compared}, compared
+    assert {x["execution_mode"] for x in compared} == {"docker"}
+
+    start = next(x for x in compared if x["first_divergence"] == "DLYINT.INTEREST")
+    monkeypatch.setattr(modernize, "gateway_factory", lambda: replay(lambda kw: {
+        "candidate": record["python_after"], "reason": record["reason"], "uncertainties": []}))
+    queued = client.post(f"/api/workflow-runs/{start['run_id']}/repair", json={
+        "reference_run_id": start["reference_run_id"], "expected_candidate_sha256": start["candidate_sha256"]})
+    assert queued.status_code == 201, queued.text
+    assert queued.json()["candidate_sha256"] == fixed["candidate_sha256"]
+    finished(client, queued)
+    judged = client.get(f"/api/workflow-runs/{queued.json()['id']}/judgement").json()
+    assert judged["changed_programs"] == ["ACCTINT"] and judged["target_steps"] == ["DLYINT.INTEREST"], judged
+    assert (judged["decision"], judged["all_scenarios_match"], judged["review_eligible"]) == (
+        "awaiting_review", True, True), judged
+    assert len(judged["scenarios"]) == 4 and not judged["missing"] and not judged["approval_supported"]
+
     for run in (generated, seeded):   # earlier candidates and their records are untouched
         assert client.get(f"/api/workflow-runs/{run['id']}").json() == run
 

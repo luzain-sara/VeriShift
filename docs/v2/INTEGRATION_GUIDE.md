@@ -147,6 +147,9 @@ Workflow and payloads: [MAINFRAME_ROUNDTRIP.md](MAINFRAME_ROUNDTRIP.md).
 | `POST /api/workflow-runs` | run the original or a Python workflow candidate |
 | `GET /api/workflow-runs/{run_id}` | status, per-step evidence and datasets |
 | `GET /api/projects/{project_id}/workflow-runs` | run records |
+| `GET /api/workflow-runs/{run_id}/parity` | compare a Python run with its COBOL run ([details](WORKFLOW_LIFECYCLE_API.md)) |
+| `POST /api/workflow-runs/{run_id}/repair` | repair the first divergent module as a new child run (calls Gemini) |
+| `GET /api/workflow-runs/{run_id}/judgement` | the repaired candidate on every retained scenario; not an approval |
 
 ## 4. Workflows
 
