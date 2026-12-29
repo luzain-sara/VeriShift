@@ -12,14 +12,10 @@ from . import execution, graph, runner
 from .lifecycle import _candidate, _compare, _execution, _finished, _load, _mode
 
 
-def _programs(candidate: WorkflowCandidate) -> dict:
-    return {p.program: (p.cobol_sha256, p.cobol_source) for p in candidate.programs}
-
-
 def _required(conn, run: dict, candidate: WorkflowCandidate) -> tuple[dict[str, dict], list[str]]:
     """{data hash: {"scenario_id", "datasets", "sources"}} that an acceptance must cover, and blockers.
-    The snapshot's own data and declared scenarios, plus every input ever run in this project for the
-    same plan and COBOL, by any candidate and on either side, so a failing one cannot be left out."""
+    The snapshot's own data and declared scenarios, plus every input ever run in this project that supplies
+    this workflow's datasets. No plan, snapshot or candidate hash narrows that: a client can change them."""
     found: dict[str, dict] = {}
     blockers: list[str] = []
     external = {d.name for d in candidate.plan.datasets if d.external}
@@ -34,21 +30,24 @@ def _required(conn, run: dict, candidate: WorkflowCandidate) -> tuple[dict[str, 
     defaults = graph.intake(files).defaults
     if external <= set(defaults):
         need("preview", {k: v for k, v in defaults.items() if k in external}, "snapshot_data")
-    if DECLARED in files:
+    declared = next((path for path in files if path.casefold() == DECLARED), None)  # as the importer matches
+    if declared:
         try:
-            for item in json.loads(files[DECLARED]):
+            listed = json.loads(files[declared])
+            if not isinstance(listed, list):
+                raise ValueError
+            for item in listed:
                 data = {**defaults, **item["datasets"]}
-                if not external <= set(data):
+                if not (set(item["datasets"]) <= external <= set(data)):  # a misspelled name is not ignored
                     raise ValueError
                 need(str(item["id"]), {k: v for k, v in data.items() if k in external}, "declared")
         except (ValueError, KeyError, TypeError):
             blockers.append("scenarios_unreadable")
-    for row in conn.execute("SELECT scenario, candidate FROM workflow_runs WHERE project_id = ? AND plan_sha256 = ? "
-                            "ORDER BY id", (run["project_id"], run["plan_sha256"])):
-        other = WorkflowCandidate.model_validate_json(row["candidate"])
-        if _programs(other) == _programs(candidate):
-            scenario = Scenario.model_validate_json(row["scenario"])
-            need(scenario.id, scenario.datasets, "run")
+    for row in conn.execute("SELECT scenario FROM workflow_runs WHERE project_id = ? ORDER BY id",
+                            (run["project_id"],)):
+        scenario = Scenario.model_validate_json(row["scenario"])
+        if external <= set(scenario.datasets):
+            need(scenario.id, {k: v for k, v in scenario.datasets.items() if k in external}, "run")
     return found, blockers
 
 

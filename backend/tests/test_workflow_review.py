@@ -129,6 +129,41 @@ def test_declared_scenarios_are_required(client, real):
     assert [(b["code"], b["scenario_id"]) for b in found["blockers"]] == [("not_verified", "large")], found
 
 
+def imported(client, project, files):
+    response = client.post(f"/api/projects/{project}/import",
+                           json={"files": [{"path": p, "content": c} for p, c in files.items()]})
+    assert response.status_code == 201, response.text
+
+
+def submitted(client, project):
+    run = finished(client, client.post("/api/workflow-runs", json={
+        "project_id": project, "side": "python", "modules": fx.python_modules()}))
+    finished(client, client.post("/api/workflow-runs", json={"project_id": project, "side": "cobol"}))
+    return run
+
+
+def test_a_new_snapshot_or_plan_cannot_drop_an_input(client, real):
+    project, _, _ = setup(client)
+    start(client, project, "large", side="cobol")
+    shifted = fx.project_files()
+    shifted["jcl/TOTAL.jcl"] = "//* moved down one line\n" + shifted["jcl/TOTAL.jcl"]  # another graph and plan hash
+    imported(client, project, shifted)
+    run = submitted(client, project)
+    assert [(b["code"], b["scenario_id"]) for b in state(client, run["id"])["blockers"]] == [("not_verified", "large")]
+
+
+@pytest.mark.parametrize("name, content", [
+    ("Scenarios.JSON", [{"id": "large", "datasets": {"DEMO.IN": "040\n050\n"}}]),
+    ("scenarios.json", [{"id": "large", "datasets": {"DEMO.TYPO": "040\n"}}]),
+    ("scenarios.json", {}),
+])
+def test_declared_scenarios_never_fail_open(client, real, name, content):
+    project = client.post("/api/projects", json={"name": "declared"}).json()["id"]
+    imported(client, project, fx.project_files() | {name: json.dumps(content)})
+    found = state(client, submitted(client, project)["id"])
+    assert not found["eligible"] and codes(found) <= {"not_verified", "scenarios_unreadable"}, found
+
+
 @pytest.mark.parametrize("status, blocker", [
     (ExecStatus.timeout, "execution_not_completed"), (ExecStatus.infra_error, "execution_not_completed"),
     (ExecStatus.runtime_error, "execution_not_completed")])

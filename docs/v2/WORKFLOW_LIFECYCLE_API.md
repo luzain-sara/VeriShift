@@ -138,9 +138,11 @@ judgement is **not** acceptance eligibility; only `eligible` below is, and the s
 ```
 
 **Required scenarios** (the client cannot shorten this list): the snapshot's own data files; every entry of a
-root `scenarios.json` (`[{"id": "…", "datasets": {"DSN": "text"}}]`) in the snapshot; and every input ever run,
-on either side and by any candidate, in this project for the same plan and COBOL. They are told apart by
-input content, not by id. For each, the newest Python run of this candidate and the newest COBOL run with the
+root `scenarios.json` (`[{"id": "…", "datasets": {"DSN": "text"}}]`; a non-list or a dataset the workflow does
+not read blocks acceptance) in the snapshot; and every input ever run in this project that supplies the
+workflow's datasets, on either side, by any candidate and from any snapshot. They are told apart by input
+content, not by id. An input on which the original COBOL fails therefore keeps blocking; there is no way yet
+to mark an input invalid. For each, the newest Python run of this candidate and the newest COBOL run with the
 same `scenario_id` and data must match.
 
 Blocker codes: `not_verified` (no run of this candidate), `no_original_run` (no COBOL run with that
