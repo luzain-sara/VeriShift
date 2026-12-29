@@ -108,6 +108,8 @@ scenario run for any earlier candidate of the lineage, and the **newest** run of
   (a match was lost or the target step does not match) or `awaiting_review`.
 - **`awaiting_review` is not success.** Check `all_scenarios_match` and `unresolved`.
 - `review_eligible` is true only for `awaiting_review`, all scenarios matching, in real Docker execution.
+- A modernization runs the scenario `preview` on the Python side, so `preview` is retained: it needs a COBOL
+  run and a run of the repaired candidate, or the decision stays `incomplete`.
 - The retained set is what has actually been run. A scenario never run for an earlier candidate is unknown
   to the server, so one matching scenario is weak evidence.
 

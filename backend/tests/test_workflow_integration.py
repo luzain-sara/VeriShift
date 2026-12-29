@@ -113,12 +113,14 @@ def test_recorded_gemini_candidate_parity_repair_and_assurance(client, monkeypat
         "reference_run_id": start["reference_run_id"], "expected_candidate_sha256": start["candidate_sha256"]})
     assert queued.status_code == 201, queued.text
     assert queued.json()["candidate_sha256"] == fixed["candidate_sha256"]
-    finished(client, queued)
+    finished(client, SimpleNamespace(status_code=202, json=queued.json, text=queued.text))  # 201, then poll
+    # the modernization's own "preview" run is a retained scenario too, so it needs its original behaviour
+    finished(client, client.post("/api/workflow-runs", json={"project_id": project, "side": "cobol"}))
     judged = client.get(f"/api/workflow-runs/{queued.json()['id']}/judgement").json()
     assert judged["changed_programs"] == ["ACCTINT"] and judged["target_steps"] == ["DLYINT.INTEREST"], judged
     assert (judged["decision"], judged["all_scenarios_match"], judged["review_eligible"]) == (
         "awaiting_review", True, True), judged
-    assert len(judged["scenarios"]) == 4 and not judged["missing"] and not judged["approval_supported"]
+    assert len(judged["scenarios"]) == 5 and not judged["missing"] and not judged["approval_supported"]
 
     for run in (generated, seeded):   # earlier candidates and their records are untouched
         assert client.get(f"/api/workflow-runs/{run['id']}").json() == run
