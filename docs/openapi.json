@@ -9990,6 +9990,22 @@
             "title": "Modules",
             "description": "program -> Python source"
           },
+          "absent_datasets": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Absent Datasets",
+            "description": "external datasets to run with no file at all"
+          },
           "candidate": {
             "anyOf": [
               {

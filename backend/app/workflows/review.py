@@ -12,6 +12,11 @@ from . import execution, graph, runner
 from .lifecycle import _candidate, _compare, _execution, _finished, _load, _mode
 
 
+# Applications whose requirement is known to the server, so that leaving out a declaration cannot drop it:
+# conditional-batch, where the original fails without TXNIN and a translation was seen to report success.
+KNOWN_ABSENT = {("TXNVAL", "TXNIN")}  # (program, DD)
+
+
 def _required(conn, run: dict, candidate: WorkflowCandidate) -> tuple[dict[str, dict], list[str]]:
     """{data hash: {"scenario_id", "datasets", "sources"}} that an acceptance must cover, and blockers.
     The snapshot's own data and declared scenarios, plus every input ever run in this project that supplies
@@ -20,9 +25,10 @@ def _required(conn, run: dict, candidate: WorkflowCandidate) -> tuple[dict[str, 
     blockers: list[str] = []
     external = {d.name for d in candidate.plan.datasets if d.external}
 
-    def need(name: str, datasets: dict, source: str) -> None:
-        data = execution.initial_datasets(candidate, Scenario(id="x", datasets=datasets))
-        entry = found.setdefault(canonical_sha256(data), {"scenario_id": name, "datasets": datasets, "sources": []})
+    def need(name: str, datasets: dict, source: str, absent: tuple = ()) -> None:
+        data = execution.initial_datasets(candidate, Scenario(id="x", datasets=datasets, absent=absent))
+        entry = found.setdefault(canonical_sha256(data), {"scenario_id": name, "datasets": datasets,
+                                                          "absent": sorted(absent), "sources": []})
         if source not in entry["sources"]:
             entry["sources"].append(source)
 
@@ -30,6 +36,14 @@ def _required(conn, run: dict, candidate: WorkflowCandidate) -> tuple[dict[str, 
     defaults = graph.intake(files).defaults
     if external <= set(defaults):
         need("preview", {k: v for k, v in defaults.items() if k in external}, "snapshot_data")
+    for step in candidate.plan.steps:
+        for b in step.bindings:
+            if (step.program, b.dd) in KNOWN_ABSENT and b.dataset in external:
+                if external - {b.dataset} <= set(defaults):
+                    need(f"absent-{b.dataset}", {k: v for k, v in defaults.items() if k in external - {b.dataset}},
+                         "known_requirement", (b.dataset,))
+                else:
+                    blockers.append("scenarios_unreadable")  # cannot be built, so nothing is accepted
     declared = next((path for path in files if path.casefold() == DECLARED), None)  # as the importer matches
     if declared:
         try:
@@ -37,23 +51,30 @@ def _required(conn, run: dict, candidate: WorkflowCandidate) -> tuple[dict[str, 
             if not isinstance(listed, list):
                 raise ValueError
             for item in listed:
-                data = {**defaults, **item["datasets"]}
-                if not (set(item["datasets"]) <= external <= set(data)):  # a misspelled name is not ignored
+                absent = item.get("absent", [])
+                if not isinstance(absent, list) or any(b.mode == "stdin" and b.dataset in absent
+                                                       for t in candidate.plan.steps for b in t.bindings):
                     raise ValueError
-                need(str(item["id"]), {k: v for k, v in data.items() if k in external}, "declared")
+                data = {k: v for k, v in {**defaults, **item["datasets"]}.items() if k not in absent}
+                if not (set(absent) <= external - set(item["datasets"])
+                        and set(item["datasets"]) <= external <= set(data) | set(absent)):  # no misspelled name
+                    raise ValueError
+                need(str(item["id"]), {k: v for k, v in data.items() if k in external}, "declared", tuple(absent))
         except (ValueError, KeyError, TypeError):
             blockers.append("scenarios_unreadable")
     for row in conn.execute("SELECT id, scenario FROM workflow_runs WHERE project_id = ? ORDER BY id",
                             (run["project_id"],)):
         scenario = Scenario.model_validate_json(row["scenario"])
-        lacking, unread = external - set(scenario.datasets), set(scenario.datasets) - external
+        lacking = external - set(scenario.datasets) - set(scenario.absent)
+        unread = (set(scenario.datasets) | set(scenario.absent)) - external
         # A dataset added since is filled from the snapshot's data. One that may have been renamed, or cannot
         # be filled, blocks: an earlier input is never dropped quietly.
         if lacking and (unread or not lacking <= set(defaults)):
             blockers.append(f"earlier_input_not_covered:{row['id']}:{scenario.id}")
             continue
-        data = {**defaults, **scenario.datasets}
-        need(scenario.id, {k: v for k, v in data.items() if k in external}, "run")
+        data = {k: v for k, v in {**defaults, **scenario.datasets}.items() if k not in scenario.absent}
+        need(scenario.id, {k: v for k, v in data.items() if k in external}, "run",
+             tuple(n for n in scenario.absent if n in external))
     return found, blockers
 
 
@@ -77,7 +98,7 @@ def _assess(conn, run: dict, candidate: WorkflowCandidate) -> dict:
     scenarios, evidence = [], []
     for digest, wanted in required.items():
         entry = {"scenario_id": wanted["scenario_id"], "input_sha256": digest, "sources": wanted["sources"],
-                 "datasets": wanted["datasets"], "python_run_id": None, "cobol_run_id": None, "verdict": None}
+                 "datasets": wanted["datasets"], "absent": wanted["absent"], "python_run_id": None, "cobol_run_id": None, "verdict": None}
         scenarios.append(entry)
         python = next((r for k, r in keyed if k == digest and r["side"] == "python"
                        and r["candidate_sha256"] == candidate.candidate_sha256), None)  # newest, whatever its state
@@ -96,6 +117,12 @@ def _assess(conn, run: dict, candidate: WorkflowCandidate) -> dict:
             continue
         entry["cobol_run_id"] = cobol["id"]
         evidence.append([digest, [[r["id"], r["status"], r["execution"]] for r in (python, cobol)]])
+        if wanted["absent"] and _finished(python) and _finished(cobol) and cobol["status"] != "completed":
+            # Without the input the original fails. Success in Python is a shown difference; two failures
+            # are not shown to be equivalent. Neither is ever accepted.
+            entry["verdict"] = "mismatch" if python["status"] == "completed" else "inconclusive"
+            block("missing_input_discrepancy" if python["status"] == "completed" else "missing_input_unproven")
+            continue
         if not (_finished(python) and _finished(cobol)) or {python["status"], cobol["status"]} != {"completed"}:
             block("execution_not_completed")
             continue

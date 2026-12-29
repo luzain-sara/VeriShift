@@ -35,6 +35,8 @@ class WorkflowRunCreate(BaseModel):
     inputs: Optional[dict[str, str]] = Field(default=None, max_length=50, description="older name of datasets")
     scenario_id: str = Field(default="preview", pattern=r"^[A-Za-z0-9#@$_.&-]{1,64}$")
     modules: Optional[dict[str, str]] = Field(default=None, max_length=12, description="program -> Python source")
+    absent_datasets: Optional[list[str]] = Field(default=None, max_length=50,
+                                                 description="external datasets to run with no file at all")
     candidate: Optional[dict[str, Any]] = Field(default=None, description="a WorkflowCandidate")
     candidate_run_id: Optional[int] = Field(default=None, ge=1, le=store.MAX_ID,
                                             description="use exactly the candidate of an earlier run")
@@ -142,13 +144,18 @@ def _ready(found: graph.Intake):
     return found.prepared
 
 
-def _scenario(found: graph.Intake, datasets: dict[str, str], scenario_id: str) -> Scenario:
+def _scenario(found: graph.Intake, datasets: dict[str, str], scenario_id: str,
+              absent: tuple[str, ...] = ()) -> Scenario:
     external = {d.name for d in found.prepared.graph.datasets if d.external}
-    supplied = {**found.defaults, **datasets}
-    if not external <= set(supplied) or not set(datasets) <= external:
+    supplied = {k: v for k, v in {**found.defaults, **datasets}.items() if k not in absent}
+    stdin = {b.dataset for s in found.prepared.plan.steps for b in s.bindings if b.mode == "stdin"}
+    if not set(absent) <= external - set(datasets) - stdin:
+        raise api_error(422, "invalid_inputs", "absent_datasets must name external input files that are not "
+                                               "also supplied: " + ", ".join(sorted(external)))
+    if not external <= set(supplied) | set(absent) or not set(datasets) <= external:
         raise api_error(422, "invalid_inputs", "the input datasets are: " + ", ".join(sorted(external)))
     _size_check(supplied.values(), "inputs_too_large")
-    return Scenario(id=scenario_id, datasets=supplied, origin="manual")
+    return Scenario(id=scenario_id, datasets=supplied, absent=tuple(sorted(set(absent))), origin="manual")
 
 
 def _require_room(conn) -> None:
@@ -241,7 +248,7 @@ def create_run(body: WorkflowRunCreate):
             origin, parent = earlier["origin"] or "submitted", parent or earlier["id"]
     else:
         candidate, origin = runner.candidate_of(ready, {}), "original"
-    scenario = _scenario(found, datasets, body.scenario_id)
+    scenario = _scenario(found, datasets, body.scenario_id, tuple(body.absent_datasets or ()))
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
         _require_room(c)

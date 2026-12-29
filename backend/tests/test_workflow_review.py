@@ -8,6 +8,7 @@ import pytest
 
 from app import db
 from app.executor import sandbox
+from app.workflows import review
 from app.schemas import ExecStatus
 from tests import workflow_fixture as fx
 from tests.test_workflow_lifecycle import DEFECT, INPUTS, code, model, repair, stand_in, start  # noqa: F401
@@ -232,3 +233,92 @@ def test_the_table_is_added_to_an_existing_database_and_twice_is_harmless(client
     with db.connect() as c:
         assert c.execute("SELECT count(*) FROM workflow_reviews").fetchone()[0] == 0
         assert c.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+# ----- absent input -----------------------------------------------------------------------------
+
+def missing_input_is_an_abend(monkeypatch, python_tolerates):
+    """STAND-IN behaviour (the real one is GnuCOBOL's, in test_workflows_docker.py): without its input file the
+    original crashes; the Python either crashes too or wrongly succeeds."""
+    inner = sandbox.run_case
+
+    def run_case(language, source, case, **kwargs):
+        if "NUMIN" not in case.files and (language == "cobol" or not python_tolerates):
+            result = inner(language, source, case.model_copy(update={"files": {"NUMIN": ""}}), **kwargs)
+            return result.model_copy(update={"status": ExecStatus.runtime_error, "exit_code": 139,
+                                             "output_files": {}})
+        if "NUMIN" not in case.files:
+            case = case.model_copy(update={"files": {"NUMIN": ""}})
+        return inner(language, source, case, **kwargs)
+
+    monkeypatch.setattr(sandbox, "run_case", run_case)
+
+
+def absent_run(client, project, side, **body):
+    return finished(client, client.post("/api/workflow-runs", json={
+        "project_id": project, "side": side, "scenario_id": "no-input", "absent_datasets": ["DEMO.IN"], **body}))
+
+
+@pytest.mark.parametrize("python_tolerates, blocker", [
+    (True, "missing_input_discrepancy"), (False, "missing_input_unproven")])
+def test_a_missing_input_difference_blocks_and_normal_runs_do_not_clear_it(
+        client, monkeypatch, real, python_tolerates, blocker):
+    missing_input_is_an_abend(monkeypatch, python_tolerates)
+    project, run, _ = setup(client)
+    before = state(client, run["id"])
+    assert before["eligible"]
+    original = absent_run(client, project, "cobol")
+    assert original["scenario"]["absent"] == ["DEMO.IN"] and "DEMO.IN" not in original["scenario"]["datasets"]
+    assert codes(state(client, run["id"])) == {"not_verified"}
+    absent_run(client, project, "python", candidate_run_id=run["id"])
+    start(client, project, "large", side="cobol")
+    verify(client, project, run["id"], "large")          # more successful normal-input verification
+    found = state(client, run["id"])
+    assert codes(found) == {blocker} and not found["eligible"], found
+    assert code(decide(client, run["id"])) == (409, "not_eligible")  # POST cannot bypass GET
+    assert code(decide(client, run["id"], revision=before["evidence_revision"])) == (409, "stale_evidence")
+
+    edited = client.post(f"/api/workflow-runs/{run['id']}/edit", json={
+        "editor": "tester", "modules": {"TOTAL": run["modules"]["TOTAL"] + "# fixed?\n"},
+        "expected_candidate_sha256": run["candidate_sha256"]}).json()
+    finished(client, SimpleNamespace(status_code=202, json=lambda: edited, text=""))
+    assert "not_verified" in codes(state(client, edited["id"]))
+    assert code(decide(client, edited["id"])) == (409, "not_eligible")
+
+
+def test_a_missing_file_is_not_an_empty_file(client, real):
+    project, run, _ = setup(client)
+    empty = finished(client, client.post("/api/workflow-runs", json={
+        "project_id": project, "side": "cobol", "datasets": {"DEMO.IN": ""}}))
+    absent = absent_run(client, project, "cobol")
+    assert empty["scenario_sha256"] != absent["scenario_sha256"] and "absent" not in empty["scenario"]
+    assert len({s["input_sha256"] for s in state(client, run["id"])["required_scenarios"]}) == 3
+    response = client.post("/api/workflow-runs", json={"project_id": project, "side": "cobol",
+                                                       "datasets": {"DEMO.IN": "1"}, "absent_datasets": ["DEMO.IN"]})
+    assert code(response) == (422, "invalid_inputs")
+
+
+def test_a_declared_or_known_absent_input_cannot_be_left_out(client, monkeypatch, real):
+    project = client.post("/api/projects", json={"name": "declared-absent"}).json()["id"]
+    imported(client, project, fx.project_files() | {
+        "scenarios.json": json.dumps([{"id": "no-input", "datasets": {}, "absent": ["DEMO.IN"]}])})
+    found = state(client, submitted(client, project)["id"])
+    assert [(b["code"], b["scenario_id"]) for b in found["blockers"]] == [("not_verified", "no-input")], found
+
+    monkeypatch.setattr(review, "KNOWN_ABSENT", {("FILTER", "NUMIN")})
+    _, run, _ = setup(client)
+    found = state(client, run["id"])
+    assert [(b["code"], b["scenario_id"]) for b in found["blockers"]] == [("not_verified", "absent-DEMO.IN")], found
+    assert code(decide(client, run["id"])) == (409, "not_eligible")
+
+
+@pytest.mark.skipif(fx.CONDITIONAL is None, reason="Connect's conditional sample is not in this checkout")
+def test_conditional_batch_requires_the_missing_input_without_any_declaration(client, real):
+    project = client.post("/api/projects", json={"name": "conditional"}).json()["id"]
+    imported(client, project, fx.conditional_files())
+    run = finished(client, client.post("/api/workflow-runs", json={
+        "project_id": project, "side": "python", "modules": fx.CONDITIONAL_PYTHON}))
+    finished(client, client.post("/api/workflow-runs", json={"project_id": project, "side": "cobol"}))
+    found = state(client, run["id"])
+    assert not found["eligible"]
+    assert ("not_verified", "absent-DEMO.VAL.TXN") in [(b["code"], b.get("scenario_id")) for b in found["blockers"]]

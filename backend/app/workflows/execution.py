@@ -18,7 +18,10 @@ _STOPPED = ("not_executed", "timeout", "compile_error", "infra_error")
 def initial_datasets(candidate: WorkflowCandidate, scenario: Scenario) -> dict[str, str]:
     data = {d.name: d.content for d in candidate.plan.datasets if d.content is not None}
     data.update(scenario.datasets)
-    missing = sorted(d.name for d in candidate.plan.datasets if d.external and d.name not in data)
+    for name in scenario.absent:  # never replaced by the project's default content
+        data.pop(name, None)
+    missing = sorted(d.name for d in candidate.plan.datasets
+                     if d.external and d.name not in data and d.name not in scenario.absent)
     if missing:
         raise ValueError("no content for external dataset " + ", ".join(missing))
     return data
@@ -63,7 +66,8 @@ def run_workflow(candidate: WorkflowCandidate, scenario: Scenario, side: Side, *
         same_job = [results[s.step_id] for s in plan.steps if s.job_id == step.job_id and s.step_id in results]
         abended = any(r.status == "abended" for r in same_job)
         readable = [b for b in step.bindings if b.mode in _READS or b.mode == "stdin"]
-        absent = [b.dataset for b in readable if b.mode != "mod" and b.dataset not in data]
+        absent = [b.dataset for b in readable
+                  if b.mode != "mod" and b.dataset not in data and b.dataset not in scenario.absent]
         skip: tuple[str, str] | None = None
         if gates[step.job_id]:
             skip = gates[step.job_id]
@@ -87,9 +91,11 @@ def run_workflow(candidate: WorkflowCandidate, scenario: Scenario, side: Side, *
             result = StepResult(step_id=step.step_id, status=skip[0], stderr=skip[1])
         else:
             written = [b for b in step.bindings if b.mode in _WRITES]
-            stdin = next((data[b.dataset] for b in step.bindings if b.mode == "stdin"), "")
+            stdin = next((data.get(b.dataset, "") for b in step.bindings if b.mode == "stdin"), "")
             case = TestCase(id=step.step_id, stdin=stdin,
-                            files={b.dd: data.get(b.dataset, "") for b in step.bindings if b.mode in _READS},
+                            # a declared absent input gets no file at all: the program's OPEN decides
+                            files={b.dd: data.get(b.dataset, "") for b in step.bindings if b.mode in _READS
+                                   and (b.dataset in data or b.dataset not in scenario.absent)},
                             output_files=[b.dd for b in written])
             raw = run_step(language, sources[step.program], case, timeout=budget.case_timeout,
                            bindings={b.dd: b.dd for b in step.bindings if b.mode in _READS + _WRITES})

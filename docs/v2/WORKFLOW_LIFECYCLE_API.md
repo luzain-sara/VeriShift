@@ -208,3 +208,28 @@ Errors: 409 `candidate_not_ready`, `stale_candidate`, `no_change`; 413 `candidat
 - **Connect:** upload `scenarios.json` with the project when it exists, so its inputs are required. Its
   "preview modernized" action picks the newest run with a candidate, which may be unaccepted or rejected;
   show `human_decision` beside it. Its existing Accept/Reject buttons are for single programs.
+
+## Missing-input scenarios (additive)
+
+An input file has three distinct states: with records, empty (`"datasets": {"DEMO.IN": ""}`), and **absent** (no file at
+all). Absent is requested with `absent_datasets: ["DEMO.IN"]` on `POST /api/workflow-runs`, or declared in the root
+`scenarios.json` as `{"id": "no-input", "datasets": {}, "absent": ["DEMO.IN"]}`. It is never replaced by uploaded default
+data. Only external input files can be absent (not stdin, not intermediate datasets). Run it on both sides:
+`side: "cobol"`, then `side: "python"` with `candidate_run_id`. `scenario.absent` appears on such runs and
+`required_scenarios[].absent` in the review state.
+
+The server requires this scenario, declared or not, for conditional-batch (program `TXNVAL`, DD `TXNIN`).
+
+The same gate serves `GET .../review` and `POST .../reviews`:
+
+| Original without the input | Python without the input | Blocker | Accept |
+|---|---|---|---|
+| not run yet | any | `not_verified` / `no_original_run` | blocked |
+| fails | succeeds | `missing_input_discrepancy` (verdict `mismatch`) | blocked |
+| fails | also fails | `missing_input_unproven` (verdict `inconclusive`) | blocked |
+| completes | completes | ordinary comparison | only on `match` |
+
+**Unsupported:** showing that two failures are equivalent. A candidate whose original fails without a required input
+stays ineligible; there is no waiver or dismissal. z/OS allocation failures are not simulated: the reference is what
+GnuCOBOL does. Normal-input runs never clear the absent-input requirement, and an edit or repair (a new candidate) must
+run it again. `GET .../parity` still reports `inconclusive` for an abended original.

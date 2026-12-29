@@ -143,3 +143,22 @@ def test_connect_conditional_sample_through_the_public_routes(client, scenario, 
         made = run["datasets"]["DEMO.VAL.TOTAL"]
         assert made["content"] == fx.conditional_expected("validation-passes.DEMO.VAL.TOTAL.txt")
         assert made["from"] == "VALJOB.TOTAL" and int(made["content"]) == 350
+
+
+@pytest.mark.skipif(fx.CONDITIONAL is None, reason="Connect's conditional-batch sample is not in this checkout")
+def test_the_original_without_txnin_abends_and_a_lenient_translation_stays_blocked(client):
+    from tests.test_workflows import finished
+    project = client.post("/api/projects", json={"name": "cond-absent"}).json()["id"]
+    files = [{"path": p, "content": c} for p, c in fx.conditional_files().items()]
+    assert client.post(f"/api/projects/{project}/import", json={"files": files}).status_code == 201
+    body = {"project_id": project, "absent_datasets": ["DEMO.VAL.TXN"], "scenario_id": "no-input"}
+    original = finished(client, client.post("/api/workflow-runs", json={**body, "side": "cobol"}))
+    validate, total = original["steps"]
+    assert validate["execution_mode"] == "docker" and validate["status"] == "abended", original["steps"]
+    assert total["status"] == "bypassed"
+    lenient = {name: "pass\n" for name in fx.CONDITIONAL_PYTHON}  # reports success without reading anything
+    run = finished(client, client.post("/api/workflow-runs", json={**body, "side": "python", "modules": lenient}))
+    assert run["steps"][0]["status"] == "completed", run["steps"]
+    review = client.get(f"/api/workflow-runs/{run['id']}/review").json()
+    assert not review["eligible"]
+    assert "missing_input_discrepancy" in [b["code"] for b in review["blockers"]], review

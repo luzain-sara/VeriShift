@@ -9,7 +9,7 @@ import hashlib
 import json
 from typing import Literal, Protocol
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, model_validator, model_serializer
 
 from app.schemas import ExecResult, ExecStatus
 
@@ -200,6 +200,14 @@ class Scenario(Contract):
     datasets: dict[str, str] = Field(default_factory=dict)  # external dataset name -> content
     description: str = ""
     origin: Literal["initial", "heldout", "generated", "manual"] = "initial"
+    absent: tuple[str, ...] = ()        # external datasets with no file at all; an empty one is in `datasets`
+
+    @model_serializer(mode="wrap")
+    def _without_empty_absent(self, handler):  # keeps the hash of every scenario without one
+        data = handler(self)
+        if not self.absent:
+            data.pop("absent", None)
+        return data
 
 
 class StepResult(Contract):
