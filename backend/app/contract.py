@@ -938,6 +938,42 @@ class WorkflowJudgement(BaseModel):
     human_decision: Optional[str]
 
 
+class WorkflowReviewRecord(BaseModel):
+    id: int
+    project_id: int
+    run_id: int
+    snapshot_id: int
+    candidate_sha256: str
+    reviewer: str
+    decision: Literal["approve", "reject", "edit"]
+    comment: str
+    evidence_revision: str
+    evidence: list[dict[str, Any]]
+    created_at: str
+
+
+class WorkflowReviewState(BaseModel):
+    run_id: int
+    project_id: int
+    snapshot_id: int
+    candidate_sha256: str
+    eligible: bool
+    blockers: list[dict[str, str]]
+    required_scenarios: list[dict[str, Any]]
+    evidence_revision: str
+    human_decision: Optional[Literal["approve", "reject"]]
+    reviews: list[WorkflowReviewRecord]
+
+
+class WorkflowEditQueued(BaseModel):
+    id: int
+    parent_run_id: int
+    status: str
+    changed_programs: list[str]
+    previous_candidate_sha256: str
+    candidate_sha256: str
+
+
 _DEPLOYMENT = "/api/deployments/{deployment_id}"
 _JOB = "/api/mainframe/jobs/{job_id}"
 
@@ -950,6 +986,9 @@ RESPONSES: dict[tuple[str, str], Any] = {
     ("get", "/api/workflow-runs/{run_id}/parity"): WorkflowParity,
     ("post", "/api/workflow-runs/{run_id}/repair"): WorkflowRepairQueued,
     ("get", "/api/workflow-runs/{run_id}/judgement"): WorkflowJudgement,
+    ("get", "/api/workflow-runs/{run_id}/review"): WorkflowReviewState,
+    ("post", "/api/workflow-runs/{run_id}/reviews"): WorkflowReviewRecord,
+    ("post", "/api/workflow-runs/{run_id}/edit"): WorkflowEditQueued,
     ("get", "/api/mainframe/capabilities"): Capabilities,
     ("get", "/api/mainframe/uss"): UssListing,
     ("get", "/api/mainframe/uss/file"): UssFileContent,
@@ -1061,6 +1100,15 @@ CODES: dict[tuple[str, str], dict[int, list[str]]] = {
               "repair_in_progress", "attempts_exhausted"],
         422: ["invalid_reference", "budget_exceeded"], 429: ["workflow_queue_full"],
         502: ["gemini_failed", "invalid_proposal", "repair_failed"], 503: ["gemini_unavailable"]},
+    ("get", "/api/workflow-runs/{run_id}/review"): {
+        404: ["workflow_run_not_found"], 409: ["candidate_not_ready", "incompatible_runs"]},
+    ("post", "/api/workflow-runs/{run_id}/reviews"): {
+        404: ["workflow_run_not_found"],
+        409: ["candidate_not_ready", "incompatible_runs", "stale_candidate", "stale_evidence", "not_eligible"],
+        422: ["evidence_revision_required"]},
+    ("post", "/api/workflow-runs/{run_id}/edit"): {
+        404: ["workflow_run_not_found"], 409: ["candidate_not_ready", "stale_candidate", "no_change"],
+        413: ["candidate_too_large"], 422: ["invalid_candidate"], 429: ["workflow_queue_full"]},
     ("get", "/api/workflow-runs/{run_id}/judgement"): {
         404: ["workflow_run_not_found"],
         409: ["run_not_ready", "candidate_not_ready", "incompatible_runs", "no_parent_candidate",

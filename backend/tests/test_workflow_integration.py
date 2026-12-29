@@ -120,7 +120,20 @@ def test_recorded_gemini_candidate_parity_repair_and_assurance(client, monkeypat
     assert judged["changed_programs"] == ["ACCTINT"] and judged["target_steps"] == ["DLYINT.INTEREST"], judged
     assert (judged["decision"], judged["all_scenarios_match"], judged["review_eligible"]) == (
         "awaiting_review", True, True), judged
-    assert len(judged["scenarios"]) == 5 and not judged["missing"] and not judged["approval_supported"]
+    assert len(judged["scenarios"]) == 5 and not judged["missing"] and judged["approval_supported"]
+
+    # a person's acceptance, on evidence from this real execution; the seeded defect can only be rejected
+    finished(client, client.post("/api/workflow-runs", json={"project_id": project, "side": "cobol"}))
+    url = f"/api/workflow-runs/{queued.json()['id']}"
+    found = client.get(f"{url}/review").json()
+    assert found["eligible"] and len(found["required_scenarios"]) == 4, found["blockers"]
+    decision = {"reviewer": "integration test", "decision": "approve",
+                "expected_candidate_sha256": found["candidate_sha256"],
+                "expected_evidence_revision": found["evidence_revision"]}
+    assert client.post(f"{url}/reviews", json=decision).status_code == 201
+    assert client.get(f"{url}/judgement").json()["human_decision"] == "approve"
+    refused = client.get(f"/api/workflow-runs/{start['run_id']}/review").json()
+    assert not refused["eligible"] and "mismatch" in {b["code"] for b in refused["blockers"]}, refused
 
     for run in (generated, seeded):   # earlier candidates and their records are untouched
         assert client.get(f"/api/workflow-runs/{run['id']}").json() == run

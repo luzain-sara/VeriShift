@@ -20,6 +20,7 @@ Code: routes `backend/app/routers/workflows.py`, orchestration `backend/app/work
 | 7 | `POST /api/workflow-runs/{python}/repair` | revised candidate as a child run (calls Gemini) |
 | 8 | step 5 again with `candidate_run_id` = the child, **for every scenario** | re-verification |
 | 9 | `GET /api/workflow-runs/{child}/judgement` | decision over all scenarios |
+| 10 | `GET /api/workflow-runs/{run}/review`, then `POST …/reviews` | a person accepts or rejects |
 
 Steps 4 and 5 are asynchronous (202): poll `GET /api/workflow-runs/{id}` until `status` is `completed`,
 `failed` or `incomplete`. **`completed` means the programs ran, not that they match.** Use the same
@@ -101,7 +102,7 @@ scenario run for any earlier candidate of the lineage, and the **newest** run of
    "before": {"run_id": 1, "reference_run_id": 2, "verdict": "mismatch", "first_divergence": "TOTAL.RUN"},
    "after": {"run_id": 3, "reference_run_id": 2, "verdict": "match", "first_divergence": null}}],
  "missing": [], "execution_mode": "mock",
- "review_eligible": false, "approval_supported": false, "human_decision": null}
+ "review_eligible": false, "approval_supported": true, "human_decision": null}
 ```
 
 - `decision`: `incomplete` (see `missing`: scenario, `before`/`after`, `cobol`/`python`), `rejected`
@@ -116,19 +117,89 @@ scenario run for any earlier candidate of the lineage, and the **newest** run of
 Errors: 409 `no_parent_candidate`, `no_repair_target` (a manual edit that does not change a divergent
 module), and the comparison errors.
 
-## Human review: not formal approval
+## Accept, Edit, Reject
 
-| Term | For workflows |
-|---|---|
-| Candidate selection | `candidate_run_id`: which candidate to run |
-| Candidate preview | a Python run and its outputs |
-| Verification success | parity `match` on every retained scenario, real Docker execution |
-| Human review | a person reading the judgement; **nothing records it** |
-| Formal approval | **NOT SUPPORTED** for workflows |
+`run_id` is any run that holds the candidate. A decision is about `candidate_sha256` on that run's snapshot.
+It is a local record: nothing is deployed and nothing is written to the mainframe. `review_eligible` in the
+judgement is **not** acceptance eligibility; only `eligible` below is, and the server computes it from stored runs.
 
-There is no workflow Accept or Reject. `POST /api/runs/{id}/reviews` approves single programs only. Clients
-must not store or display their own approval. A later approval route needs a table and an agreed rule
-(Luzain): bind `candidate_sha256`, `suite_sha256` and the run ids that the judgement lists.
+### `GET /api/workflow-runs/{run_id}/review`
 
-**Connect note:** its "preview modernized" action picks the newest run that has a candidate, which after a
-repair is the repaired one even while it is unverified or rejected. Show the judgement beside it.
+```json
+{"run_id": 1, "project_id": 1, "snapshot_id": 1, "candidate_sha256": "ccc03818…",
+ "eligible": false, "evidence_revision": "8d761125…", "human_decision": null,
+ "blockers": [{"code": "not_verified", "scenario_id": "large", "input_sha256": "a8e1efc7…"}],
+ "required_scenarios": [
+  {"scenario_id": "preview", "input_sha256": "61d4a990…", "sources": ["snapshot_data", "run"],
+   "datasets": {"DEMO.IN": "010\n020\n"}, "python_run_id": 1, "cobol_run_id": 2, "verdict": "match"},
+  {"scenario_id": "large", "input_sha256": "a8e1efc7…", "sources": ["run"],
+   "datasets": {"DEMO.IN": "040\n050\n"}, "python_run_id": null, "cobol_run_id": null, "verdict": null}],
+ "reviews": []}
+```
+
+**Required scenarios** (the client cannot shorten this list): the snapshot's own data files; every entry of a
+root `scenarios.json` (`[{"id": "…", "datasets": {"DSN": "text"}}]`) in the snapshot; and every input ever run,
+on either side and by any candidate, in this project for the same plan and COBOL. They are told apart by
+input content, not by id. For each, the newest Python run of this candidate and the newest COBOL run with the
+same `scenario_id` and data must match.
+
+Blocker codes: `not_verified` (no run of this candidate), `no_original_run` (no COBOL run with that
+`scenario_id`), `execution_not_completed` (queued, running, failed, timed out, abended or infrastructure
+error), `mismatch`, `inconclusive`, `not_real_execution` (not Docker), `no_scenarios`, `scenarios_unreadable`.
+There is no mismatch classification, so every mismatch blocks. No challenge or mutation check is required by
+policy or run for workflows.
+
+**Limit:** the server cannot know an input that nobody declared or ran. With no `scenarios.json` and only the
+project's data file, acceptance rests on that one input. Show `required_scenarios` to the reviewer.
+
+### `POST /api/workflow-runs/{run_id}/reviews` (201)
+
+```json
+{"reviewer": "name", "decision": "approve", "comment": "",
+ "expected_candidate_sha256": "ccc03818…", "expected_evidence_revision": "0667bbd6…"}
+```
+
+`decision` is `approve` (the Accept button) or `reject`. `approve` requires `expected_evidence_revision` and an
+eligible candidate. `reject` needs no eligibility. Response:
+
+```json
+{"id": 1, "project_id": 1, "run_id": 1, "snapshot_id": 1, "candidate_sha256": "ccc03818…",
+ "reviewer": "name", "decision": "approve", "comment": "", "evidence_revision": "0667bbd6…",
+ "evidence": [{"scenario_id": "preview", "input_sha256": "61d4a990…", "python_run_id": 1, "cobol_run_id": 2,
+               "verdict": "match"}],
+ "created_at": "2026-12-29T02:12:07+00:00"}
+```
+
+Errors: 404 `workflow_run_not_found`; 409 `candidate_not_ready`, `incompatible_runs`, `stale_candidate`,
+`stale_evidence`, `not_eligible` (with `blockers`); 422 `evidence_revision_required`.
+
+`human_decision` shows the latest decision. An acceptance reads as null as soon as any evidence changes: a new
+run of a required scenario, even a matching one, or a new input. Accept again after reading the new state.
+Every decision stays in `reviews`; the table refuses updates and deletes.
+
+### `POST /api/workflow-runs/{run_id}/edit` (201)
+
+```json
+{"editor": "name", "modules": {"TOTAL": "<new Python source>"}, "comment": "",
+ "expected_candidate_sha256": "ccc03818…"}
+```
+```json
+{"id": 4, "parent_run_id": 1, "status": "queued", "changed_programs": ["TOTAL"],
+ "previous_candidate_sha256": "ccc03818…", "candidate_sha256": "ff5534c5…"}
+```
+
+The edit is a new candidate in a child run; the original is unchanged and the edit is recorded in its history.
+The new candidate has no verification: run it on every required scenario before it can be accepted.
+
+Errors: 409 `candidate_not_ready`, `stale_candidate`, `no_change`; 413 `candidate_too_large`;
+422 `invalid_candidate`; 429 `workflow_queue_full`.
+
+`reviewer` and `editor` are free text: the shared token does not identify a person.
+
+## Integration
+
+- **Studio and Connect:** enable Accept only when `eligible` is true; send back the two hashes exactly as read;
+  on any 409 reload `review`. Do not keep an approval state of your own.
+- **Connect:** upload `scenarios.json` with the project when it exists, so its inputs are required. Its
+  "preview modernized" action picks the newest run with a candidate, which may be unaccepted or rejected;
+  show `human_decision` beside it. Its existing Accept/Reject buttons are for single programs.

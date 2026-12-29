@@ -18,13 +18,14 @@ COPYBOOK_SUFFIXES = (".cpy", ".copy")
 JCL_SUFFIXES = (".jcl",)
 ALLOWED_SUFFIXES = PROGRAM_SUFFIXES + COPYBOOK_SUFFIXES + JCL_SUFFIXES
 WORKFLOW_MANIFEST = "manifest.json"  # written by Connect
+DECLARED_SCENARIOS = "scenarios.json"  # at the root: the inputs a workflow acceptance must cover
 DATASET_SUFFIXES = (".txt", ".dat")    # input data, only inside a folder named "data"
 
 
 def allowed(path: str) -> bool:
     key = path.casefold()
     parts = key.split("/")
-    return (key.endswith(ALLOWED_SUFFIXES) or parts[-1] == WORKFLOW_MANIFEST
+    return (key.endswith(ALLOWED_SUFFIXES) or parts[-1] == WORKFLOW_MANIFEST or key == DECLARED_SCENARIOS
             or (key.endswith(DATASET_SUFFIXES) and "data" in parts[:-1]))
 _RESERVED = re.compile(r"^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$", re.IGNORECASE)
 _FORBIDDEN_IN_SEGMENT = re.compile(r'[<>:"|?*\x00-\x1f\x7f]')

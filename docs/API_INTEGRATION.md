@@ -426,6 +426,9 @@ Behaviour, bodies and error codes: [v2/API_V2.md](v2/API_V2.md).
 - `GET /api/workflow-runs/{run_id}/parity`
 - `POST /api/workflow-runs/{run_id}/repair`
 - `GET /api/workflow-runs/{run_id}/judgement`
+- `GET /api/workflow-runs/{run_id}/review`
+- `POST /api/workflow-runs/{run_id}/reviews`
+- `POST /api/workflow-runs/{run_id}/edit`
 - `GET /api/projects/{project_id}/files`
 - `GET /api/projects/{project_id}/files/content`
 - `GET /api/projects/{project_id}/dependencies`

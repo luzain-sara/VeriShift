@@ -106,7 +106,7 @@ def test_compare_repair_reverify_and_judge(client, monkeypatch, stand_in):
     assert done["changed_programs"] == ["TOTAL"] and done["target_steps"] == ["TOTAL.RUN"]
     assert done["parent_candidate_sha256"] == python["large"]["candidate_sha256"]
     assert done["execution_mode"] == "mock" and done["review_eligible"] is False  # not real execution
-    assert done["approval_supported"] is False and done["human_decision"] is None
+    assert done["approval_supported"] is True and done["human_decision"] is None
     assert {s["before"]["verdict"] for s in done["scenarios"]} == {"match", "mismatch"}
 
 

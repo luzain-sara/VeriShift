@@ -261,11 +261,14 @@ def judgement(run_id: int) -> dict:
     for digest, label in labels.items():
         regressions = {r.replace(digest, label) for r in regressions}
     mode = modes.pop() if len(modes) == 1 else "mock" if modes else None
-    return {"run_id": run_id, "parent_run_id": parent["id"], "candidate_sha256": run["candidate_sha256"],
+    result = {"run_id": run_id, "parent_run_id": parent["id"], "candidate_sha256": run["candidate_sha256"],
             "parent_candidate_sha256": parent["candidate_sha256"],
             "suite_sha256": canonical_sha256(scenarios), "changed_programs": changed, "target_steps": targets,
             "decision": decision, "regressions": sorted(regressions),
             "target_still_differs": sorted(labels[s] for s in still), "all_scenarios_match": all_match,
             "unresolved": unresolved, "scenarios": view, "missing": missing, "execution_mode": mode,
             "review_eligible": decision == "awaiting_review" and all_match and mode == "docker",
-            "approval_supported": False, "human_decision": None}
+            "approval_supported": True, "human_decision": None}
+    from . import review  # review imports this module
+    result["human_decision"] = review.state(run_id)["human_decision"]
+    return result

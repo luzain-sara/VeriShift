@@ -95,6 +95,23 @@ CREATE TRIGGER IF NOT EXISTS data_artifacts_immutable BEFORE UPDATE ON data_arti
   BEGIN SELECT RAISE(ABORT, 'data artifacts are immutable'); END;
 CREATE TRIGGER IF NOT EXISTS data_artifacts_kept BEFORE DELETE ON data_artifacts
   BEGIN SELECT RAISE(ABORT, 'data artifacts are immutable'); END;
+CREATE TABLE IF NOT EXISTS workflow_reviews (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  run_id INTEGER NOT NULL,
+  snapshot_id INTEGER NOT NULL,
+  candidate_sha256 TEXT NOT NULL,
+  reviewer TEXT NOT NULL,
+  decision TEXT NOT NULL,
+  comment TEXT NOT NULL,
+  evidence_revision TEXT NOT NULL,
+  evidence TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS workflow_reviews_immutable BEFORE UPDATE ON workflow_reviews
+  BEGIN SELECT RAISE(ABORT, 'review history is kept'); END;
+CREATE TRIGGER IF NOT EXISTS workflow_reviews_kept BEFORE DELETE ON workflow_reviews
+  BEGIN SELECT RAISE(ABORT, 'review history is kept'); END;
 CREATE TABLE IF NOT EXISTS snapshot_origins (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   snapshot_id INTEGER NOT NULL REFERENCES snapshots(id),

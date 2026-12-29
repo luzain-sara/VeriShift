@@ -150,6 +150,9 @@ Workflow and payloads: [MAINFRAME_ROUNDTRIP.md](MAINFRAME_ROUNDTRIP.md).
 | `GET /api/workflow-runs/{run_id}/parity` | compare a Python run with its COBOL run ([details](WORKFLOW_LIFECYCLE_API.md)) |
 | `POST /api/workflow-runs/{run_id}/repair` | repair the first divergent module as a new child run (calls Gemini) |
 | `GET /api/workflow-runs/{run_id}/judgement` | the repaired candidate on every retained scenario; not an approval |
+| `GET /api/workflow-runs/{run_id}/review` | whether a workflow candidate can be accepted, and its decisions |
+| `POST /api/workflow-runs/{run_id}/reviews` | a person accepts or rejects the candidate |
+| `POST /api/workflow-runs/{run_id}/edit` | store edited modules as a new, unverified candidate |
 
 ## 4. Workflows
 

@@ -128,6 +128,15 @@ def lifecycle_calls(call, monkeypatch, pid):
     made = call("post", run + "/repair", body, run_id=python["id"], expect=201)
     finish(made["id"])
     call("get", run + "/judgement", run_id=made["id"])
+    state = call("get", run + "/review", run_id=made["id"])
+    decision = {"reviewer": "contract", "decision": "reject", "expected_candidate_sha256": made["candidate_sha256"]}
+    call("post", run + "/reviews", decision, run_id=made["id"], expect=201)
+    call("post", run + "/reviews", decision | {"decision": "approve", "expected_evidence_revision":
+         state["evidence_revision"]}, run_id=made["id"], expect=409)
+    found = call("get", run, run_id=made["id"])
+    edit = {"editor": "contract", "modules": {"TOTAL": found["modules"]["TOTAL"] + "# edited\n"},
+            "expected_candidate_sha256": made["candidate_sha256"]}
+    finish(call("post", run + "/edit", edit, run_id=made["id"], expect=201)["id"])
 
 
 def test_every_route_matches_its_published_contract(api, gemini, github, server, monkeypatch):

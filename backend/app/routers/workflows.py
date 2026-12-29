@@ -14,7 +14,7 @@ from ..pipeline.workflow import WorkflowRejected, validate_plan
 from ..pipeline.workflow_contracts import Scenario, WorkflowCandidate, canonical_sha256
 from ..pipeline_runtime.limits import ConfigurationError
 from ..projects import store
-from ..workflows import graph, lifecycle, modernize, runner
+from ..workflows import graph, lifecycle, modernize, review, runner
 from .projects import ProjectId
 
 router = APIRouter(prefix="/api", tags=["workflows"])
@@ -53,6 +53,24 @@ class ModernizationCreate(BaseModel):
 class WorkflowRepairCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     reference_run_id: int = Field(..., ge=1, le=store.MAX_ID, description="the COBOL run of the same scenario")
+    expected_candidate_sha256: str = Field(..., min_length=64, max_length=64)
+
+
+class WorkflowReviewCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reviewer: str = Field(..., min_length=1, max_length=100)
+    decision: Literal["approve", "reject"]
+    comment: str = Field(default="", max_length=2000)
+    expected_candidate_sha256: str = Field(..., min_length=64, max_length=64)
+    expected_evidence_revision: Optional[str] = Field(default=None, min_length=64, max_length=64,
+                                                      description="required to approve")
+
+
+class WorkflowEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    editor: str = Field(..., min_length=1, max_length=100)
+    modules: dict[str, str] = Field(..., min_length=1, max_length=12, description="program -> new Python source")
+    comment: str = Field(default="", max_length=2000)
     expected_candidate_sha256: str = Field(..., min_length=64, max_length=64)
 
 
@@ -308,6 +326,27 @@ def repair_workflow(run_id: ProjectId, body: WorkflowRepairCreate):
 def get_judgement(run_id: ProjectId):
     """This run's candidate against the one it replaced, on every retained scenario. Not an approval."""
     return lifecycle.judgement(run_id)
+
+
+@router.get("/workflow-runs/{run_id}/review")
+def get_review(run_id: ProjectId):
+    """Whether this run's candidate can be accepted, what blocks it, and the recorded decisions."""
+    return review.state(run_id)
+
+
+@router.post("/workflow-runs/{run_id}/reviews", status_code=201)
+def add_review(run_id: ProjectId, body: WorkflowReviewCreate):
+    """A person's local Accept or Reject. It never deploys or writes to the mainframe."""
+    return review.decide(run_id, body.reviewer, body.decision, body.comment, body.expected_candidate_sha256,
+                         body.expected_evidence_revision)
+
+
+@router.post("/workflow-runs/{run_id}/edit", status_code=201)
+def edit_candidate(run_id: ProjectId, body: WorkflowEdit):
+    """Stores the edited modules as a new candidate in a child run. It must be verified again."""
+    _size_check(body.modules.values(), "candidate_too_large")
+    return review.edit(run_id, body.editor, body.modules, body.comment, body.expected_candidate_sha256,
+                       _require_room)
 
 
 @router.get("/projects/{project_id}/workflow-runs")
