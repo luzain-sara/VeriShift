@@ -117,19 +117,17 @@ def _assess(conn, run: dict, candidate: WorkflowCandidate) -> dict:
             continue
         entry["cobol_run_id"] = cobol["id"]
         evidence.append([digest, [[r["id"], r["status"], r["execution"]] for r in (python, cobol)]])
-        if wanted["absent"] and _finished(python) and _finished(cobol) and cobol["status"] != "completed":
-            # Without the input the original fails. Success in Python is a shown difference; two failures
-            # are not shown to be equivalent. Neither is ever accepted.
-            entry["verdict"] = "mismatch" if python["status"] == "completed" else "inconclusive"
-            block("missing_input_discrepancy" if python["status"] == "completed" else "missing_input_unproven")
-            continue
-        if not (_finished(python) and _finished(cobol)) or {python["status"], cobol["status"]} != {"completed"}:
+        # without a withheld input only completed runs count; with one, the original's failure is compared
+        allowed = {"completed", "failed"} if wanted["absent"] else {"completed"}
+        if not (_finished(python) and _finished(cobol)) or not {python["status"], cobol["status"]} <= allowed:
             block("execution_not_completed")
             continue
         parity, original, modern = _compare(python, cobol)
         entry["verdict"] = parity.verdict
         if parity.verdict != "match" or parity.order_preserved is not True:
-            block("mismatch" if parity.verdict == "mismatch" else "inconclusive")
+            differs = parity.verdict == "mismatch"
+            block(("missing_input_discrepancy" if differs else "missing_input_unproven") if wanted["absent"]
+                  else "mismatch" if differs else "inconclusive")
         if _mode(original, modern) != "docker":
             block("not_real_execution")
     if not required:

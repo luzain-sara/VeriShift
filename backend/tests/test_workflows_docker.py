@@ -146,19 +146,39 @@ def test_connect_conditional_sample_through_the_public_routes(client, scenario, 
 
 
 @pytest.mark.skipif(fx.CONDITIONAL is None, reason="Connect's conditional-batch sample is not in this checkout")
-def test_the_original_without_txnin_abends_and_a_lenient_translation_stays_blocked(client):
+def test_conditional_batch_without_txnin_blocks_a_lenient_translation_and_accepts_an_equivalent_one(client, capsys):
     from tests.test_workflows import finished
     project = client.post("/api/projects", json={"name": "cond-absent"}).json()["id"]
     files = [{"path": p, "content": c} for p, c in fx.conditional_files().items()]
     assert client.post(f"/api/projects/{project}/import", json={"files": files}).status_code == 201
-    body = {"project_id": project, "absent_datasets": ["DEMO.VAL.TXN"], "scenario_id": "no-input"}
-    original = finished(client, client.post("/api/workflow-runs", json={**body, "side": "cobol"}))
+
+    def start(side, **body):
+        return finished(client, client.post("/api/workflow-runs", json={"project_id": project, "side": side, **body}))
+
+    def review(run):
+        return client.get(f"/api/workflow-runs/{run['id']}/review").json()
+
+    missing = {"absent_datasets": ["DEMO.VAL.TXN"], "scenario_id": "no-input"}
+    original = start("cobol", **missing)
+    with capsys.disabled():  # the actual workflow-level evidence, readable as a CI annotation
+        seen = [{k: s[k] for k in ("step_id", "status", "rc", "stdout", "stderr")} for s in original["steps"]]
+        print("\n::notice title=conditional absent TXNIN (GnuCOBOL)::"
+              + json.dumps({"steps": seen, "datasets": sorted(original["datasets"])}))
     validate, total = original["steps"]
     assert validate["execution_mode"] == "docker" and validate["status"] == "abended", original["steps"]
     assert total["status"] == "bypassed"
-    lenient = {name: "pass\n" for name in fx.CONDITIONAL_PYTHON}  # reports success without reading anything
-    run = finished(client, client.post("/api/workflow-runs", json={**body, "side": "python", "modules": lenient}))
-    assert run["steps"][0]["status"] == "completed", run["steps"]
-    review = client.get(f"/api/workflow-runs/{run['id']}/review").json()
-    assert not review["eligible"]
-    assert "missing_input_discrepancy" in [b["code"] for b in review["blockers"]], review
+    lenient = start("python", **missing, modules={name: "pass\n" for name in fx.CONDITIONAL_PYTHON})
+    assert "missing_input_discrepancy" in [b["code"] for b in review(lenient)["blockers"]], review(lenient)
+
+    fixed = start("python", **missing, modules=fx.CONDITIONAL_PYTHON)
+    for wanted in review(fixed)["required_scenarios"]:
+        if not wanted["absent"]:
+            body = {"datasets": wanted["datasets"], "scenario_id": wanted["scenario_id"]}
+            start("cobol", **body)
+            start("python", **body, candidate_run_id=fixed["id"])
+    found = review(fixed)
+    with capsys.disabled():
+        print("\n::notice title=conditional corrected candidate::" + json.dumps(
+            {"eligible": found["eligible"], "blockers": found["blockers"],
+             "python": [[s["step_id"], s["status"], s["rc"], s["stdout"]] for s in fixed["steps"]]}))
+    assert found["eligible"], found

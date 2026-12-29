@@ -211,25 +211,48 @@ Errors: 409 `candidate_not_ready`, `stale_candidate`, `no_change`; 413 `candidat
 
 ## Missing-input scenarios (additive)
 
-An input file has three distinct states: with records, empty (`"datasets": {"DEMO.IN": ""}`), and **absent** (no file at
-all). Absent is requested with `absent_datasets: ["DEMO.IN"]` on `POST /api/workflow-runs`, or declared in the root
-`scenarios.json` as `{"id": "no-input", "datasets": {}, "absent": ["DEMO.IN"]}`. It is never replaced by uploaded default
-data. Only external input files can be absent (not stdin, not intermediate datasets). Run it on both sides:
-`side: "cobol"`, then `side: "python"` with `candidate_run_id`. `scenario.absent` appears on such runs and
+Three input states: with records, empty (`"datasets": {"DEMO.VAL.TXN": ""}`), **absent** (no file at all). Both fields
+take **dataset names** (`DEMO.VAL.TXN`), never DD names (`TXNIN`). An absent input is never replaced by uploaded
+default data. Only external, non-stdin inputs can be absent.
+
+`POST /api/workflow-runs`, original first, then the candidate:
+
+```json
+{"project_id": 7, "side": "cobol", "scenario_id": "no-input", "absent_datasets": ["DEMO.VAL.TXN"]}
+{"project_id": 7, "side": "python", "scenario_id": "no-input", "absent_datasets": ["DEMO.VAL.TXN"], "candidate_run_id": 41}
+```
+
+Use the same `scenario_id` and inputs on both sides: that is how the two runs are paired. The candidate is identified by
+`candidate_run_id` (or `modules`); decisions still send `expected_candidate_sha256` and `expected_evidence_revision`.
+
+Root `scenarios.json` declaration:
+
+```json
+[{"id": "no-input", "datasets": {}, "absent": ["DEMO.VAL.TXN"]}]
+```
+
+422 `invalid_inputs`: a name in `absent_datasets` that is unknown, not external, stdin-bound or also in `datasets`.
+A declaration with any of those faults blocks review as `scenarios_unreadable`. `scenario.absent` appears on such runs,
 `required_scenarios[].absent` in the review state.
 
-The server requires this scenario, declared or not, for conditional-batch (program `TXNVAL`, DD `TXNIN`).
+Required: declared scenarios, earlier runs of the candidate's project, and for conditional-batch (program `TXNVAL`,
+DD `TXNIN`) the absent `TXNIN` scenario even if nothing declares it. Other applications are not required to test it.
 
-The same gate serves `GET .../review` and `POST .../reviews`:
+### Comparison and blockers
 
-| Original without the input | Python without the input | Blocker | Accept |
-|---|---|---|---|
-| not run yet | any | `not_verified` / `no_original_run` | blocked |
-| fails | succeeds | `missing_input_discrepancy` (verdict `mismatch`) | blocked |
-| fails | also fails | `missing_input_unproven` (verdict `inconclusive`) | blocked |
-| completes | completes | ordinary comparison | only on `match` |
+For absent scenarios only, the original's crash is compared instead of being `inconclusive`. `match` needs equal step
+statuses (including `abended` and `bypassed`), return codes, stdout, output presence and content, and execution order.
+**stderr is not compared.** A match is observable equivalence in the tested GnuCOBOL environment, not proof of the same
+internal cause and not z/OS semantics. Normal-input comparison is unchanged. `GET .../parity` and repair use the same rule;
+repair evidence then adds `absent_inputs` (DD names) and the observed `status` and `stderr`.
 
-**Unsupported:** showing that two failures are equivalent. A candidate whose original fails without a required input
-stays ineligible; there is no waiver or dismissal. z/OS allocation failures are not simulated: the reference is what
-GnuCOBOL does. Normal-input runs never clear the absent-input requirement, and an edit or repair (a new candidate) must
-run it again. `GET .../parity` still reports `inconclusive` for an abended original.
+| Blocker | Meaning |
+|---|---|
+| `not_verified` / `no_original_run` | the Python / COBOL side has not run |
+| `missing_input_discrepancy` | observable behaviour differs |
+| `missing_input_unproven` | timeout, compile error, truncated output, or a step left `not_executed` |
+| `execution_not_completed` | a run is unfinished or hit an infrastructure error |
+
+A step `not_executed` after a crash (a dependent **job**, as opposed to a later step of the same job, which is
+`bypassed`) stays unproven, so such an application cannot be accepted on that scenario. No waiver exists. Edits and
+repairs make a new candidate, which must run every required scenario again.

@@ -12,6 +12,7 @@ from .workflow import INSTRUCTIONS, _strings
 from .workflow_contracts import ScenarioParity, WorkflowCandidate, WorkflowExecution
 
 _LIMIT = 4_000
+_READS = {"in", "mod", "inout"}
 
 
 class Repair(NamedTuple):
@@ -50,7 +51,7 @@ def evidence_for(candidate: WorkflowCandidate, parity: ScenarioParity, cobol: Wo
         by = produced.get(dataset)
         return next((s.outputs.get(by[1]) for s in cobol.steps if by and s.step_id == by[0]), None)
 
-    return {
+    evidence = {
         "scenario": parity.scenario_id, "step": step_id, "differs_in": list(found.differing),
         "inputs": {b.dd: _cut(read(b.dataset)) for b in planned.bindings if b.mode in ("in", "inout")},
         "expected": {"return_code": original.return_code, "stdout": _cut(original.stdout),
@@ -60,6 +61,13 @@ def evidence_for(candidate: WorkflowCandidate, parity: ScenarioParity, cobol: Wo
         "jcl": [b.ref.model_dump() for b in planned.bindings],
         "downstream_affected": [s.step_id for s in parity.steps if s.role == "propagated"],
     }
+    withheld = sorted(b.dd for b in planned.bindings if b.mode in _READS and b.dataset not in inputs
+                      and b.dataset not in produced)
+    if withheld:  # only then: the evidence of every other repair stays as it was
+        evidence["absent_inputs"] = withheld  # no file at all behind these DD names; not an empty file
+        evidence["expected"] |= {"status": original.status, "stderr": _cut(original.stderr)}
+        evidence["actual"]["status"] = modern.status
+    return evidence
 
 
 def repair(candidate: WorkflowCandidate, parity: ScenarioParity, cobol: WorkflowExecution,

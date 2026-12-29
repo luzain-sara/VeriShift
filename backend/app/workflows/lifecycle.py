@@ -72,7 +72,8 @@ def _compare(run: dict, reference: dict) -> tuple[ScenarioParity, WorkflowExecut
     original, modern = _execution(reference), _execution(run)
     original = original.model_copy(update={"candidate_sha256": candidate.candidate_sha256})
     try:
-        return compare_executions(candidate, original, modern), original, modern
+        return (compare_executions(candidate, original, modern,
+                                   absent_input=bool(run["scenario"].get("absent"))), original, modern)
     except ValueError as error:  # its messages name no source or data
         raise api_error(409, "incompatible_runs", str(error), differing=[])
 

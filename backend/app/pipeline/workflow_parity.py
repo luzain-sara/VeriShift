@@ -22,12 +22,17 @@ def _text(cobol: str, python: str, hashes: tuple[dict | None, dict | None], chan
     return "inconclusive" if lost else "match"
 
 
-def _step(planned, cobol: StepResult, python: StepResult) -> StepParity:
+def _step(planned, cobol: StepResult, python: StepResult, absent: bool = False) -> StepParity:
     def verdict(value: Verdict, differing: tuple = ()) -> StepParity:
         return StepParity(step_id=planned.step_id, verdict=value, differing=differing)
 
-    # the original must have finished, or there is nothing to compare with
-    if (cobol.status in _UNFINISHED | {"compile_error", "abended"} or python.status in _UNFINISHED
+    # the original must have finished, or there is nothing to compare with. When an input was withheld on
+    # purpose, the original's own crash IS its behaviour and can be compared, if both record a return code.
+    crash = absent and "abended" in (cobol.status, python.status)
+    if (cobol.status in _UNFINISHED | {"compile_error"} or (cobol.status == "abended" and not absent)
+            or (absent and python.status == "compile_error")
+            or (crash and any(s.status == "abended" and s.return_code is None for s in (cobol, python)))
+            or python.status in _UNFINISHED
             or cobol.truncated or python.truncated):
         return verdict("inconclusive")
     if cobol.status != python.status:
@@ -44,7 +49,9 @@ def _step(planned, cobol: StepResult, python: StepResult) -> StepParity:
             continue
         left, right = cobol.outputs.get(binding.dd), python.outputs.get(binding.dd)
         if left is None or right is None:  # neither wrote it: nothing shows what should be there
-            result = "inconclusive" if left is right else "mismatch"
+            # unless both crashed on a withheld input, where not writing it is the observed behaviour
+            result = ("mismatch" if left is not right
+                      else "match" if absent and cobol.status == "abended" else "inconclusive")
         else:
             result = _text(left, right, hashes, f"file:{binding.dd}")
         found.append((f"dataset:{binding.dataset}", result))
@@ -83,7 +90,7 @@ def _roles(plan: WorkflowPlan, steps: list[StepParity], abended: set) -> tuple[l
 
 
 def compare_executions(candidate: WorkflowCandidate, cobol: WorkflowExecution,
-                       python: WorkflowExecution) -> ScenarioParity:
+                       python: WorkflowExecution, *, absent_input: bool = False) -> ScenarioParity:
     plan = candidate.plan
     if (cobol.side, python.side) != ("cobol", "python"):
         raise ValueError("the reference must be the COBOL execution and the other the Python one")
@@ -100,8 +107,8 @@ def compare_executions(candidate: WorkflowCandidate, cobol: WorkflowExecution,
     if len({s.execution_mode for e in (cobol, python) for s in e.steps}) != 1:
         raise ValueError("mixed execution provenance")
     abended = {s.step_id for e in sides for s in e.values() if s.status == "abended"}
-    steps, first = _roles(plan, [_step(p, sides[0][p.step_id], sides[1][p.step_id]) for p in plan.steps],
-                          abended)
+    steps, first = _roles(plan, [_step(p, sides[0][p.step_id], sides[1][p.step_id], absent_input)
+                                 for p in plan.steps], abended)
 
     verdicts = {s.step_id: s.verdict for s in steps}
     writers: dict[str, list[str]] = {}
@@ -115,7 +122,8 @@ def compare_executions(candidate: WorkflowCandidate, cobol: WorkflowExecution,
         if any(verdicts[s] == "inconclusive" for s in by):   # partial output proves nothing either way
             final[name] = "inconclusive"
         elif left is None and right is None:
-            if any(side[s].status != "bypassed" for side in sides for s in by):
+            if any(side[s].status != "bypassed" and not (absent_input and side[s].status == "abended")
+                   for side in sides for s in by):
                 final[name] = "inconclusive"                 # written, but not reported
         else:
             final[name] = "match" if left == right else "mismatch"
